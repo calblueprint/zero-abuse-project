@@ -54,6 +54,33 @@ const COLORS = {
   segmentTrack: "#F3F5FA",
   softActionTint: "#DCE1FB",
   softActionText: "#2A3799",
+
+  // Research library (Figma "new redesign"; names follow its variables)
+  rdTextInk: "#18181B",
+  rdTextBody: "#3F3F46",
+  rdTextSecondary: "#6B6B70",
+  rdTextSubtle: "#71717A",
+  rdTextMuted: "#8A8A90",
+  rdTextFaint: "#A1A1AA",
+  rdTextDisabled: "#C4C4CA",
+  rdAccent: "#1D5BD8",
+  rdAccentTint: "#EAF1FE",
+  rdActionTint: "#E7EEFC",
+  rdActionText: "#1C4AB8",
+  rdBorder: "#E4E4E7",
+  rdBorderStrong: "#D4D4D8",
+  rdRowDivider: "#EFEFF1",
+  rdTintNeutral: "#F4F4F5",
+  rdCheckboxBorder: "#C4C4CA",
+  rdRowSelected: "#EBF2FF",
+  rdCalloutTint: "#FFF7E6",
+  rdCalloutText: "#A15C00",
+  rdTagHighTint: "#FFD6CE",
+  rdTagHighText: "#8C1A12",
+  rdTagModerateTint: "#FDECC8",
+  rdTagModerateText: "#543B14",
+  rdTagNeutralTint: "#E3E2E0",
+  rdTagNeutralText: "#32302C",
 };
 
 export default COLORS;
