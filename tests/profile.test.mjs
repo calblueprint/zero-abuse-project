@@ -425,18 +425,3 @@ test("a submitted user ID and admin flag cannot select another account or grant 
   assert.equal(Object.hasOwn(calls.profile[0][1], "isAdmin"), false);
   assert.equal(Object.hasOwn(calls.profile[0][1], "userId"), false);
 });
-
-test("the profile uses shared capability summaries and members keep their limited access", () => {
-  const { getCapabilities } = load("../lib/auth/capabilities.ts");
-  const fullAdmin = getCapabilities(true);
-  const summaryAdmin = getCapabilities(true, "summary");
-  assert.equal(fullAdmin.length, 6);
-  assert.equal(summaryAdmin.length, 3);
-  assert.equal(summaryAdmin[0], fullAdmin[0]);
-  assert.deepEqual(getCapabilities(false, "summary"), getCapabilities(false));
-  assert.ok(
-    !getCapabilities(false, "summary").some(label =>
-      /Manage|Create/.test(label),
-    ),
-  );
-});

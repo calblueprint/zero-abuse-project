@@ -1,11 +1,13 @@
+import { Onest } from "next/font/google";
 import { redirect } from "next/navigation";
 import { getUserProfile } from "@/actions/supabase/profile";
 import AppShell from "@/components/AppShell";
 import { getInitialUserAccess, requireApprovedUser } from "@/lib/auth/access";
 import { getAuthEmailState } from "@/lib/auth/user";
 import { toIsoTimestamp } from "@/lib/utils";
-import { onest } from "@/styles/fonts";
 import ProfileView from "./ProfileView";
+
+const onest = Onest({ subsets: ["latin"], variable: "--font-profile" });
 
 export const metadata = { title: "Profile" };
 

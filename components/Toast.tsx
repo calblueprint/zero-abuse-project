@@ -39,8 +39,6 @@ const Region = styled.div`
   bottom: 46px;
   left: 50%;
   z-index: 10;
-  width: max-content;
-  max-width: calc(100vw - 32px);
   transform: translateX(-50%);
   pointer-events: none;
 `;
@@ -53,5 +51,5 @@ const Message = styled.p`
   -webkit-font-smoothing: antialiased;
   font-size: 14px;
   line-height: 20px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 `;

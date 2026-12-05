@@ -1,10 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Image from "next/image";
 import styled from "styled-components";
 import { signOut } from "@/actions/auth/actions";
-import EditIcon from "@/assets/icons/profile/edit.svg";
 import { Card } from "@/components/AppShell";
 import Toast, { useToast } from "@/components/Toast";
 import { getInitials } from "@/lib/utils";
@@ -65,7 +63,6 @@ export default function ProfileView({
           aria-pressed={editing}
           onClick={() => setEditing(true)}
         >
-          <Image src={EditIcon} alt="" width={16} height={16} />
           Edit
         </EditButton>
       </Header>
@@ -191,9 +188,6 @@ const EditButton = styled(QuietButton)`
   font-size: 12.5px;
   &[aria-pressed="true"] {
     background: var(--profile-track);
-  }
-  img {
-    flex-shrink: 0;
   }
 `;
 const Cards = styled.div`

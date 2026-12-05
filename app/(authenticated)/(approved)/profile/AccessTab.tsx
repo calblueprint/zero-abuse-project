@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import styled from "styled-components";
-import CheckIcon from "@/assets/icons/profile/check.svg";
+import CheckIcon from "@/assets/icons/capability-check.svg";
 import LocalDate from "@/components/LocalDate";
 import { getCapabilities } from "@/lib/auth/capabilities";
 import { Tag } from "@/styles/controls";
@@ -34,7 +34,7 @@ export default function AccessTab({
   approvedAt,
   approvedBy,
 }: AccessTabProps) {
-  const capabilities = getCapabilities(isAdmin, "summary");
+  const capabilities = getCapabilities(isAdmin);
   return (
     <Section>
       <SectionTitle>Access</SectionTitle>
@@ -64,7 +64,7 @@ export default function AccessTab({
       <Capabilities aria-label="What you can do">
         {capabilities.map(capability => (
           <Capability key={capability}>
-            <Image src={CheckIcon} alt="" width={14} height={14} />
+            <Image src={CheckIcon} alt="" width={16} height={16} />
             {capability}
           </Capability>
         ))}
