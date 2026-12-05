@@ -5,7 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import HttpUrl
 
-from scripts.intelligence.extractor import create_client, extract_intelligence
+from scripts.intelligence.extractor import create_client, configured_model, extract_intelligence
 from scripts.models import Article
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +20,7 @@ class ProviderExtractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = create_client(os.getenv("OPENAI_API_KEY"))
-        cls.model = "openrouter/free"
+        cls.model = configured_model()
 
     @classmethod
     def tearDownClass(cls):

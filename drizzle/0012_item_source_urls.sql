@@ -1,0 +1,1 @@
+ALTER TABLE "itel_items" ADD COLUMN "source_urls" text[] DEFAULT '{}'::text[] NOT NULL;

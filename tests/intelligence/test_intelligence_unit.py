@@ -25,12 +25,34 @@ from scripts.intelligence.extractor import (
 )
 from scripts.intelligence.models import (
     ExtractedLocation,
+    IdentifyingFacts,
     IntelligenceItem,
+    KeyDate,
     StandardizedUSLocation,
 )
 from scripts.models import Article
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+FACTS = {
+    "people": [{"name": "Jordan Smith", "aliases": ["coach_j"], "role": "defendant"}],
+    "organizations": [
+        {"name": "Portland Police Bureau", "role": "investigating agency"},
+        {"name": "Lincoln High School", "role": "employer"},
+    ],
+    "key_dates": [
+        {"date": "2025-03-04", "development": "arrest"},
+        {"date": "2025-03", "development": "charge"},
+    ],
+    "identifiers": [
+        {
+            "type": "case number",
+            "value": "25CR12345",
+            "jurisdiction": "Multnomah County Circuit Court",
+        }
+    ],
+}
 
 
 def valid_intelligence(**overrides):
@@ -52,6 +74,13 @@ def valid_intelligence(**overrides):
         "title": "Investigation reported",
         "summary": "Authorities reported an investigation.",
         "description": "Authorities reported an investigation into alleged abuse.",
+        "identifying_facts": {
+            "people": [],
+            "organizations": [],
+            "key_dates": [],
+            "identifiers": [],
+            **overrides.pop("identifying_facts", {}),
+        },
         "exploitation_type": [],
         "platform": [],
         "technology": [],
@@ -182,6 +211,125 @@ class ModelTests(unittest.TestCase):
         self.assertIsNone(article.published_at)
 
 
+class ConfiguredModelTests(unittest.TestCase):
+    def test_default_model_is_pinned_and_can_be_overridden(self):
+        from unittest.mock import patch
+        from scripts.intelligence.extractor import DEFAULT_MODEL, configured_model
+
+        with patch.dict("os.environ", {"INTELLIGENCE_MODEL": ""}):
+            self.assertEqual(configured_model(), DEFAULT_MODEL)
+        with patch.dict("os.environ", {"INTELLIGENCE_MODEL": " other/model:free "}):
+            self.assertEqual(configured_model(), "other/model:free")
+
+
+class OutputValidationTests(unittest.TestCase):
+    def test_extracted_numbers_must_appear_in_the_source(self):
+        from scripts.intelligence.models import ExtractedIntelligenceItem
+
+        source = "Publication date: 2026-09-29\nHe was sentenced on Friday (Sept. 25) to 40 years."
+        data = valid_intelligence(summary="Sentenced Sept. 25, 2026 to forty years.")
+        ExtractedIntelligenceItem.model_validate(data, context={"source_text": source})
+        data = valid_intelligence(summary="Sentenced Sept. 25, 2025 to 40 years.")
+        with self.assertRaisesRegex(ValidationError, "not state: 2025"):
+            ExtractedIntelligenceItem.model_validate(
+                data, context={"source_text": source}
+            )
+        # Without source text (for example, stored items) nothing is checked.
+        ExtractedIntelligenceItem.model_validate(data)
+
+    def test_year_only_other_dates_are_dropped(self):
+        facts = IdentifyingFacts(
+            people=[],
+            organizations=[],
+            identifiers=[],
+            key_dates=[
+                {"date": "2023", "development": "other"},
+                {"date": "2025-04", "development": "other"},
+                {"date": "2026", "development": "sentencing"},
+            ],
+        )
+        self.assertEqual(
+            [(d.date, d.development) for d in facts.key_dates],
+            [("2025-04", "other"), ("2026", "sentencing")],
+        )
+
+
+class IdentifyingFactsTests(unittest.TestCase):
+    def test_facts_are_required_but_lists_can_be_empty(self):
+        self.assertEqual(
+            IntelligenceItem(**valid_intelligence()).identifying_facts.people, []
+        )
+        data = valid_intelligence()
+        del data["identifying_facts"]
+        with self.assertRaises(ValidationError):
+            IntelligenceItem(**data)
+        for field in ("people", "organizations", "key_dates", "identifiers"):
+            with self.subTest(field=field):
+                facts = valid_intelligence()["identifying_facts"]
+                del facts[field]
+                with self.assertRaises(ValidationError):
+                    IdentifyingFacts(**facts)
+
+    def test_complete_facts_round_trip(self):
+        item = IntelligenceItem(**valid_intelligence(identifying_facts=FACTS))
+        self.assertEqual(item.model_dump(mode="json")["identifying_facts"], FACTS)
+
+    def test_dates_allow_partial_precision_but_must_be_real(self):
+        for value in ("2025", "2025-03", "2025-03-04", "2024-02-29"):
+            with self.subTest(value=value):
+                self.assertEqual(KeyDate(date=value, development="arrest").date, value)
+        for value in (
+            "2025-02-30",
+            "2025-13",
+            "2023-02-29",
+            "25-03-04",
+            "March 2025",
+            "2025-3-4",
+        ):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                KeyDate(date=value, development="arrest")
+
+    def test_invalid_roles_developments_and_identifier_types_are_rejected(self):
+        for facts in (
+            {"organizations": [{"name": "FBI", "role": "invented role"}]},
+            {"key_dates": [{"date": "2025", "development": "invented"}]},
+            {"identifiers": [{"type": "other", "value": "X", "jurisdiction": None}]},
+        ):
+            with self.subTest(facts=facts), self.assertRaises(ValidationError):
+                IntelligenceItem(**valid_intelligence(identifying_facts=facts))
+
+    def test_whitespace_and_duplicates_are_removed(self):
+        person = {
+            "name": " Jordan Smith ",
+            "aliases": ["coach_j", " coach_j", "", " "],
+            "role": " defendant ",
+        }
+        item = IntelligenceItem(
+            **valid_intelligence(
+                identifying_facts={
+                    "people": [person, person],
+                    "organizations": [{"name": "FBI", "role": "investigating agency"}]
+                    * 2,
+                }
+            )
+        )
+        facts = item.identifying_facts
+        self.assertEqual(len(facts.people), 1)
+        self.assertEqual(
+            (facts.people[0].name, facts.people[0].aliases, facts.people[0].role),
+            ("Jordan Smith", ["coach_j"], "defendant"),
+        )
+        self.assertEqual(len(facts.organizations), 1)
+
+    def test_identifier_jurisdiction_is_required_but_nullable(self):
+        facts = {"identifiers": [{"type": "bill number", "value": "SB 1234"}]}
+        with self.assertRaises(ValidationError):
+            IntelligenceItem(**valid_intelligence(identifying_facts=facts))
+        facts["identifiers"][0]["jurisdiction"] = None
+        item = IntelligenceItem(**valid_intelligence(identifying_facts=facts))
+        self.assertIsNone(item.identifying_facts.identifiers[0].jurisdiction)
+
+
 class ExtractionTests(unittest.TestCase):
     def setUp(self):
         self.article = Article(
@@ -189,7 +337,9 @@ class ExtractionTests(unittest.TestCase):
         )
         self.requests = []
 
-    def make_client(self, outputs, status=200, raw_body=None, initial_error=None):
+    def make_client(
+        self, outputs, status=200, raw_body=None, initial_error=None, headers=None
+    ):
         def respond(request):
             self.requests.append(json.loads(request.content))
             if initial_error is not None and len(self.requests) == 1:
@@ -197,7 +347,11 @@ class ExtractionTests(unittest.TestCase):
             index = len(self.requests) - 1 - (initial_error is not None)
             content = outputs[min(index, len(outputs) - 1)]
             body = (
-                raw_body
+                (
+                    raw_body[min(index, len(raw_body) - 1)]
+                    if isinstance(raw_body, list)
+                    else raw_body
+                )
                 if raw_body is not None
                 else {
                     "id": "response-test",
@@ -213,7 +367,7 @@ class ExtractionTests(unittest.TestCase):
                     ],
                 }
             )
-            return httpx.Response(status, json=body)
+            return httpx.Response(status, json=body, headers=headers)
 
         http = self.enterContext(httpx.Client(transport=httpx.MockTransport(respond)))
         return instructor.from_openai(
@@ -367,14 +521,14 @@ class ExtractionTests(unittest.TestCase):
         )
         with self.assertRaises(ExtractionError):
             self.extract(self.make_client([json.dumps(data)]))
-        self.assertEqual(len(self.requests), 4)
+        self.assertEqual(len(self.requests), 3)
 
     def test_persistently_omitted_location_context_fails_validation(self):
         data = valid_intelligence(geography=[{"raw_extracted": {"city": "Oakland"}}])
         del data["geography"][0]["raw_extracted"]["state"]
         with self.assertRaisesRegex(ExtractionError, "raw_extracted.state"):
             self.extract(self.make_client([json.dumps(data)]))
-        self.assertEqual(len(self.requests), 4)
+        self.assertEqual(len(self.requests), 3)
 
     def test_partial_geography_keeps_the_original_county_in_serialized_output(self):
         raw = {"city": "Oakland", "county": "Almeda", "state": "CA"}
@@ -459,7 +613,7 @@ class ExtractionTests(unittest.TestCase):
     def test_malformed_json_fails_after_bounded_retries(self):
         with self.assertRaises(ExtractionError):
             self.extract(self.make_client(["{"]))
-        self.assertEqual(len(self.requests), 4)
+        self.assertEqual(len(self.requests), 3)
 
     def json_only_error(self):
         return {
@@ -496,7 +650,7 @@ class ExtractionTests(unittest.TestCase):
         client = self.make_client(["{}"], initial_error=self.json_only_error())
         with self.assertRaises(ExtractionError):
             self.extract(client)
-        self.assertEqual(len(self.requests), 5)
+        self.assertEqual(len(self.requests), 3)
 
     def test_unrelated_bad_request_does_not_trigger_fallback(self):
         client = self.make_client(
@@ -515,6 +669,221 @@ class ExtractionTests(unittest.TestCase):
             self.extract(client)
         self.assertEqual(len(self.requests), 2)
 
+    def test_identifying_facts_are_extracted(self):
+        result = self.extract(
+            self.make_client([json.dumps(valid_intelligence(identifying_facts=FACTS))])
+        )
+        facts = result.intelligence.identifying_facts
+        self.assertEqual(facts.people[0].aliases, ["coach_j"])
+        self.assertEqual(facts.key_dates[1].date, "2025-03")
+        self.assertEqual(
+            facts.identifiers[0].jurisdiction, "Multnomah County Circuit Court"
+        )
+        schema = json.dumps(self.requests[0]["response_format"])
+        for field in ("identifying_facts", "key_dates", "jurisdiction"):
+            self.assertIn(field, schema)
+
+    def test_invalid_or_omitted_facts_are_retried(self):
+        invalid = valid_intelligence(
+            identifying_facts={
+                "key_dates": [{"date": "2025-02-30", "development": "arrest"}],
+            }
+        )
+        omitted = valid_intelligence()
+        del omitted["identifying_facts"]
+        for bad in (invalid, omitted):
+            with self.subTest(bad=bad):
+                self.requests.clear()
+                self.extract(
+                    self.make_client(
+                        [json.dumps(bad), json.dumps(valid_intelligence())]
+                    )
+                )
+                self.assertEqual(len(self.requests), 2)
+
+    def test_long_roles_are_retried(self):
+        sentence = {
+            "name": "Jordan Smith",
+            "aliases": [],
+            "role": "Defendant; sentenced to 14 years in prison after pleading guilty",
+        }
+        short = {**sentence, "role": "defendant"}
+        result = self.extract(
+            self.make_client(
+                [
+                    json.dumps(
+                        valid_intelligence(identifying_facts={"people": [sentence]})
+                    ),
+                    json.dumps(
+                        valid_intelligence(identifying_facts={"people": [short]})
+                    ),
+                ]
+            )
+        )
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(
+            result.intelligence.identifying_facts.people[0].role, "defendant"
+        )
+
+    @staticmethod
+    def completion(content, finish_reason="stop"):
+        return {
+            "id": "response-test",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "m",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": finish_reason,
+                    "message": {"role": "assistant", "content": content},
+                }
+            ],
+        }
+
+    def test_truncated_output_fails_without_repeating_expensive_request(self):
+        truncated = self.completion('{"title": "Partial', "length")
+        with self.assertRaisesRegex(ExtractionError, "exceeded its length limit"):
+            self.extract(self.make_client([""], raw_body=truncated))
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.requests[0]["max_tokens"], 8192)
+        self.assertEqual(self.requests[0]["reasoning"], {"enabled": False})
+
+    def test_parameter_routing_404_falls_back_only_once(self):
+        client = self.make_client(
+            [""],
+            status=404,
+            raw_body={
+                "error": {
+                    "message": "No endpoints found that can handle the requested parameters",
+                    "code": 404,
+                }
+            },
+        )
+        with self.assertRaises(ExtractionError):
+            self.extract(client)
+        self.assertEqual(
+            [r["response_format"]["type"] for r in self.requests],
+            ["json_schema", "json_object"],
+        )
+
+    def test_missing_model_404_is_not_retried(self):
+        client = self.make_client(
+            [""],
+            status=404,
+            raw_body={
+                "error": {
+                    "message": "Model not found",
+                    "code": 404,
+                }
+            },
+        )
+        with self.assertRaises(ExtractionError):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_retry_after_is_respected_and_sdk_retries_are_disabled(self):
+        client = self.make_client(
+            [""],
+            status=429,
+            headers={"Retry-After": "2"},
+            raw_body={"error": {"message": "Rate limited", "code": 429}},
+        )
+        client.client.max_retries = 2
+        with (
+            patch("scripts.intelligence.extractor.time.sleep") as sleep,
+            self.assertRaisesRegex(ExtractionError, "429"),
+        ):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 2])
+        self.assertEqual(client.client.max_retries, 2)
+
+    def test_long_retry_after_returns_without_waiting_or_retrying_early(self):
+        client = self.make_client(
+            [""],
+            status=429,
+            headers={"Retry-After": "120"},
+            raw_body={"error": {"message": "Rate limited", "code": 429}},
+        )
+        with (
+            patch("scripts.intelligence.extractor.time.sleep") as sleep,
+            self.assertRaisesRegex(ExtractionError, "429"),
+        ):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 1)
+        sleep.assert_not_called()
+
+    def test_explicit_schema_mode_does_not_downgrade(self):
+        client = self.make_client([""], initial_error=self.json_only_error())
+        with (
+            patch.dict(os.environ, {"INTELLIGENCE_OUTPUT_MODE": "json_schema"}),
+            self.assertRaises(ExtractionError),
+        ):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_validation_retry_does_not_start_after_budget_expires(self):
+        client = self.make_client(["{}"])
+        with patch("scripts.intelligence.extractor.time") as clock:
+            clock.monotonic.side_effect = [0, 0, 91, 91]
+            with self.assertRaisesRegex(ExtractionError, "retry budget exhausted"):
+                self.extract(client)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_timeout_is_not_retried(self):
+        def timeout(request):
+            self.requests.append(request)
+            raise httpx.ReadTimeout("No response", request=request)
+
+        http = self.enterContext(httpx.Client(transport=httpx.MockTransport(timeout)))
+        client = instructor.from_openai(
+            OpenAI(api_key="test-placeholder", http_client=http, max_retries=2),
+            mode=instructor.Mode.JSON_SCHEMA,
+        )
+        with self.assertRaisesRegex(ExtractionError, "APITimeoutError"):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_transient_server_errors_share_the_attempt_budget(self):
+        client = self.make_client(
+            [""],
+            status=503,
+            raw_body={
+                "error": {
+                    "message": "Unavailable",
+                    "code": 503,
+                }
+            },
+        )
+        with (
+            patch("scripts.intelligence.extractor.time.sleep"),
+            self.assertRaises(ExtractionError),
+        ):
+            self.extract(client)
+        self.assertEqual(len(self.requests), 3)
+
+    def test_headline_and_publication_date_are_sent_when_known(self):
+        from datetime import datetime, timezone
+
+        self.article = Article(
+            url=HttpUrl("https://example.com"),
+            article_text="Officials announced charges.",
+            title="Coach charged",
+            published_at=datetime(2025, 3, 7, 23, tzinfo=timezone.utc),
+        )
+        self.extract(self.make_client([json.dumps(valid_intelligence())]))
+        message = self.requests[0]["messages"][-1]["content"]
+        self.assertIn("Headline: Coach charged", message)
+        self.assertIn("Publication date: 2025-03-07", message)
+        self.assertTrue(message.endswith("Officials announced charges."))
+
+    def test_missing_metadata_is_omitted_from_the_message(self):
+        self.extract(self.make_client([json.dumps(valid_intelligence())]))
+        message = self.requests[0]["messages"][-1]["content"]
+        self.assertNotIn("Headline", message)
+        self.assertNotIn("Publication date", message)
+
     def test_omitted_classification_is_retried(self):
         data = valid_intelligence()
         del data["affected_population"]
@@ -529,7 +898,10 @@ class ExtractionTests(unittest.TestCase):
             status=429,
             raw_body={"error": {"message": "Rate limited", "code": 429}},
         )
-        with self.assertRaisesRegex(ExtractionError, "429"):
+        with (
+            patch("scripts.intelligence.extractor.time.sleep"),
+            self.assertRaisesRegex(ExtractionError, "429"),
+        ):
             self.extract(client)
 
     def test_no_choices_fails_gracefully(self):

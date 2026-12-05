@@ -7,11 +7,13 @@ import {
   json,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
   varchar,
+  vector,
 } from "drizzle-orm/pg-core";
 import { authUsers } from "drizzle-orm/supabase/rls";
 import { sourceUrlKey } from "./source-url";
@@ -131,6 +133,12 @@ export const itelItems = pgTable(
     itemId: uuid("item_id").defaultRandom().primaryKey().notNull(),
     sourceId: uuid("source_id").defaultRandom().notNull(),
     sourceUrl: varchar("source_url").notNull(),
+    // URLs of every article attached to the item, in the order they were added.
+    // source_url keeps the first article's URL for existing frontend code.
+    sourceUrls: text("source_urls")
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
     publishedAt: timestamp("published_at", {
       withTimezone: true,
       mode: "string",
@@ -139,6 +147,10 @@ export const itelItems = pgTable(
     editedAt: timestamp("edited_at", { withTimezone: true, mode: "string" }),
     title: varchar(),
     tldr: text(),
+    description: text(),
+    // People, organizations, key dates, and identifiers used to match articles.
+    identifyingFacts:
+      jsonb("identifying_facts").$type<Record<string, unknown>>(),
     embeddings: json(),
     exploitationType: varchar("exploitation_type"),
     platform: varchar(),
@@ -228,6 +240,94 @@ export const itemLocations = pgTable(
     check(
       "item_locations_county_fips_check",
       sql`${table.countyFips} ~ '^[0-9]{5}$'`,
+    ),
+  ],
+).enableRLS();
+
+export const itemArticleMatchStatuses = [
+  "new_item",
+  "source_updated",
+  "duplicate_content",
+  "matched",
+  "pending_review",
+  "superseded",
+] as const;
+
+// One row per distinct (URL, content) version of an ingested article. Rows with
+// a null item_id are awaiting review and are not attached to an item yet.
+export const itemArticles = pgTable(
+  "item_articles",
+  {
+    articleId: uuid("article_id").defaultRandom().primaryKey(),
+    itemId: uuid("item_id").references(() => itelItems.itemId, {
+      onDelete: "cascade",
+    }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => sources.sourceId),
+    url: text().notNull(),
+    urlKey: text("url_key").notNull(),
+    contentHash: text("content_hash").notNull(),
+    title: text(),
+    author: text(),
+    publishedAt: timestamp("published_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
+    articleText: text("article_text").notNull(),
+    extraction: jsonb().$type<Record<string, unknown>>(),
+    matchStatus: text("match_status", {
+      enum: itemArticleMatchStatuses,
+    }).notNull(),
+    matchReasoning: text("match_reasoning"),
+    // List of matched intel items and their scores
+    matchCandidates: jsonb("match_candidates").$type<unknown[]>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    uniqueIndex("item_articles_url_key_content_hash_unique").on(
+      table.urlKey,
+      table.contentHash,
+    ),
+    index("item_articles_content_hash_idx").on(table.contentHash),
+    index("item_articles_item_id_idx").on(table.itemId),
+    check(
+      "item_articles_match_status_check",
+      sql`${table.matchStatus} IN ('new_item', 'source_updated', 'duplicate_content', 'matched', 'pending_review', 'superseded')`,
+    ),
+    check(
+      "item_articles_content_hash_check",
+      sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+  ],
+).enableRLS();
+
+export const itemEmbeddingKinds = ["title", "summary", "facts"] as const;
+
+export const itemEmbeddings = pgTable(
+  "item_embeddings",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => itelItems.itemId, { onDelete: "cascade" }),
+    kind: text({ enum: itemEmbeddingKinds }).notNull(),
+    content: text().notNull(),
+    embedding: vector({ dimensions: 1536 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.itemId, table.kind] }),
+    index("item_embeddings_embedding_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+    check(
+      "item_embeddings_kind_check",
+      sql`${table.kind} IN ('title', 'summary', 'facts')`,
     ),
   ],
 ).enableRLS();
