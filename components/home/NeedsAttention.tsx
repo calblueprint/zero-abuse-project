@@ -1,4 +1,4 @@
-import type { LatestTrend } from "@/db/queries/trends";
+import type { LatestPattern } from "@/db/queries/patterns";
 import styled, { css } from "styled-components";
 import {
   RowMeta,
@@ -11,38 +11,41 @@ import LocalDate from "@/components/LocalDate";
 import COLORS from "@/styles/colors";
 
 type NeedsAttentionProps = {
-  trends: LatestTrend[];
+  patterns: LatestPattern[];
   total: number;
 };
 
-export default function NeedsAttention({ trends, total }: NeedsAttentionProps) {
+export default function NeedsAttention({
+  patterns,
+  total,
+}: NeedsAttentionProps) {
   return (
     <Section>
       <SectionHeading>
         <SectionTitle>Needs your attention</SectionTitle>
         {total > 0 && (
           <Count>
-            Showing {trends.length} of {total}
+            Showing {patterns.length} of {total}
           </Count>
         )}
       </SectionHeading>
-      {trends.length === 0 ? (
+      {patterns.length === 0 ? (
         <Empty>No emerging patterns yet.</Empty>
       ) : (
         <List>
-          {trends.map(trend => (
-            <Card key={trend.trendId}>
+          {patterns.map(pattern => (
+            <Card key={pattern.patternId}>
               <RowText>
-                <RowTitle title={trend.title}>{trend.title}</RowTitle>
+                <RowTitle title={pattern.title}>{pattern.title}</RowTitle>
                 <RowMeta>
-                  Built from {trend.itemCount}{" "}
-                  {trend.itemCount === 1 ? "item" : "items"}
-                  {trend.emergedAt && (
+                  Built from {pattern.itemCount}{" "}
+                  {pattern.itemCount === 1 ? "accident" : "accidents"}
+                  {pattern.emergedAt && (
                     <>
                       {" "}
                       · Surfaced{" "}
                       <LocalDate
-                        value={trend.emergedAt}
+                        value={pattern.emergedAt}
                         locale="en-GB"
                         options={{ day: "numeric", month: "short" }}
                       />

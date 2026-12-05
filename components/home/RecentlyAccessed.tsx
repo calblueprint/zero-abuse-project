@@ -1,4 +1,4 @@
-import type { IntelligenceLibraryItem } from "@/db/queries/intelligence-library";
+import type { Accident } from "@/db/queries/library";
 import Link from "next/link";
 import styled from "styled-components";
 import {
@@ -10,18 +10,14 @@ import {
 } from "@/components/home/styles";
 import COLORS from "@/styles/colors";
 
-export default function RecentlyAccessed({
-  items,
-}: {
-  items: IntelligenceLibraryItem[];
-}) {
+export default function RecentlyAccessed({ items }: { items: Accident[] }) {
   return (
     <Section>
       <SectionHeading>
         <SectionTitle>Recently accessed</SectionTitle>
       </SectionHeading>
       {items.length === 0 ? (
-        <RowMeta>Items you open will appear here.</RowMeta>
+        <RowMeta>Accidents you open will appear here.</RowMeta>
       ) : (
         <List>
           {items.map(item => (
@@ -29,13 +25,13 @@ export default function RecentlyAccessed({
               <RowText>
                 <ItemTitle
                   as={Link}
-                  href={`/intelligence/items/${item.itemId}`}
-                  title={item.title ?? "Untitled intelligence item"}
+                  href={`/accidents/${item.itemId}`}
+                  title={item.title ?? "Untitled accident"}
                 >
-                  {item.title ?? "Untitled intelligence item"}
+                  {item.title ?? "Untitled accident"}
                 </ItemTitle>
                 <Meta>
-                  <span>Intelligence item</span>
+                  <span>Accident</span>
                   <span>·</span>
                   <span>{item.sourceName}</span>
                 </Meta>
