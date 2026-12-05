@@ -1,6 +1,8 @@
 import { relations } from "drizzle-orm/relations";
 import {
   itelItems,
+  itemArticles,
+  itemEmbeddings,
   itemLocations,
   savedGroups,
   sources,
@@ -48,6 +50,8 @@ export const trendMetricsRelations = relations(trendMetrics, ({ one }) => ({
 }));
 
 export const itelItemsRelations = relations(itelItems, ({ one, many }) => ({
+  articles: many(itemArticles),
+  embeddings: many(itemEmbeddings),
   locations: many(itemLocations),
   source: one(sources, {
     fields: [itelItems.sourceId],
@@ -57,11 +61,30 @@ export const itelItemsRelations = relations(itelItems, ({ one, many }) => ({
 
 export const sourcesRelations = relations(sources, ({ many }) => ({
   itelItems: many(itelItems),
+  itemArticles: many(itemArticles),
 }));
 
 export const itemLocationsRelations = relations(itemLocations, ({ one }) => ({
   item: one(itelItems, {
     fields: [itemLocations.itemId],
+    references: [itelItems.itemId],
+  }),
+}));
+
+export const itemArticlesRelations = relations(itemArticles, ({ one }) => ({
+  item: one(itelItems, {
+    fields: [itemArticles.itemId],
+    references: [itelItems.itemId],
+  }),
+  source: one(sources, {
+    fields: [itemArticles.sourceId],
+    references: [sources.sourceId],
+  }),
+}));
+
+export const itemEmbeddingsRelations = relations(itemEmbeddings, ({ one }) => ({
+  item: one(itelItems, {
+    fields: [itemEmbeddings.itemId],
     references: [itelItems.itemId],
   }),
 }));

@@ -78,6 +78,20 @@
       "when": 1794277473416,
       "tag": "0010_item_locations",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796502887740,
+      "tag": "0011_item_articles_embeddings",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796505020595,
+      "tag": "0012_item_source_urls",
+      "breakpoints": true
     }
   ]
 }
