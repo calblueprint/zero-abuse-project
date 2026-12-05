@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import styled from "styled-components";
-import CheckIcon from "@/assets/icons/capability-check.svg";
+import CheckDarkIcon from "@/assets/icons/profile/check-dark.svg";
+import CheckIcon from "@/assets/icons/profile/check.svg";
 import LocalDate from "@/components/LocalDate";
 import { getCapabilities } from "@/lib/auth/capabilities";
-import COLORS from "@/styles/colors";
 import { Tag } from "@/styles/controls";
 import {
   InfoLabel,
@@ -17,43 +17,43 @@ import {
 } from "./styles";
 
 type AccessTabProps = {
+  dark: boolean;
   isAdmin: boolean;
-  organization: string;
   approvedAt: string | null;
   approvedBy: string | null;
 };
 
 export function AccessTag({ isAdmin }: { isAdmin: boolean }) {
-  return isAdmin ? (
-    <Tag $tint={COLORS.aiTint} $text={COLORS.aiText}>
-      Admin
-    </Tag>
-  ) : (
-    <Tag $tint={COLORS.tintNeutral} $text={COLORS.secondaryText}>
-      Member
-    </Tag>
+  return (
+    <ProfileTag $tint="var(--profile-tag)" $text="var(--profile-tag-text)">
+      {isAdmin ? "Admin" : "Member"}
+    </ProfileTag>
   );
 }
 
 export default function AccessTab({
+  dark,
   isAdmin,
-  organization,
   approvedAt,
   approvedBy,
 }: AccessTabProps) {
+  // Group the existing admin capabilities into the three rows in the design.
+  const capabilities = isAdmin
+    ? [
+        getCapabilities(true)[0],
+        "Create and review intelligence items and patterns",
+        "Manage people, access requests and sources",
+      ]
+    : getCapabilities(false);
   return (
     <Section>
-      <SectionTitle>Your access</SectionTitle>
+      <SectionTitle>Access</SectionTitle>
       <InfoList>
         <InfoRow>
-          <InfoLabel>Access level</InfoLabel>
+          <InfoLabel>Level</InfoLabel>
           <InfoValue>
             <AccessTag isAdmin={isAdmin} />
           </InfoValue>
-        </InfoRow>
-        <InfoRow>
-          <InfoLabel>Organization</InfoLabel>
-          <InfoValue>{organization || "—"}</InfoValue>
         </InfoRow>
         <InfoRow>
           <InfoLabel>Approved</InfoLabel>
@@ -67,18 +67,19 @@ export default function AccessTab({
             ) : (
               "—"
             )}
+            {approvedBy && <> by {approvedBy}</>}
           </InfoValue>
         </InfoRow>
-        <InfoRow>
-          <InfoLabel>Approved by</InfoLabel>
-          <InfoValue>{approvedBy ?? "—"}</InfoValue>
-        </InfoRow>
       </InfoList>
-      <SectionTitle>What you can do</SectionTitle>
-      <Capabilities>
-        {getCapabilities(isAdmin).map(capability => (
+      <Capabilities aria-label="What you can do">
+        {capabilities.map(capability => (
           <Capability key={capability}>
-            <Image src={CheckIcon} alt="" width={16} height={16} />
+            <Image
+              src={dark ? CheckDarkIcon : CheckIcon}
+              alt=""
+              width={14}
+              height={14}
+            />
             {capability}
           </Capability>
         ))}
@@ -87,19 +88,30 @@ export default function AccessTab({
   );
 }
 
+const ProfileTag = styled(Tag)`
+  height: auto;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+`;
 const Capabilities = styled.ul`
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0;
+  gap: 7px;
+  padding: 4px 0 0;
   list-style: none;
 `;
-
 const Capability = styled.li`
   display: flex;
-  align-items: center;
-  gap: 10px;
-  color: ${COLORS.inkText};
-  font-size: 14px;
-  line-height: 20px;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--profile-secondary);
+  font-size: 13.5px;
+  line-height: 19px;
+  img {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
 `;

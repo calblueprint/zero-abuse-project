@@ -4,6 +4,7 @@ import AppShell from "@/components/AppShell";
 import { getInitialUserAccess, requireApprovedUser } from "@/lib/auth/access";
 import { getAuthEmailState } from "@/lib/auth/user";
 import { toIsoTimestamp } from "@/lib/utils";
+import { onest } from "@/styles/fonts";
 import ProfileView from "./ProfileView";
 
 export const metadata = { title: "Profile" };
@@ -31,23 +32,25 @@ export default async function ProfilePage() {
       email={emailState.email}
       isAdmin={profile.isAdmin}
     >
-      <ProfileView
-        profile={{
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          email: emailState.email,
-          pendingEmail: emailState.pendingEmail,
-          phone: profile.phone ?? "",
-          organization: profile.organization ?? "",
-          role: profile.role ?? "",
-        }}
-        isAdmin={profile.isAdmin}
-        approvedAt={toIsoTimestamp(profile.approvalDecidedAt)}
-        approvedBy={
-          profile.approverName ??
-          (autoApproved ? "Automatically (Zero Abuse Project email)" : null)
-        }
-      />
+      <div className={onest.variable} style={{ display: "contents" }}>
+        <ProfileView
+          profile={{
+            firstName: profile.firstName,
+            lastName: profile.lastName,
+            email: emailState.email,
+            pendingEmail: emailState.pendingEmail,
+            phone: profile.phone ?? "",
+            organization: profile.organization ?? "",
+            role: profile.role ?? "",
+          }}
+          isAdmin={profile.isAdmin}
+          approvedAt={toIsoTimestamp(profile.approvalDecidedAt)}
+          approvedBy={
+            profile.approverName ??
+            (autoApproved ? "Automatically (Zero Abuse Project email)" : null)
+          }
+        />
+      </div>
     </AppShell>
   );
 }
