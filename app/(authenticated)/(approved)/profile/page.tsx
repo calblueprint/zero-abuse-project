@@ -10,7 +10,7 @@ export const metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const user = await requireApprovedUser();
-  const [profile, emailState] = await Promise.all([
+  const [profile, liveEmailState] = await Promise.all([
     getUserProfile(user.userId),
     getAuthEmailState(),
   ]);
@@ -19,24 +19,26 @@ export default async function ProfilePage() {
     redirect("/onboarding");
   }
 
+  const email = liveEmailState?.email ?? user.email.trim().toLowerCase();
+
   // Zero Abuse Project emails are approved on sign-up, with no approver.
   const autoApproved =
     !profile.approvalDecidedBy &&
-    getInitialUserAccess(emailState.email).approvalStatus === "approved";
+    getInitialUserAccess(email).approvalStatus === "approved";
 
   return (
     <AppShell
       firstName={profile.firstName}
       lastName={profile.lastName}
-      email={emailState.email}
+      email={email}
       isAdmin={profile.isAdmin}
     >
       <ProfileView
         profile={{
           firstName: profile.firstName,
           lastName: profile.lastName,
-          email: emailState.email,
-          pendingEmail: emailState.pendingEmail,
+          email,
+          pendingEmail: liveEmailState?.pendingEmail ?? null,
           phone: profile.phone ?? "",
           organization: profile.organization ?? "",
           role: profile.role ?? "",

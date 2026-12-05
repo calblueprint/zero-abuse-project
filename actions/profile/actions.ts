@@ -55,7 +55,16 @@ export async function submitProfileUpdate(
   try {
     // An explicit edit can match an outdated email in the session.
     if (submittedEmail !== null) {
-      ({ email: currentEmail } = await getAuthEmailState());
+      const emailState = await getAuthEmailState();
+      if (!emailState) {
+        return {
+          fields,
+          errors: {
+            email: "We couldn't verify your current email. Try again.",
+          },
+        };
+      }
+      currentEmail = emailState.email;
     }
     await updateUserProfile(user.userId, result.data);
   } catch (error) {
@@ -100,7 +109,11 @@ export async function submitProfileUpdate(
 
 export async function resendEmailChange(): Promise<{ error?: string }> {
   await requireApprovedUser();
-  const { email, pendingEmail } = await getAuthEmailState();
+  const emailState = await getAuthEmailState();
+  if (!emailState) {
+    return { error: "We couldn't check your email change. Try again." };
+  }
+  const { email, pendingEmail } = emailState;
 
   if (!pendingEmail) {
     return { error: "There's no email change waiting to be confirmed." };
