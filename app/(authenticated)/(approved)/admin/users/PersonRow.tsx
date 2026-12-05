@@ -1,12 +1,14 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
+import type { PanelConfirm } from "./PersonPanel";
 import type { RowMenuItem } from "./RowMenu";
 import type { PeopleTab, PersonRecord } from "./view";
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import BanIcon from "@/assets/icons/atlas/ban.svg";
 import CheckSuccessIcon from "@/assets/icons/atlas/check-success.svg";
+import PersonIcon from "@/assets/icons/atlas/person.svg";
 import ShieldIcon from "@/assets/icons/atlas/shield.svg";
 import COLORS from "@/styles/colors";
 import {
@@ -23,14 +25,15 @@ import { accessStatus, displayName, formatShortDate, rowDate } from "./view";
 export type RowAction =
   "approve" | "decline" | "restore" | "make-admin" | "remove-admin" | "revoke";
 
-type Confirm = "decline" | "revoke" | null;
-
 type PersonRowProps = {
   person: PersonRecord;
   tab: PeopleTab;
   isSelf: boolean;
+  // Open in the side panel.
+  selected: boolean;
   now: string;
   busy: boolean;
+  onOpen: (person: PersonRecord, confirm?: PanelConfirm) => void;
   onAction: (action: RowAction, person: PersonRecord) => void;
 };
 
@@ -38,11 +41,14 @@ export default function PersonRow({
   person,
   tab,
   isSelf,
+  selected,
   now,
   busy,
+  onOpen,
   onAction,
 }: PersonRowProps) {
-  const [confirm, setConfirm] = useState<Confirm>(null);
+  // Declining confirms in the row; revoking confirms in the panel (Figma).
+  const [confirm, setConfirm] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(false);
@@ -60,7 +66,7 @@ export default function PersonRow({
 
   const cancel = () => {
     returnFocus.current = true;
-    setConfirm(null);
+    setConfirm(false);
   };
 
   const handleConfirmKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -71,9 +77,18 @@ export default function PersonRow({
   };
 
   const menuItems = (): RowMenuItem[] => {
+    const viewProfile: RowMenuItem = {
+      label: "View profile",
+      icon: PersonIcon,
+      onSelect: () => onOpen(person),
+    };
+
+    if (isSelf) return [viewProfile];
+
     switch (status) {
       case "pending":
         return [
+          viewProfile,
           {
             label: "Approve",
             icon: CheckSuccessIcon,
@@ -83,11 +98,12 @@ export default function PersonRow({
             label: "Decline",
             icon: BanIcon,
             danger: true,
-            onSelect: () => setConfirm("decline"),
+            onSelect: () => setConfirm(true),
           },
         ];
       case "admin":
         return [
+          viewProfile,
           {
             label: "Remove admin",
             icon: ShieldIcon,
@@ -97,6 +113,7 @@ export default function PersonRow({
         ];
       case "member":
         return [
+          viewProfile,
           {
             label: "Make admin",
             icon: ShieldIcon,
@@ -107,19 +124,17 @@ export default function PersonRow({
             label: "Revoke access",
             icon: BanIcon,
             danger: true,
-            onSelect: () => setConfirm("revoke"),
+            onSelect: () => onOpen(person, "revoke"),
           },
         ];
       default:
-        return [];
+        return [viewProfile];
     }
   };
 
   const actions = () => {
     // Your own access can't be changed here.
-    if (isSelf) return null;
-
-    if (status === "revoked") {
+    if (status === "revoked" && !isSelf) {
       return (
         <AtlasQuietButton
           aria-disabled={busy}
@@ -131,12 +146,12 @@ export default function PersonRow({
       );
     }
 
-    if (status === "pending" && tab === "requests") {
+    if (status === "pending" && tab === "requests" && !isSelf) {
       return (
         <RequestActions>
           <AtlasTextButton
             aria-disabled={busy}
-            onClick={() => setConfirm("decline")}
+            onClick={() => setConfirm(true)}
             type="button"
           >
             Decline
@@ -160,11 +175,16 @@ export default function PersonRow({
   const date = rowDate(person, tab);
 
   return (
-    <Row data-person-id={person.userId}>
+    <Row $selected={selected} data-person-id={person.userId}>
       <NameCell>
         <PersonAvatar person={person} size={32} />
         <Lines>
-          <Name>
+          <Name
+            aria-current={selected || undefined}
+            data-row-open
+            onClick={() => onOpen(person)}
+            type="button"
+          >
             {name}
             {isSelf && " (you)"}
           </Name>
@@ -186,11 +206,7 @@ export default function PersonRow({
             $span={tab === "requests" ? 2 : 3}
             onKeyDown={handleConfirmKeyDown}
           >
-            <Question>
-              {confirm === "decline"
-                ? "Decline?"
-                : `Revoke ${person.firstName || name}’s access?`}
-            </Question>
+            <Question>Decline?</Question>
             <CancelButton ref={cancelRef} onClick={cancel} type="button">
               Cancel
             </CancelButton>
@@ -198,12 +214,12 @@ export default function PersonRow({
               aria-disabled={busy}
               onClick={() => {
                 if (busy) return;
-                setConfirm(null);
-                onAction(confirm, person);
+                setConfirm(false);
+                onAction("decline", person);
               }}
               type="button"
             >
-              {confirm === "decline" ? "Decline" : "Revoke"}
+              Decline
             </AtlasDangerButton>
           </ConfirmCell>
         </>
@@ -222,16 +238,20 @@ export default function PersonRow({
   );
 }
 
-export const Row = styled.div`
+export const Row = styled.div<{ $selected: boolean }>`
+  position: relative;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
   padding: 12px 8px;
   border-bottom: 1px solid ${COLORS.atlasDivider};
+  background: ${({ $selected }) =>
+    $selected ? COLORS.atlasSelected : "transparent"};
 
   &:hover {
-    background: ${COLORS.atlasPanel};
+    background: ${({ $selected }) =>
+      $selected ? COLORS.atlasSelected : COLORS.atlasPanel};
   }
 `;
 
@@ -255,11 +275,34 @@ const ellipsis = `
   white-space: nowrap;
 `;
 
-const Name = styled.span`
+// The whole row opens the panel: the name's hit area stretches over it, and
+// the action cells sit above that.
+const Name = styled.button`
   ${ellipsis}
+  padding: 0;
+  border: 0;
+  background: none;
   color: ${COLORS.atlasInk};
+  font: inherit;
   font-size: 14px;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible::after {
+    outline: 2px solid ${COLORS.atlasAccent};
+    outline-offset: -2px;
+  }
 `;
 
 const Sub = styled.span`
@@ -288,6 +331,8 @@ const DateCell = styled(Cell)`
 `;
 
 const Actions = styled.div`
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
 `;
@@ -298,6 +343,8 @@ const RequestActions = styled.div`
 `;
 
 const ConfirmCell = styled.div<{ $span: number }>`
+  position: relative;
+  z-index: 1;
   display: flex;
   grid-column: span ${({ $span }) => $span};
   align-items: center;

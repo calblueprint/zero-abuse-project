@@ -1,18 +1,20 @@
 "use client";
 
-import type { SubmitEvent } from "react";
+import type { MouseEvent, SubmitEvent } from "react";
+import type { PanelConfirm } from "./PersonPanel";
 import type { RowAction } from "./PersonRow";
 import type {
   ActionResult,
+  DetailsChanges,
   PeopleResult,
   PeopleTab,
   PeopleView as PeopleViewState,
   PersonRecord,
 } from "./view";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import styled from "styled-components";
 import RemoveIcon from "@/assets/icons/atlas/remove.svg";
 import SearchIcon from "@/assets/icons/atlas/search.svg";
@@ -30,10 +32,12 @@ import {
   restoreUser,
   revokeUser,
   undoApproval,
+  updatePersonDetails,
 } from "./actions";
 import InvitePerson from "./InvitePerson";
 import PeopleSortDropdown from "./PeopleSortDropdown";
 import PersonAvatar from "./PersonAvatar";
+import PersonPanel from "./PersonPanel";
 import PersonRow from "./PersonRow";
 import {
   ACCESS_LABELS,
@@ -105,9 +109,15 @@ export default function PeopleView({
   now,
 }: PeopleViewProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const [notice, setNotice] = useState<string | null>(null);
-  const { toast, showToast, hideToast } = useToast();
+  // personId: the person the failed action was about, so the error shows in
+  // their panel and not someone else's.
+  const [notice, setNotice] = useState<{
+    text: string;
+    personId: string | null;
+  } | null>(null);
+  const { toast, showToast, hideToast, holdToast } = useToast();
   const activeTabRef = useRef<HTMLAnchorElement>(null);
   const busy = useRef(false);
   const wasPending = useRef(false);
@@ -129,6 +139,7 @@ export default function PeopleView({
   // while the first was still in flight. Returns whether the action started.
   const run = (
     action: () => Promise<ActionResult>,
+    personId: string | null,
     onDone?: (decidedAt?: string) => void,
   ) => {
     if (busy.current) return false;
@@ -139,7 +150,7 @@ export default function PeopleView({
       try {
         const outcome = await action();
         if (outcome.ok) onDone?.(outcome.decidedAt);
-        else setNotice(PEOPLE_NOTICES[outcome.notice]);
+        else setNotice({ text: PEOPLE_NOTICES[outcome.notice], personId });
       } finally {
         busy.current = false;
       }
@@ -156,14 +167,16 @@ export default function PeopleView({
           label: "Undo",
           onClick: () => {
             // Keep the toast if another change is still running.
-            if (run(() => undoable.undo(person.userId, decidedAt))) {
+            if (
+              run(() => undoable.undo(person.userId, decidedAt), person.userId)
+            ) {
               actedOn.current = person.userId;
               hideToast();
             }
           },
         }));
 
-    if (run(() => ACTIONS[action](person.userId), showUndo)) {
+    if (run(() => ACTIONS[action](person.userId), person.userId, showUndo)) {
       actedOn.current = person.userId;
     }
   };
@@ -187,13 +200,126 @@ export default function PeopleView({
     }
   }, [isPending]);
 
+  // The side panel. ?person= is set with the history API, so opening one
+  // doesn't refetch the page; every list link leaves it out, closing it.
+  const selectedId = searchParams.get("person");
+  const { rows, requests } = result;
+  const selected =
+    [...rows, ...requests].find(person => person.userId === selectedId) ?? null;
+  // Bumped on every open, so reopening the same person (e.g. Revoke access
+  // from the menu) starts the panel fresh.
+  const [opened, setOpened] = useState<{ key: number; confirm?: PanelConfirm }>(
+    { key: 0 },
+  );
+  const dirty = useRef(false);
+  const [hasEdits, setHasEdits] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const onDirtyChange = useCallback((value: boolean) => {
+    dirty.current = value;
+    setHasEdits(value);
+  }, []);
+
+  // A confirm from the row menu applies to that one open, not to a later
+  // Back/Forward into the same person.
+  if (!selectedId && opened.confirm) setOpened({ key: opened.key });
+
+  // Keep a panel with unsaved edits open even if its person leaves the list
+  // or Back drops ?person=, so the edits aren't lost without asking.
+  const [held, setHeld] = useState<PersonRecord | null>(null);
+  if (selected && selected !== held) setHeld(selected);
+  const panelPerson = selected ?? (hasEdits ? held : null);
+
+  // Unsaved panel edits: ask in the panel footer before going anywhere.
+  const guard = (next: () => void) => {
+    if (dirty.current) setPendingLeave(() => next);
+    else next();
+  };
+
+  const leave = (proceed: boolean) => {
+    const next = pendingLeave;
+    setPendingLeave(null);
+    if (proceed && next) {
+      dirty.current = false;
+      next();
+    }
+  };
+
+  const navigate = (target: string) => guard(() => router.push(target));
+
+  // Plain links still work without JavaScript; with unsaved edits, ask first.
+  const guardLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty.current || event.metaKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(event.currentTarget.getAttribute("href") ?? "/admin/users");
+  };
+
+  const setPersonParam = (id: string | null) => {
+    const params = new URLSearchParams(window.location.search);
+    if (id) params.set("person", id);
+    else params.delete("person");
+
+    const query = params.toString();
+    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    // A new history entry when opening, so Back closes the panel.
+    if (id && !selectedId) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  };
+
+  // The open person left this list (e.g. approved from Requests): drop the
+  // param too, so an Undo doesn't bring the panel back.
+  const hasPanel = panelPerson !== null;
+  useEffect(() => {
+    if (!selectedId || hasPanel || isPending) return;
+
+    const params = new URLSearchParams(window.location.search);
+    params.delete("person");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`,
+    );
+  }, [selectedId, hasPanel, isPending]);
+
+  const openPerson = (person: PersonRecord, confirm?: PanelConfirm) =>
+    guard(() => {
+      setOpened(current => ({ key: current.key + 1, confirm }));
+      setPersonParam(person.userId);
+    });
+
+  const closePanel = () =>
+    guard(() => {
+      const id = panelPerson?.userId;
+      setHeld(null);
+      setPersonParam(null);
+      setTimeout(() =>
+        document
+          .querySelector<HTMLElement>(
+            `[data-person-id="${id}"] [data-row-open]`,
+          )
+          ?.focus(),
+      );
+    });
+
+  const saveDetails = (
+    person: PersonRecord,
+    changes: DetailsChanges,
+    onSaved: () => void,
+  ) =>
+    run(
+      () => updatePersonDetails(person.userId, changes),
+      person.userId,
+      onSaved,
+    );
+
   const submitSearch = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const q = new FormData(event.currentTarget).get("q");
-    router.push(href({ q: typeof q === "string" ? q : "" }));
+    navigate(href({ q: typeof q === "string" ? q : "" }));
   };
 
-  const { rows, requests } = result;
   const filtered = Boolean(view.q.trim() || view.access.length);
 
   return (
@@ -214,8 +340,12 @@ export default function PeopleView({
             type="search"
           />
         </SearchForm>
-        <AccessFilters counts={result.accessCounts} view={view} />
-        <PeopleSortDropdown view={view} />
+        <AccessFilters
+          counts={result.accessCounts}
+          navigate={navigate}
+          view={view}
+        />
+        <PeopleSortDropdown navigate={navigate} view={view} />
       </Toolbar>
       {view.access.length > 0 && (
         <Chips aria-label="Applied filters">
@@ -226,12 +356,15 @@ export default function PeopleView({
               href={href({
                 access: view.access.filter(item => item !== status),
               })}
+              onClick={guardLink}
             >
               Access: <strong>{ACCESS_LABELS[status]}</strong>
               <Image src={RemoveIcon} alt="" width={12} height={12} />
             </Chip>
           ))}
-          <ClearAll href={href({ access: [] })}>Clear all</ClearAll>
+          <ClearAll href={href({ access: [] })} onClick={guardLink}>
+            Clear all
+          </ClearAll>
         </Chips>
       )}
       <Tabs aria-label="People categories">
@@ -245,6 +378,7 @@ export default function PeopleView({
               $active={active}
               aria-current={active ? "page" : undefined}
               href={href({ tab })}
+              onClick={guardLink}
             >
               {label}
               <Count
@@ -262,7 +396,9 @@ export default function PeopleView({
           );
         })}
       </Tabs>
-      {notice && <Notice role="alert">{notice}</Notice>}
+      {notice && notice.personId !== panelPerson?.userId && (
+        <Notice role="alert">{notice.text}</Notice>
+      )}
       <Results>
         {view.tab === "all" && requests.length > 0 && (
           <Banner>
@@ -281,7 +417,7 @@ export default function PeopleView({
                 ? "1 person is waiting for access"
                 : `${requests.length} people are waiting for access`}
             </span>
-            <BannerLink href={href({ tab: "requests" })}>
+            <BannerLink href={href({ tab: "requests" })} onClick={guardLink}>
               Review requests →
             </BannerLink>
           </Banner>
@@ -304,7 +440,9 @@ export default function PeopleView({
                   isSelf={person.userId === currentUserId}
                   now={now}
                   onAction={handleAction}
+                  onOpen={openPerson}
                   person={person}
+                  selected={person.userId === selectedId}
                   tab={view.tab}
                 />
               ))}
@@ -324,7 +462,11 @@ export default function PeopleView({
             {result.shownThrough} of {result.total}
           </Range>
           {result.page > 1 ? (
-            <PageButton as={Link} href={href({ page: result.page - 1 })}>
+            <PageButton
+              as={Link}
+              href={href({ page: result.page - 1 })}
+              onClick={guardLink}
+            >
               Previous
             </PageButton>
           ) : (
@@ -333,7 +475,11 @@ export default function PeopleView({
             </PageButton>
           )}
           {result.page < result.pageCount ? (
-            <PageButton as={Link} href={href({ page: result.page + 1 })}>
+            <PageButton
+              as={Link}
+              href={href({ page: result.page + 1 })}
+              onClick={guardLink}
+            >
               Next
             </PageButton>
           ) : (
@@ -343,7 +489,25 @@ export default function PeopleView({
           )}
         </Pagination>
       )}
-      <Toast toast={toast} variant="atlas" />
+      {panelPerson && (
+        <PersonPanel
+          key={`${panelPerson.userId}|${opened.key}`}
+          busy={isPending}
+          initialConfirm={opened.confirm}
+          isSelf={panelPerson.userId === currentUserId}
+          leaving={pendingLeave !== null}
+          notice={notice?.personId === panelPerson.userId ? notice.text : null}
+          onAction={handleAction}
+          onClose={closePanel}
+          onDirtyChange={onDirtyChange}
+          onLeave={leave}
+          onSave={(changes, onSaved) =>
+            saveDetails(panelPerson, changes, onSaved)
+          }
+          person={panelPerson}
+        />
+      )}
+      <Toast onHold={holdToast} toast={toast} variant="atlas" />
     </Page>
   );
 }

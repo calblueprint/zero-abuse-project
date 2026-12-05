@@ -15,40 +15,54 @@ const ACTION_TOAST_MS = 8000;
 
 export function useToast() {
   const [toast, setToast] = useState<ToastState | null>(null);
+  // Paused while the pointer or keyboard focus is on the toast.
+  const [held, setHeld] = useState(false);
 
   const showToast = useCallback((message: string, action?: ToastAction) => {
     setToast(current => ({ id: (current?.id ?? 0) + 1, message, action }));
   }, []);
 
-  const hideToast = useCallback(() => setToast(null), []);
+  const hideToast = useCallback(() => {
+    setToast(null);
+    setHeld(false);
+  }, []);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || held) return;
 
     const timer = setTimeout(
       () => setToast(null),
       toast.action ? ACTION_TOAST_MS : TOAST_MS,
     );
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, held]);
 
-  return { toast, showToast, hideToast };
+  return { toast, showToast, hideToast, holdToast: setHeld };
 }
 
 type ToastProps = {
   toast: ToastState | null;
   // "atlas" is the 2.0 look: white, with a check and an optional action.
   variant?: "dark" | "atlas";
+  onHold?: (held: boolean) => void;
 };
 
 // The live region stays mounted so screen readers announce each new message.
-export default function Toast({ toast, variant = "dark" }: ToastProps) {
+export default function Toast({ toast, variant = "dark", onHold }: ToastProps) {
   const isAtlas = variant === "atlas";
 
   return (
     <Region role="status" aria-live="polite">
       {toast && (
-        <Message key={toast.id} $atlas={isAtlas}>
+        <Message
+          key={toast.id}
+          $atlas={isAtlas}
+          $interactive={Boolean(toast.action)}
+          onBlur={() => onHold?.(false)}
+          onFocus={() => onHold?.(true)}
+          onMouseEnter={() => onHold?.(true)}
+          onMouseLeave={() => onHold?.(false)}
+        >
           {isAtlas && (
             <Image src={CheckSuccessIcon} alt="" width={16} height={16} />
           )}
@@ -77,7 +91,7 @@ const Region = styled.div`
   pointer-events: none;
 `;
 
-const Message = styled.p<{ $atlas: boolean }>`
+const Message = styled.p<{ $atlas: boolean; $interactive: boolean }>`
   display: flex;
   align-items: center;
   gap: 16px;
@@ -88,7 +102,15 @@ const Message = styled.p<{ $atlas: boolean }>`
   -webkit-font-smoothing: antialiased;
   font-size: 14px;
   line-height: 20px;
-  white-space: nowrap;
+  /* Only a toast with an action catches the pointer (to hold it open). */
+  pointer-events: ${({ $interactive }) => ($interactive ? "auto" : "none")};
+  /* Wraps on narrow screens so the action stays reachable. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+
+  img {
+    flex-shrink: 0;
+  }
 
   ${({ $atlas }) =>
     $atlas &&
@@ -114,6 +136,7 @@ const Action = styled.button<{ $atlas: boolean }>`
   font: inherit;
   font-weight: 500;
   text-decoration: ${({ $atlas }) => ($atlas ? "none" : "underline")};
+  flex-shrink: 0;
   cursor: pointer;
   pointer-events: auto;
 

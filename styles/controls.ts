@@ -162,3 +162,29 @@ export const AtlasDangerButton = styled.button`
     background: #c2412d;
   }
 `;
+
+// Atlas 2.0 input: gray border at rest, darker with a faint fill on hover,
+// blue while typing.
+export const atlasFieldBox = css`
+  padding: 6px 10px;
+  border: 1px solid ${COLORS.atlasBorderInput};
+  border-radius: 8px;
+  background: ${COLORS.surface};
+  color: ${COLORS.atlasInk};
+  font: inherit;
+  font-size: 13.5px;
+  line-height: normal;
+
+  &:hover {
+    border-color: ${COLORS.atlasTertiary};
+    background: ${COLORS.atlasHover};
+  }
+
+  &:focus,
+  &:focus-visible {
+    border-color: ${COLORS.atlasFocus};
+    outline: none;
+    box-shadow: 0 0 0 0.5px ${COLORS.atlasFocus};
+    background: ${COLORS.surface};
+  }
+`;

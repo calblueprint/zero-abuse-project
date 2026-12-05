@@ -3,7 +3,6 @@
 import type { AccessStatus, PeopleView } from "./view";
 import { useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import SlidersIcon from "@/assets/icons/atlas/sliders.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
@@ -16,17 +15,18 @@ import { ACCESS_STATUSES, peopleQuery } from "./view";
 type Props = {
   view: PeopleView;
   counts: Record<AccessStatus, number>;
+  // Goes through the page, which asks first when the panel has unsaved edits.
+  navigate: (href: string) => void;
 };
 
-export default function AccessFilters({ view, counts }: Props) {
+export default function AccessFilters({ view, counts, navigate }: Props) {
   const popover = useAnchoredPopover({ offset: 8 });
   const [draft, setDraft] = useState<AccessStatus[]>(view.access);
-  const router = useRouter();
   const applied = view.access.length;
 
-  const navigate = (access: AccessStatus[]) => {
+  const apply = (access: AccessStatus[]) => {
     popover.close();
-    router.push(`/admin/users${peopleQuery(view, { access })}`);
+    navigate(`/admin/users${peopleQuery(view, { access })}`);
   };
   const toggle = (status: AccessStatus) =>
     setDraft(current =>
@@ -82,13 +82,13 @@ export default function AccessFilters({ view, counts }: Props) {
           <AtlasTextButton
             onClick={() => {
               setDraft([]);
-              navigate([]);
+              apply([]);
             }}
             type="button"
           >
             Clear
           </AtlasTextButton>
-          <AtlasPrimaryButton onClick={() => navigate(draft)} type="button">
+          <AtlasPrimaryButton onClick={() => apply(draft)} type="button">
             Apply
           </AtlasPrimaryButton>
         </Footer>
