@@ -1,111 +1,96 @@
 "use client";
 
+import type { AccessStatus, PeopleView } from "./view";
 import { useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import styled from "styled-components";
+import SlidersIcon from "@/assets/icons/atlas/sliders.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
+import COLORS from "@/styles/colors";
+import { AtlasPrimaryButton, AtlasTextButton } from "@/styles/controls";
 import { popoverSurface } from "@/styles/popover";
-
-export const accessCategories = [
-  "admin",
-  "member",
-  "revoked",
-  "pending",
-] as const;
-
-export type AccessCategory = (typeof accessCategories)[number];
+import AccessTag from "./AccessTag";
+import { ACCESS_STATUSES, peopleQuery } from "./view";
 
 type Props = {
-  applied: AccessCategory[];
-  counts: Record<AccessCategory, number>;
+  view: PeopleView;
+  counts: Record<AccessStatus, number>;
 };
 
-const labels: Record<AccessCategory, string> = {
-  admin: "Admin",
-  member: "Member",
-  pending: "Pending",
-  revoked: "Revoked",
-};
-
-export default function AccessFilters({ applied, counts }: Props) {
+export default function AccessFilters({ view, counts }: Props) {
   const popover = useAnchoredPopover({ offset: 8 });
-  const [draft, setDraft] = useState<AccessCategory[]>(applied);
-  const pathname = usePathname();
+  const [draft, setDraft] = useState<AccessStatus[]>(view.access);
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const applied = view.access.length;
 
-  const navigate = (next: AccessCategory[]) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (next.length) params.set("access", next.join(","));
-    else params.delete("access");
-    params.delete("page");
-    router.push(`${pathname}${params.size ? `?${params}` : ""}`);
+  const navigate = (access: AccessStatus[]) => {
+    popover.close();
+    router.push(`/admin/users${peopleQuery(view, { access })}`);
   };
-  const toggle = (category: AccessCategory) =>
+  const toggle = (status: AccessStatus) =>
     setDraft(current =>
-      current.includes(category)
-        ? current.filter(item => item !== category)
-        : [...current, category],
+      current.includes(status)
+        ? current.filter(item => item !== status)
+        : [...current, status],
     );
-  const clear = () => {
-    setDraft([]);
-    popover.close();
-    navigate([]);
-  };
-  const apply = () => {
-    popover.close();
-    navigate(draft);
-  };
 
   return (
     <>
       <Trigger
         {...popover.anchorProps}
+        aria-expanded={popover.isOpen}
         aria-haspopup="dialog"
-        onClick={() => setDraft(applied)}
+        aria-label={applied ? `Filters, ${applied} applied` : "Filters"}
+        onClick={() => setDraft(view.access)}
         type="button"
       >
-        <Icon aria-hidden="true" viewBox="0 0 24 24">
-          <path d="M4 7h16M4 17h16M8 4v6M16 14v6" />
-        </Icon>
+        <Image src={SlidersIcon} alt="" width={16} height={16} />
         Filters
+        {applied > 0 && <Count aria-hidden="true">{applied}</Count>}
       </Trigger>
       <Popover
         {...popover.popoverProps}
         aria-label="Filter people by access"
         role="dialog"
       >
-        <h2>Access</h2>
+        <Heading>Access</Heading>
         <Options>
-          {accessCategories.map(category => {
-            const checked = draft.includes(category);
+          {ACCESS_STATUSES.map(status => {
+            const checked = draft.includes(status);
             return (
-              <Option $selected={checked} key={category}>
+              <Option key={status}>
                 <input
                   checked={checked}
-                  onChange={() => toggle(category)}
+                  onChange={() => toggle(status)}
                   type="checkbox"
                 />
                 <Check aria-hidden="true" $checked={checked}>
                   {checked && (
-                    <Checkmark viewBox="0 0 10 10">
+                    <svg viewBox="0 0 10 10">
                       <path d="M2 5.2 4.1 7.2 8 3" />
-                    </Checkmark>
+                    </svg>
                   )}
                 </Check>
-                <Badge $category={category}>{labels[category]}</Badge>
-                <Count>{counts[category]}</Count>
+                <AccessTag status={status} />
+                <OptionCount>{counts[status]}</OptionCount>
               </Option>
             );
           })}
         </Options>
         <Footer>
-          <Clear onClick={clear} type="button">
+          <AtlasTextButton
+            onClick={() => {
+              setDraft([]);
+              navigate([]);
+            }}
+            type="button"
+          >
             Clear
-          </Clear>
-          <Apply onClick={apply} type="button">
+          </AtlasTextButton>
+          <AtlasPrimaryButton onClick={() => navigate(draft)} type="button">
             Apply
-          </Apply>
+          </AtlasPrimaryButton>
         </Footer>
       </Popover>
     </>
@@ -114,138 +99,124 @@ export default function AccessFilters({ applied, counts }: Props) {
 
 const Trigger = styled.button`
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 16px 0 14px;
-  color: #20252b;
-  background: #f3f5f9;
-  border: 0;
-  border-radius: 10px;
+  padding: 0 12px 0 14px;
+  border: 1px solid ${COLORS.atlasBorder};
+  border-radius: 999px;
+  background: ${COLORS.surface};
+  color: ${COLORS.atlasInk};
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
   cursor: pointer;
-  font: 500 14px/20px inherit;
-`;
-const Icon = styled.svg`
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: #5f6875;
-  stroke-linecap: round;
-  stroke-width: 1.8px;
-`;
-const Popover = styled.div`
-  ${popoverSurface}
-  width: min(272px, calc(100vw - 24px));
-  padding: 8px;
-  color: #20252b;
-  background: #fff;
-  border: 1px solid #e9edf2;
-  border-radius: 14px;
-  box-shadow: 0 24px 32px rgb(0 0 0 / 16%);
-  h2 {
-    padding: 6px 12px;
-    color: #8791a0;
-    font-size: 13px;
-    font-weight: 400;
-    line-height: 18px;
+
+  &:hover {
+    background: ${COLORS.atlasHover};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.atlasAccent};
+    outline-offset: 2px;
   }
 `;
+
+const Count = styled.span`
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: ${COLORS.atlasAccentTint};
+  color: ${COLORS.atlasAccent};
+  font-size: 12px;
+  line-height: 16px;
+`;
+
+const Popover = styled.div`
+  ${popoverSurface}
+  width: min(260px, calc(100vw - 24px));
+  padding: 6px;
+  border-color: ${COLORS.atlasBorder};
+  border-radius: 10px;
+  box-shadow:
+    0 1px 1.5px rgba(0, 0, 0, 0.04),
+    0 8px 12px rgba(0, 0, 0, 0.08);
+  color: ${COLORS.atlasInk};
+`;
+
+const Heading = styled.h2`
+  padding: 6px 8px;
+  color: ${COLORS.atlasSecondary};
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: normal;
+`;
+
 const Options = styled.div`
   display: grid;
   gap: 2px;
 `;
-const Option = styled.label<{ $selected: boolean }>`
+
+const Option = styled.label`
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 38px;
-  padding: 8px 12px;
-  background: ${p => (p.$selected ? "#f3f5f8" : "transparent")};
-  border-radius: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
   cursor: pointer;
+
+  &:hover {
+    background: ${COLORS.atlasNeutral};
+  }
+
   input {
     position: absolute;
     width: 1px;
     height: 1px;
     opacity: 0;
   }
+
   input:focus-visible + span {
-    outline: 2px solid #2a3799;
+    outline: 2px solid ${COLORS.atlasAccent};
     outline-offset: 2px;
   }
 `;
+
 const Check = styled.span<{ $checked: boolean }>`
   display: grid;
+  flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  flex: 0 0 auto;
   place-items: center;
-  color: #fff;
-  background: ${p => (p.$checked ? "#182c46" : "#fff")};
-  border: 1px solid ${p => (p.$checked ? "#182c46" : "#d3d9e2")};
+  border: 1px solid
+    ${({ $checked }) =>
+      $checked ? COLORS.atlasAccent : COLORS.atlasBorderInput};
   border-radius: 4px;
+  background: ${({ $checked }) =>
+    $checked ? COLORS.atlasAccent : COLORS.surface};
+
+  svg {
+    width: 10px;
+    height: 10px;
+    fill: none;
+    stroke: #fff;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5px;
+  }
 `;
-const Checkmark = styled.svg`
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5px;
-`;
-const Badge = styled.span<{ $category: AccessCategory }>`
-  padding: 2px 8px;
-  color: ${p =>
-    p.$category === "admin"
-      ? "#1d4fa8"
-      : p.$category === "pending"
-        ? "#5c4800"
-        : p.$category === "revoked"
-          ? "#8c3523"
-          : "#5f6875"};
-  background: ${p =>
-    p.$category === "admin"
-      ? "#dce8fa"
-      : p.$category === "pending"
-        ? "#fbeda3"
-        : p.$category === "revoked"
-          ? "#f8d9cf"
-          : "#f3f6fa"};
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-`;
-const Count = styled.span`
+
+const OptionCount = styled.span`
   margin-left: auto;
-  color: #8791a0;
+  color: ${COLORS.atlasTertiary};
   font-size: 13px;
-  line-height: 18px;
 `;
+
 const Footer = styled.div`
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 6px 8px;
-`;
-const Clear = styled.button`
-  height: 34px;
-  padding: 0 12px;
-  color: #5f6875;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-  font: 500 14px/20px inherit;
-`;
-const Apply = styled.button`
-  height: 34px;
-  padding: 0 16px;
-  color: #2a3799;
-  background: #dce1fb;
-  border: 0;
-  border-radius: 10px;
-  cursor: pointer;
-  font: 500 14px/20px inherit;
+  gap: 6px;
+  padding: 8px 4px 2px;
 `;
