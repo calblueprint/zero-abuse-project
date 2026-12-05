@@ -12,5 +12,18 @@ const ADMIN_CAPABILITIES = [
   "Manage people and access",
 ] as const;
 
-export const getCapabilities = (isAdmin: boolean): readonly string[] =>
-  isAdmin ? ADMIN_CAPABILITIES : MEMBER_CAPABILITIES;
+const ADMIN_CAPABILITY_SUMMARY = [
+  ADMIN_CAPABILITIES[0],
+  "Create and review intelligence items and patterns",
+  "Manage people, access requests and sources",
+] as const;
+
+export const getCapabilities = (
+  isAdmin: boolean,
+  format: "full" | "summary" = "full",
+): readonly string[] =>
+  isAdmin
+    ? format === "summary"
+      ? ADMIN_CAPABILITY_SUMMARY
+      : ADMIN_CAPABILITIES
+    : MEMBER_CAPABILITIES;

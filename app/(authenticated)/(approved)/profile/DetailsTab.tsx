@@ -122,8 +122,9 @@ export default function DetailsTab({
         title="Check your emails"
         description={
           <>
-            We sent links to <b>{sentTo}</b> and <b>{profile.email}</b>. Your
-            email changes after you open both.
+            We sent links to <EmailAddress>{sentTo}</EmailAddress> and{" "}
+            <EmailAddress>{profile.email}</EmailAddress>. Your email changes
+            after you open both.
           </>
         }
         width={480}
@@ -148,4 +149,8 @@ function formatPhone(value: string) {
 
 const PendingNote = styled(Hint)`
   margin-top: 4px;
+`;
+
+const EmailAddress = styled.b`
+  overflow-wrap: anywhere;
 `;

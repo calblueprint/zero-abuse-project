@@ -34,14 +34,7 @@ export default function AccessTab({
   approvedAt,
   approvedBy,
 }: AccessTabProps) {
-  // Group the existing admin capabilities into the three rows in the design.
-  const capabilities = isAdmin
-    ? [
-        getCapabilities(true)[0],
-        "Create and review intelligence items and patterns",
-        "Manage people, access requests and sources",
-      ]
-    : getCapabilities(false);
+  const capabilities = getCapabilities(isAdmin, "summary");
   return (
     <Section>
       <SectionTitle>Access</SectionTitle>

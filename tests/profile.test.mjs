@@ -77,6 +77,8 @@ function loadProfileActions({
   updateUserError = null,
   resendError = null,
   emailStateError = null,
+  profileUpdateError = null,
+  accessError = null,
 } = {}) {
   const calls = { updateUser: [], resend: [], cookies: [], profile: [] };
   const supabase = {
@@ -96,16 +98,19 @@ function loadProfileActions({
       "../actions/onboarding/validation.ts",
     ),
     "@/actions/supabase/profile": {
-      updateUserProfile: async (...args) => calls.profile.push(args),
+      updateUserProfile: async (...args) => {
+        if (profileUpdateError) throw profileUpdateError;
+        calls.profile.push(args);
+      },
     },
     "@/actions/supabase/server": {
       createSupabaseServerClient: async () => supabase,
     },
     "@/lib/auth/access": {
-      requireApprovedUser: async () => ({
-        userId: "user-1",
-        email: sessionEmail,
-      }),
+      requireApprovedUser: async () => {
+        if (accessError) throw accessError;
+        return { userId: "user-1", email: sessionEmail };
+      },
     },
     "@/lib/auth/user": {
       getAuthEmailState: async () => {
@@ -264,4 +269,174 @@ test("resend without a pending change or when rate limited explains why", async 
     console.error = originalError;
   }
   assert.equal(limited.calls.cookies.length, 0);
+});
+
+test("blank required profile fields are rejected independently", async () => {
+  for (const field of ["firstName", "lastName", "phone"]) {
+    const { actions, calls } = loadProfileActions();
+    const form = profileForm("jiwoo@example.org");
+    form.set(field, "   ");
+    const result = await actions.submitProfileUpdate({}, form);
+    assert.ok(result.errors[field], field);
+    assert.equal(result.fields[field], "   ");
+    assert.equal(calls.profile.length, 0);
+    assert.equal(calls.updateUser.length, 0);
+  }
+});
+
+test("profile text limits accept the boundary and reject a direct oversized submission", async () => {
+  const { onboardingFieldLimits } = load("../actions/onboarding/validation.ts");
+  for (const field of ["firstName", "lastName", "organization", "role"]) {
+    const { actions, calls } = loadProfileActions();
+    const form = profileForm("jiwoo@example.org");
+    form.set(field, "x".repeat(onboardingFieldLimits[field]));
+    assert.equal((await actions.submitProfileUpdate({}, form)).status, "saved");
+    form.set(field, "x".repeat(onboardingFieldLimits[field] + 1));
+    const result = await actions.submitProfileUpdate({}, form);
+    assert.ok(result.errors[field], field);
+    assert.equal(
+      calls.profile.length,
+      1,
+      "oversized input did not add a write",
+    );
+  }
+});
+
+test("formatted US numbers are normalized and malformed numbers are rejected", async () => {
+  for (const phone of [
+    "5105550187",
+    "(510) 555-0187",
+    "+1 (510) 555-0187",
+    "15105550187",
+  ]) {
+    const { actions, calls } = loadProfileActions();
+    const form = profileForm("jiwoo@example.org");
+    form.set("phone", phone);
+    assert.equal(
+      (await actions.submitProfileUpdate({}, form)).status,
+      "saved",
+      phone,
+    );
+    assert.equal(calls.profile[0][1].phone, "5105550187");
+  }
+  for (const phone of [
+    "123",
+    "abcdefghij",
+    "5105550187 ext 4",
+    "+44 20 7946 0958",
+    "1".repeat(21),
+  ]) {
+    const { actions, calls } = loadProfileActions();
+    const form = profileForm("jiwoo@example.org");
+    form.set("phone", phone);
+    assert.ok(
+      (await actions.submitProfileUpdate({}, form)).errors.phone,
+      phone,
+    );
+    assert.equal(calls.profile.length, 0);
+  }
+});
+
+test("names support Unicode and punctuation, and optional whitespace is normalized", async () => {
+  const { actions, calls } = loadProfileActions();
+  const form = profileForm("jiwoo@example.org");
+  form.set("firstName", "  Zoë 李  ");
+  form.set("lastName", "  O’Neill-Smith  ");
+  form.set("organization", "   ");
+  form.set("role", "");
+  assert.equal((await actions.submitProfileUpdate({}, form)).status, "saved");
+  const data = calls.profile[0][1];
+  assert.equal(data.firstName, "Zoë 李");
+  assert.equal(data.lastName, "O’Neill-Smith");
+  assert.equal(data.organization, "");
+  assert.equal(data.role, "");
+});
+
+test("malformed or empty email blocks both profile and email writes", async () => {
+  for (const email of [
+    "",
+    " ",
+    "no-at.example.org",
+    "a@",
+    "a b@example.org",
+    "a@example",
+  ]) {
+    const { actions, calls } = loadProfileActions();
+    const result = await actions.submitProfileUpdate({}, profileForm(email));
+    assert.ok(result.errors.email, email);
+    assert.equal(calls.profile.length, 0);
+    assert.equal(calls.updateUser.length, 0);
+  }
+});
+
+test("equivalent email case and whitespace do not start a new confirmation", async () => {
+  const { actions, calls } = loadProfileActions();
+  const result = await actions.submitProfileUpdate(
+    {},
+    profileForm("  JIWOO@EXAMPLE.ORG  "),
+  );
+  assert.equal(result.status, "saved");
+  assert.equal(calls.profile.length, 1);
+  assert.equal(calls.updateUser.length, 0);
+});
+
+test("a database failure returns the input and does not start an email change", async () => {
+  const { actions, calls } = loadProfileActions({
+    profileUpdateError: new Error("mock unavailable"),
+  });
+  const form = profileForm("new@example.org");
+  form.set("firstName", "Keep this input");
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const result = await actions.submitProfileUpdate({}, form);
+    assert.equal(result.status, undefined);
+    assert.ok(result.errors.form);
+    assert.equal(result.fields.firstName, "Keep this input");
+    assert.equal(result.fields.email, "new@example.org");
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(calls.profile.length, 0);
+  assert.equal(calls.updateUser.length, 0);
+});
+
+test("expired or unapproved access stops saving and resending before writes", async () => {
+  const { actions, calls } = loadProfileActions({
+    accessError: new Error("mock access denied"),
+  });
+  await assert.rejects(
+    actions.submitProfileUpdate({}, profileForm("new@example.org")),
+    /mock access denied/,
+  );
+  await assert.rejects(actions.resendEmailChange(), /mock access denied/);
+  assert.equal(calls.profile.length, 0);
+  assert.equal(calls.updateUser.length, 0);
+  assert.equal(calls.resend.length, 0);
+});
+
+test("a submitted user ID and admin flag cannot select another account or grant access", async () => {
+  const { actions, calls } = loadProfileActions();
+  const form = profileForm("jiwoo@example.org");
+  form.set("userId", "other-user");
+  form.set("isAdmin", "true");
+  assert.equal((await actions.submitProfileUpdate({}, form)).status, "saved");
+  assert.equal(calls.profile[0][0], "user-1");
+  assert.equal(Object.hasOwn(calls.profile[0][1], "isAdmin"), false);
+  assert.equal(Object.hasOwn(calls.profile[0][1], "userId"), false);
+});
+
+test("the profile uses shared capability summaries and members keep their limited access", () => {
+  const { getCapabilities } = load("../lib/auth/capabilities.ts");
+  const fullAdmin = getCapabilities(true);
+  const summaryAdmin = getCapabilities(true, "summary");
+  assert.equal(fullAdmin.length, 6);
+  assert.equal(summaryAdmin.length, 3);
+  assert.equal(summaryAdmin[0], fullAdmin[0]);
+  assert.deepEqual(getCapabilities(false, "summary"), getCapabilities(false));
+  assert.ok(
+    !getCapabilities(false, "summary").some(label =>
+      /Manage|Create/.test(label),
+    ),
+  );
 });

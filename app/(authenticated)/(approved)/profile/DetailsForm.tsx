@@ -130,6 +130,7 @@ export default function DetailsForm({
     <Form
       action={formAction}
       noValidate
+      aria-busy={isPending}
       onChange={event => {
         const data = new FormData(event.currentTarget);
         setDirty(
@@ -148,7 +149,7 @@ export default function DetailsForm({
         );
       }}
     >
-      <Grid>
+      <Grid disabled={isPending}>
         <TextField
           label="First name"
           field={fieldProps("firstName")}
@@ -300,8 +301,12 @@ const Form = styled.form`
   gap: 14px;
 `;
 
-const Grid = styled.div`
+const Grid = styled.fieldset`
   display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 
