@@ -72,6 +72,8 @@ const COLORS = {
   atlasPanel: "#F7F7F8",
   atlasAccent: "#1D5BD8",
   atlasAccentTint: "#EAF1FE",
+  atlasFocus: "#2F66D6",
+  atlasSelected: "#EEF2FB",
   atlasPrimaryFill: "#E7EEFC",
   atlasPrimaryText: "#1C4AB8",
   atlasDanger: "#D64B35",

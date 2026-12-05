@@ -1,15 +1,17 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import styled, { css } from "styled-components";
 import AtlasChevronDownIcon from "@/assets/icons/atlas/chevron-down.svg";
+import AtlasSelectChevronIcon from "@/assets/icons/atlas/select-chevron.svg";
 import CheckIcon from "@/assets/icons/check.svg";
 import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
 import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
+import { atlasFieldBox } from "@/styles/controls";
 import { popoverSurface } from "@/styles/popover";
 
 export type SelectOption = {
@@ -28,8 +30,10 @@ type SelectMenuProps = {
   name?: string;
   placeholder?: string;
   // "field" matches the form inputs; "pill" is the toolbar's "Sort ⌄" control;
-  // "atlas-pill" is the same control in the 2.0 style.
-  variant?: "field" | "pill" | "atlas-pill";
+  // "atlas-field" and "atlas-pill" are the same controls in the 2.0 style.
+  variant?: "field" | "pill" | "atlas-field" | "atlas-pill";
+  // Custom rendering for the chosen value and each option, e.g. a tag.
+  renderLabel?: (option: SelectOption) => ReactNode;
   // Visible prefix inside the pill, e.g. "Sort".
   pillLabel?: string;
   id?: string;
@@ -46,6 +50,7 @@ export default function SelectMenu({
   name,
   placeholder,
   variant = "field",
+  renderLabel,
   pillLabel,
   id,
   "aria-labelledby": labelledBy,
@@ -55,8 +60,8 @@ export default function SelectMenu({
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const selectedValue = value ?? uncontrolledValue;
   const selected = options.find(option => option.value === selectedValue);
-  const isField = variant === "field";
-  const isAtlas = variant === "atlas-pill";
+  const isField = variant === "field" || variant === "atlas-field";
+  const isAtlas = variant === "atlas-field" || variant === "atlas-pill";
   const popover = useAnchoredPopover({
     align: isField ? "start" : "end",
     matchWidth: isField,
@@ -113,7 +118,9 @@ export default function SelectMenu({
   };
 
   const Trigger = isField
-    ? FieldTrigger
+    ? isAtlas
+      ? AtlasFieldTrigger
+      : FieldTrigger
     : isAtlas
       ? AtlasPillTrigger
       : PillTrigger;
@@ -133,9 +140,20 @@ export default function SelectMenu({
         {isField ? (
           <>
             <FieldValue $placeholder={!selected}>
-              {selected?.label ?? placeholder}
+              {selected && renderLabel
+                ? renderLabel(selected)
+                : (selected?.label ?? placeholder)}
             </FieldValue>
-            <Image src={ChevronDownSmallIcon} alt="" width={12} height={12} />
+            {isAtlas ? (
+              <Image
+                src={AtlasSelectChevronIcon}
+                alt=""
+                width={14}
+                height={14}
+              />
+            ) : (
+              <Image src={ChevronDownSmallIcon} alt="" width={12} height={12} />
+            )}
           </>
         ) : (
           <>
@@ -177,7 +195,11 @@ export default function SelectMenu({
               onClick={() => choose(option.value)}
             >
               <OptionText>
-                <OptionLabel>{option.label}</OptionLabel>
+                {renderLabel ? (
+                  renderLabel(option)
+                ) : (
+                  <OptionLabel>{option.label}</OptionLabel>
+                )}
                 {option.description && (
                   <OptionDescription>{option.description}</OptionDescription>
                 )}
@@ -225,6 +247,14 @@ const FieldTrigger = styled.button<{ $invalid?: boolean }>`
   ${fieldBox}
   gap: 8px;
   width: 100%;
+`;
+
+const AtlasFieldTrigger = styled.button<{ $invalid?: boolean }>`
+  ${triggerReset}
+  ${atlasFieldBox}
+  gap: 6px;
+  width: 100%;
+  min-height: 33px;
 `;
 
 const FieldValue = styled.span<{ $placeholder: boolean }>`

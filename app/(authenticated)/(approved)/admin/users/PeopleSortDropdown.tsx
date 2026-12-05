@@ -1,7 +1,6 @@
 "use client";
 
 import type { PeopleSort, PeopleView } from "./view";
-import { useRouter } from "next/navigation";
 import SelectMenu from "@/components/SelectMenu";
 import { PEOPLE_SORTS, peopleQuery, SORT_LABELS } from "./view";
 
@@ -10,9 +9,12 @@ const options = PEOPLE_SORTS.map(value => ({
   label: SORT_LABELS[value],
 }));
 
-export default function PeopleSortDropdown({ view }: { view: PeopleView }) {
-  const router = useRouter();
+type Props = {
+  view: PeopleView;
+  navigate: (href: string) => void;
+};
 
+export default function PeopleSortDropdown({ view, navigate }: Props) {
   return (
     <SelectMenu
       options={options}
@@ -20,7 +22,7 @@ export default function PeopleSortDropdown({ view }: { view: PeopleView }) {
       variant="atlas-pill"
       pillLabel="Sort"
       onChange={sort =>
-        router.push(
+        navigate(
           `/admin/users${peopleQuery(view, { sort: sort as PeopleSort })}`,
         )
       }

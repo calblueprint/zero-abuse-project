@@ -76,6 +76,8 @@ export const PEOPLE_NOTICES = {
   "last-admin": "The last admin can't be removed.",
   "self-change": "You can't change your own access here.",
   "user-changed": "That person's access has changed. Please try again.",
+  "invalid-details": "Organization or role is too long.",
+  "invalid-access": "That access level isn't valid.",
 } as const;
 
 export type PeopleNotice = keyof typeof PEOPLE_NOTICES;
@@ -232,21 +234,71 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
 
 export type PeopleResult = ReturnType<typeof applyPeopleView>;
 
-// "24 Oct", with the year when it isn't the current one. UTC on both server
-// and browser, so hydration matches.
-export function formatShortDate(iso: string, nowIso: string): string {
-  const date = new Date(iso);
+// Day, short month and year in UTC on both server and browser, so hydration
+// matches. en-US parts, since en-GB writes September as "Sept".
+function dateParts(iso: string) {
   const parts = new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",
     timeZone: "UTC",
-  }).formatToParts(date);
+  }).formatToParts(new Date(iso));
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find(item => item.type === type)?.value ?? "";
-  const sameYear = new Date(nowIso).getUTCFullYear() === date.getUTCFullYear();
 
-  return `${part("day")} ${part("month")}${sameYear ? "" : ` ${part("year")}`}`;
+  return { day: part("day"), month: part("month"), year: part("year") };
+}
+
+// "24 Oct", with the year when it isn't the current one.
+export function formatShortDate(iso: string, nowIso: string): string {
+  const { day, month, year } = dateParts(iso);
+  const sameYear = String(new Date(nowIso).getUTCFullYear()) === year;
+
+  return `${day} ${month}${sameYear ? "" : ` ${year}`}`;
+}
+
+// "14 Aug 2026", for the person panel.
+export function formatLongDate(iso: string): string {
+  const { day, month, year } = dateParts(iso);
+  return `${day} ${month} ${year}`;
+}
+
+export type DetailsDraft = {
+  organization: string;
+  role: string;
+  access: "admin" | "member";
+};
+
+export type DetailsChanges = Partial<DetailsDraft>;
+
+export function detailsDraft(person: PersonRecord): DetailsDraft {
+  return {
+    organization: person.organization ?? "",
+    role: person.role ?? "",
+    access: person.isAdmin ? "admin" : "member",
+  };
+}
+
+// Only what the admin changed since editing started, trimmed. Compared with
+// the starting draft, not the latest record, so a refresh mid-edit (another
+// admin's change) never turns untouched fields into overwrites.
+export function detailsChanges(
+  saved: DetailsDraft,
+  draft: DetailsDraft,
+): DetailsChanges {
+  const changes: DetailsChanges = {};
+
+  if (draft.organization.trim() !== saved.organization) {
+    changes.organization = draft.organization.trim();
+  }
+  if (draft.role.trim() !== saved.role) {
+    changes.role = draft.role.trim();
+  }
+  if (draft.access !== saved.access) {
+    changes.access = draft.access;
+  }
+
+  return changes;
 }
 
 export const AVATAR_TINTS = [
