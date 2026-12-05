@@ -1,4 +1,5 @@
 import type { SearchParams } from "@/lib/validation/search-params";
+import { parseClassificationLabels } from "@/lib/intelligence-library/format-intel-type";
 import INTELLIGENCE_TAXONOMY from "@/lib/intelligence-library/taxonomy";
 import { getAllowedValues, getValues } from "@/lib/validation/search-params";
 import { isUuid } from "@/lib/validation/uuid";
@@ -91,7 +92,11 @@ export const parseIntelligenceFilters = (
       "intelType",
       INTELLIGENCE_TAXONOMY.intelTypes,
     ),
-    zapRelevances: getValues(params, "zapRelevance"),
+    zapRelevances: [
+      ...new Set(
+        getValues(params, "zapRelevance").flatMap(parseClassificationLabels),
+      ),
+    ],
     sourceIds,
     hasInvalidSourceIds: sourceIds.length !== requestedSourceIds.length,
     publishedFrom,

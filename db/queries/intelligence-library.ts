@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm";
 import { db } from "@/db";
 import { itelItems, itemLocations, sources } from "@/db/schema";
+import { parseClassificationLabels } from "@/lib/intelligence-library/format-intel-type";
 import INTELLIGENCE_TAXONOMY from "@/lib/intelligence-library/taxonomy";
 
 export type IntelligenceLibraryItem = {
@@ -78,20 +79,6 @@ const beginningOfFollowingUtcDay = (date: Date) => {
   return followingDay;
 };
 
-const getDynamicFilterValues = async (
-  column: typeof itelItems.geography | typeof itelItems.zapRelevance,
-) => {
-  const rows = await db
-    .selectDistinct({ value: column })
-    .from(itelItems)
-    .where(and(isNotNull(column), ne(column, "")))
-    .orderBy(asc(column));
-
-  return rows
-    .map(row => row.value)
-    .filter((value): value is string => value !== null);
-};
-
 export const getIntelligenceLibraryItems = async (
   filters: IntelligenceFilters,
 ): Promise<IntelligenceLibraryItem[]> => {
@@ -115,21 +102,6 @@ export const getIntelligenceLibraryItems = async (
         )
       : undefined,
     filters.hasInvalidSourceIds ? sql`false` : undefined,
-    filters.exploitationTypes.length
-      ? inArray(itelItems.exploitationType, filters.exploitationTypes)
-      : undefined,
-    filters.platforms.length
-      ? inArray(itelItems.platform, filters.platforms)
-      : undefined,
-    filters.technologies.length
-      ? inArray(itelItems.technology, filters.technologies)
-      : undefined,
-    filters.affectedPopulations.length
-      ? inArray(itelItems.affectedPopulation, filters.affectedPopulations)
-      : undefined,
-    filters.offenderTactics.length
-      ? inArray(itelItems.offenderTactic, filters.offenderTactics)
-      : undefined,
     filters.geographies.length
       ? or(
           exists(
@@ -167,12 +139,6 @@ export const getIntelligenceLibraryItems = async (
           ),
         )
       : undefined,
-    filters.intelTypes.length
-      ? inArray(itelItems.intelType, filters.intelTypes)
-      : undefined,
-    filters.zapRelevances.length
-      ? inArray(itelItems.zapRelevance, filters.zapRelevances)
-      : undefined,
     filters.sourceIds.length
       ? inArray(itelItems.sourceId, filters.sourceIds)
       : undefined,
@@ -187,7 +153,7 @@ export const getIntelligenceLibraryItems = async (
       : undefined,
   ];
 
-  return db
+  const items = await db
     .select(intelligenceLibraryItemSelection)
     .from(itelItems)
     .innerJoin(sources, eq(itelItems.sourceId, sources.sourceId))
@@ -200,6 +166,27 @@ export const getIntelligenceLibraryItems = async (
           : sql`${itelItems.publishedAt} desc nulls last`,
       desc(itelItems.itemId),
     );
+
+  // Ingestion stores JSON arrays in these columns. Older rows store a single label.
+  const classifications = [
+    ["exploitationType", filters.exploitationTypes],
+    ["platform", filters.platforms],
+    ["technology", filters.technologies],
+    ["affectedPopulation", filters.affectedPopulations],
+    ["offenderTactic", filters.offenderTactics],
+    ["intelType", filters.intelTypes],
+    ["zapRelevance", filters.zapRelevances],
+  ] as const;
+  const selected = classifications.filter(([, values]) => values.length > 0);
+  if (!selected.length) return items;
+
+  return items.filter(item =>
+    selected.every(([field, values]) =>
+      parseClassificationLabels(item[field]).some(label =>
+        values.includes(label),
+      ),
+    ),
+  );
 };
 
 export async function getIntelligenceItemSourceUrl(
@@ -245,7 +232,14 @@ const getIntelligenceLibraryFilterOptions =
           .filter((value): value is string => value !== null),
       ]),
     ].sort();
-    const zapRelevances = await getDynamicFilterValues(itelItems.zapRelevance);
+    const relevanceRows = await db
+      .selectDistinct({ value: itelItems.zapRelevance })
+      .from(itelItems);
+    const zapRelevances = [
+      ...new Set(
+        relevanceRows.flatMap(row => parseClassificationLabels(row.value)),
+      ),
+    ].sort();
     const sourceRows = await db
       .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
       .from(sources)
