@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import styled from "styled-components";
-import CheckDarkIcon from "@/assets/icons/profile/check-dark.svg";
 import CheckIcon from "@/assets/icons/profile/check.svg";
 import LocalDate from "@/components/LocalDate";
 import { getCapabilities } from "@/lib/auth/capabilities";
@@ -17,7 +16,6 @@ import {
 } from "./styles";
 
 type AccessTabProps = {
-  dark: boolean;
   isAdmin: boolean;
   approvedAt: string | null;
   approvedBy: string | null;
@@ -32,7 +30,6 @@ export function AccessTag({ isAdmin }: { isAdmin: boolean }) {
 }
 
 export default function AccessTab({
-  dark,
   isAdmin,
   approvedAt,
   approvedBy,
@@ -74,12 +71,7 @@ export default function AccessTab({
       <Capabilities aria-label="What you can do">
         {capabilities.map(capability => (
           <Capability key={capability}>
-            <Image
-              src={dark ? CheckDarkIcon : CheckIcon}
-              alt=""
-              width={14}
-              height={14}
-            />
+            <Image src={CheckIcon} alt="" width={14} height={14} />
             {capability}
           </Capability>
         ))}

@@ -4,13 +4,11 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
 import { signOut } from "@/actions/auth/actions";
-import EditDarkIcon from "@/assets/icons/profile/edit-dark.svg";
 import EditIcon from "@/assets/icons/profile/edit.svg";
 import { Card } from "@/components/AppShell";
 import Toast, { useToast } from "@/components/Toast";
 import { getInitials } from "@/lib/utils";
 import AccessTab, { AccessTag } from "./AccessTab";
-import AppearanceCard, { useProfileAppearance } from "./AppearanceCard";
 import DetailsTab from "./DetailsTab";
 import { QuietButton } from "./styles";
 
@@ -40,7 +38,6 @@ export default function ProfileView({
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const { toast, showToast } = useToast();
-  const appearance = useProfileAppearance();
 
   const finishEditing = () => {
     setEditing(false);
@@ -48,7 +45,7 @@ export default function ProfileView({
   };
 
   return (
-    <ProfileCard data-appearance={appearance.resolved} aria-label="Profile">
+    <ProfileCard aria-label="Profile">
       <Header>
         <Avatar aria-hidden="true">
           {getInitials(profile.firstName, profile.lastName)}
@@ -68,12 +65,7 @@ export default function ProfileView({
           aria-pressed={editing}
           onClick={() => setEditing(true)}
         >
-          <Image
-            src={appearance.resolved === "dark" ? EditDarkIcon : EditIcon}
-            alt=""
-            width={16}
-            height={16}
-          />
+          <Image src={EditIcon} alt="" width={16} height={16} />
           Edit
         </EditButton>
       </Header>
@@ -85,13 +77,11 @@ export default function ProfileView({
           onNotice={showToast}
         />
         <AccessTab
-          dark={appearance.resolved === "dark"}
           isAdmin={isAdmin}
           approvedAt={approvedAt}
           approvedBy={approvedBy}
         />
       </Cards>
-      <AppearanceCard appearance={appearance} />
       <Footer>
         <form action={signOut}>
           <QuietButton type="submit">Sign out</QuietButton>
@@ -123,24 +113,6 @@ const ProfileCard = styled(Card)`
   background: var(--profile-surface);
   color: var(--profile-text);
   font-family: var(--font-profile), sans-serif;
-
-  &[data-appearance="dark"] {
-    --profile-surface: #161618;
-    --profile-text: #e7e7e9;
-    --profile-muted: #a2a2a4;
-    --profile-error: #fca5a5;
-    --profile-secondary: #c8c8ca;
-    --profile-line: #313133;
-    --profile-track: #1e1e20;
-    --profile-input-line: #52525b;
-    --profile-avatar: #321c4a;
-    --profile-avatar-text: #c8c8ca;
-    --profile-tag: #28456c;
-    --profile-tag-text: #d3e5ef;
-    --profile-action: #1f2b4a;
-    --profile-action-text: #8cb0ff;
-    color-scheme: dark;
-  }
 
   @media (max-width: 1000px) {
     padding: 40px 28px 100px;
