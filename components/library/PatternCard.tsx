@@ -1,7 +1,7 @@
 import type {
   EmergingPattern,
   PatternPriority,
-} from "@/lib/intelligence-library/pattern-filters";
+} from "@/lib/library/pattern-filters";
 import styled from "styled-components";
 import COLORS from "@/styles/colors";
 import {
@@ -35,7 +35,7 @@ export default function PatternCard({
       </PatternSummary>
       <Evidence>
         <EvidenceTitle>
-          Built from {pattern.supportingItemCount} items
+          Built from {pattern.supportingItemCount} accidents
         </EvidenceTitle>
         <Meta>{pattern.sourceCount} sources</Meta>
       </Evidence>

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
-import { itelItems } from "@/db/schema";
+import { accidents } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
 import { isUuid } from "@/lib/validation/uuid";
 
@@ -15,13 +15,12 @@ export type SummaryUpdateResult = {
   editedAt?: string;
 };
 
-export async function updateIntelItemSummary(
+export async function updateAccidentSummary(
   itemId: string,
   summary: string,
 ): Promise<SummaryUpdateResult> {
   await requireAdmin();
-  if (!isUuid(itemId))
-    return { ok: false, message: "Invalid intelligence item ID." };
+  if (!isUuid(itemId)) return { ok: false, message: "Invalid accident ID." };
   if (typeof summary !== "string" || !summary.trim()) {
     return { ok: false, message: "Enter a summary before saving." };
   }
@@ -32,17 +31,17 @@ export async function updateIntelItemSummary(
   const editedAt = new Date().toISOString();
   try {
     const [updated] = await db
-      .update(itelItems)
+      .update(accidents)
       .set({ tldr: trimmed, editedAt })
-      .where(eq(itelItems.itemId, itemId))
-      .returning({ itemId: itelItems.itemId });
-    if (!updated) return { ok: false, message: "Intelligence item not found." };
-    revalidatePath(`/intelligence/items/${itemId}`);
-    revalidatePath("/intelligence-library");
-    revalidatePath("/intelligence");
+      .where(eq(accidents.itemId, itemId))
+      .returning({ itemId: accidents.itemId });
+    if (!updated) return { ok: false, message: "Accident not found." };
+    revalidatePath(`/accidents/${itemId}`);
+    revalidatePath("/library");
+    revalidatePath("/accidents");
     return { ok: true, message: "Summary saved.", summary: trimmed, editedAt };
   } catch (error) {
-    console.error("Unable to update intelligence item summary:", error);
+    console.error("Unable to update accident summary:", error);
     return {
       ok: false,
       message: "Unable to save the summary. Please try again.",
@@ -50,7 +49,7 @@ export async function updateIntelItemSummary(
   }
 }
 
-export async function recordIntelItemVisit(itemId: string): Promise<void> {
+export async function recordAccidentVisit(itemId: string): Promise<void> {
   if (!isUuid(itemId)) return;
   if (await recordRecentlyAccessed(itemId)) {
     revalidatePath("/");

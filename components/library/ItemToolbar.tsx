@@ -1,9 +1,9 @@
 "use client";
 
-import type { IntelligenceLibraryFilterOptions } from "@/db/queries/intelligence-library";
-import type { IntelligenceFilters } from "@/lib/intelligence-library/filters";
+import type { LibraryFilterOptions } from "@/db/queries/library";
+import type { IntelligenceFilters } from "@/lib/library/filters";
 import { useRef, useState } from "react";
-import { intelligenceSortOptions } from "@/lib/intelligence-library/filters";
+import { intelligenceSortOptions } from "@/lib/library/filters";
 import {
   ClearButton,
   DateInputs,
@@ -41,7 +41,7 @@ export default function ItemToolbar({
   action,
 }: {
   filters: IntelligenceFilters;
-  options: IntelligenceLibraryFilterOptions;
+  options: LibraryFilterOptions;
   action: string;
 }) {
   const sortInputRef = useRef<HTMLInputElement>(null);
@@ -123,7 +123,7 @@ export default function ItemToolbar({
       action={action}
       method="get"
       role="search"
-      aria-label="Search and filter intelligence items"
+      aria-label="Search and filter accidents"
     >
       <input name="view" type="hidden" value="items" />
       <input
@@ -136,11 +136,11 @@ export default function ItemToolbar({
         searchInput={{
           name: "q",
           defaultValue: filters.search,
-          "aria-label": "Search intelligence items",
-          placeholder: "Search intelligence items",
+          "aria-label": "Search accidents",
+          placeholder: "Search accidents",
         }}
         filterCount={filterCount}
-        filterLabel="Intelligence item filters"
+        filterLabel="Accident filters"
         onFilterDismiss={() => setDraft(appliedDraft)}
         sort={filters.sort}
         sortOptions={intelligenceSortOptions}

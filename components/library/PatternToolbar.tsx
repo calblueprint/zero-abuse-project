@@ -3,7 +3,7 @@
 import type {
   EmergingPattern,
   PatternFilters,
-} from "@/lib/intelligence-library/pattern-filters";
+} from "@/lib/library/pattern-filters";
 import type { InputHTMLAttributes } from "react";
 import { useMemo, useState } from "react";
 import {
@@ -15,7 +15,7 @@ import {
   matchesPatternFilters,
   priorityOptions,
   reviewOptions,
-} from "@/lib/intelligence-library/pattern-filters";
+} from "@/lib/library/pattern-filters";
 import {
   ChipGroup,
   ClearButton,
@@ -79,7 +79,7 @@ export default function PatternToolbar({
       filterLabel="Pattern filters"
       onFilterDismiss={() => setDraftFilters(appliedFilters)}
       sort={sort}
-      sortOptions={["Most recent", "Oldest", "Most supporting items"]}
+      sortOptions={["Most recent", "Oldest", "Most supporting accidents"]}
       onSortChange={onSortChange}
       applyLabel={`Show ${matchingDraftCount} result${matchingDraftCount === 1 ? "" : "s"}`}
       onApplyFilters={() => onApply(draftFilters)}

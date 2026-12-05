@@ -1,11 +1,11 @@
 import { relations } from "drizzle-orm/relations";
 import {
-  itelItems,
+  accidents,
   itemLocations,
+  patternMetrics,
+  patterns,
   savedGroups,
   sources,
-  trendMetrics,
-  trends,
   users,
 } from "./schema";
 
@@ -18,50 +18,50 @@ export const savedGroupsRelations = relations(savedGroups, ({ one }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   savedGroups: many(savedGroups),
-  trends_reviewedBy: many(trends, {
-    relationName: "trends_reviewedBy_users_userId",
+  patterns_reviewedBy: many(patterns, {
+    relationName: "patterns_reviewedBy_users_userId",
   }),
-  trends_triggeredBy: many(trends, {
-    relationName: "trends_triggeredBy_users_userId",
+  patterns_triggeredBy: many(patterns, {
+    relationName: "patterns_triggeredBy_users_userId",
   }),
 }));
 
-export const trendsRelations = relations(trends, ({ one, many }) => ({
+export const patternsRelations = relations(patterns, ({ one, many }) => ({
   user_reviewedBy: one(users, {
-    fields: [trends.reviewedBy],
+    fields: [patterns.reviewedBy],
     references: [users.userId],
-    relationName: "trends_reviewedBy_users_userId",
+    relationName: "patterns_reviewedBy_users_userId",
   }),
   user_triggeredBy: one(users, {
-    fields: [trends.triggeredBy],
+    fields: [patterns.triggeredBy],
     references: [users.userId],
-    relationName: "trends_triggeredBy_users_userId",
+    relationName: "patterns_triggeredBy_users_userId",
   }),
-  trendMetrics: many(trendMetrics),
+  patternMetrics: many(patternMetrics),
 }));
 
-export const trendMetricsRelations = relations(trendMetrics, ({ one }) => ({
-  trend: one(trends, {
-    fields: [trendMetrics.trendId],
-    references: [trends.trendId],
+export const patternMetricsRelations = relations(patternMetrics, ({ one }) => ({
+  pattern: one(patterns, {
+    fields: [patternMetrics.patternId],
+    references: [patterns.patternId],
   }),
 }));
 
-export const itelItemsRelations = relations(itelItems, ({ one, many }) => ({
+export const accidentsRelations = relations(accidents, ({ one, many }) => ({
   locations: many(itemLocations),
   source: one(sources, {
-    fields: [itelItems.sourceId],
+    fields: [accidents.sourceId],
     references: [sources.sourceId],
   }),
 }));
 
 export const sourcesRelations = relations(sources, ({ many }) => ({
-  itelItems: many(itelItems),
+  accidents: many(accidents),
 }));
 
 export const itemLocationsRelations = relations(itemLocations, ({ one }) => ({
-  item: one(itelItems, {
+  item: one(accidents, {
     fields: [itemLocations.itemId],
-    references: [itelItems.itemId],
+    references: [accidents.itemId],
   }),
 }));

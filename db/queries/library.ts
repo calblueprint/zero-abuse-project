@@ -1,5 +1,5 @@
 import "server-only";
-import type { IntelligenceFilters } from "@/lib/intelligence-library/filters";
+import type { IntelligenceFilters } from "@/lib/library/filters";
 import {
   and,
   asc,
@@ -17,11 +17,11 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { itelItems, itemLocations, sources } from "@/db/schema";
-import { parseClassificationLabels } from "@/lib/intelligence-library/format-intel-type";
-import INTELLIGENCE_TAXONOMY from "@/lib/intelligence-library/taxonomy";
+import { accidents, itemLocations, sources } from "@/db/schema";
+import { parseClassificationLabels } from "@/lib/library/format-intel-type";
+import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 
-export type IntelligenceLibraryItem = {
+export type Accident = {
   itemId: string;
   sourceId: string;
   sourceName: string;
@@ -40,28 +40,28 @@ export type IntelligenceLibraryItem = {
   zapRelevance: string | null;
 };
 
-export const intelligenceLibraryItemSelection = {
-  itemId: itelItems.itemId,
-  sourceId: itelItems.sourceId,
+export const accidentSelection = {
+  itemId: accidents.itemId,
+  sourceId: accidents.sourceId,
   sourceName: sources.name,
-  sourceUrl: itelItems.sourceUrl,
-  publishedAt: itelItems.publishedAt,
+  sourceUrl: accidents.sourceUrl,
+  publishedAt: accidents.publishedAt,
   updatedAt: sql<
     string | null
-  >`coalesce(${itelItems.editedAt}, ${itelItems.addedAt}, ${itelItems.publishedAt})`,
-  title: itelItems.title,
-  tldr: itelItems.tldr,
-  exploitationType: itelItems.exploitationType,
-  platform: itelItems.platform,
-  technology: itelItems.technology,
-  affectedPopulation: itelItems.affectedPopulation,
-  offenderTactic: itelItems.offenderTactic,
-  geography: itelItems.geography,
-  intelType: itelItems.intelType,
-  zapRelevance: itelItems.zapRelevance,
+  >`coalesce(${accidents.editedAt}, ${accidents.addedAt}, ${accidents.publishedAt})`,
+  title: accidents.title,
+  tldr: accidents.tldr,
+  exploitationType: accidents.exploitationType,
+  platform: accidents.platform,
+  technology: accidents.technology,
+  affectedPopulation: accidents.affectedPopulation,
+  offenderTactic: accidents.offenderTactic,
+  geography: accidents.geography,
+  intelType: accidents.intelType,
+  zapRelevance: accidents.zapRelevance,
 };
 
-export type IntelligenceLibraryFilterOptions = {
+export type LibraryFilterOptions = {
   exploitationTypes: string[];
   platforms: string[];
   technologies: string[];
@@ -79,25 +79,25 @@ const beginningOfFollowingUtcDay = (date: Date) => {
   return followingDay;
 };
 
-export const getIntelligenceLibraryItems = async (
+export const getAccidents = async (
   filters: IntelligenceFilters,
-): Promise<IntelligenceLibraryItem[]> => {
+): Promise<Accident[]> => {
   const searchPattern = `%${filters.search.replace(/[\\%_]/g, "\\$&")}%`;
   const conditions = [
     filters.search
       ? or(
           ...[
-            itelItems.title,
-            itelItems.tldr,
+            accidents.title,
+            accidents.tldr,
             sources.name,
-            itelItems.exploitationType,
-            itelItems.platform,
-            itelItems.technology,
-            itelItems.affectedPopulation,
-            itelItems.offenderTactic,
-            itelItems.geography,
-            itelItems.intelType,
-            itelItems.zapRelevance,
+            accidents.exploitationType,
+            accidents.platform,
+            accidents.technology,
+            accidents.affectedPopulation,
+            accidents.offenderTactic,
+            accidents.geography,
+            accidents.intelType,
+            accidents.zapRelevance,
           ].map(column => ilike(column, searchPattern)),
         )
       : undefined,
@@ -110,7 +110,7 @@ export const getIntelligenceLibraryItems = async (
               .from(itemLocations)
               .where(
                 and(
-                  eq(itemLocations.itemId, itelItems.itemId),
+                  eq(itemLocations.itemId, accidents.itemId),
                   or(
                     inArray(itemLocations.countryCode, filters.geographies),
                     inArray(
@@ -133,38 +133,38 @@ export const getIntelligenceLibraryItems = async (
               db
                 .select({ id: itemLocations.id })
                 .from(itemLocations)
-                .where(eq(itemLocations.itemId, itelItems.itemId)),
+                .where(eq(itemLocations.itemId, accidents.itemId)),
             ),
-            inArray(itelItems.geography, filters.geographies),
+            inArray(accidents.geography, filters.geographies),
           ),
         )
       : undefined,
     filters.sourceIds.length
-      ? inArray(itelItems.sourceId, filters.sourceIds)
+      ? inArray(accidents.sourceId, filters.sourceIds)
       : undefined,
     filters.publishedFrom
-      ? gte(itelItems.publishedAt, filters.publishedFrom.toISOString())
+      ? gte(accidents.publishedAt, filters.publishedFrom.toISOString())
       : undefined,
     filters.publishedTo
       ? lt(
-          itelItems.publishedAt,
+          accidents.publishedAt,
           beginningOfFollowingUtcDay(filters.publishedTo).toISOString(),
         )
       : undefined,
   ];
 
   const items = await db
-    .select(intelligenceLibraryItemSelection)
-    .from(itelItems)
-    .innerJoin(sources, eq(itelItems.sourceId, sources.sourceId))
+    .select(accidentSelection)
+    .from(accidents)
+    .innerJoin(sources, eq(accidents.sourceId, sources.sourceId))
     .where(and(...conditions))
     .orderBy(
       filters.sort === "Oldest"
-        ? asc(itelItems.publishedAt)
+        ? asc(accidents.publishedAt)
         : filters.sort === "Title"
-          ? asc(itelItems.title)
-          : sql`${itelItems.publishedAt} desc nulls last`,
-      desc(itelItems.itemId),
+          ? asc(accidents.title)
+          : sql`${accidents.publishedAt} desc nulls last`,
+      desc(accidents.itemId),
     );
 
   // Ingestion stores JSON arrays in these columns. Older rows store a single label.
@@ -189,82 +189,79 @@ export const getIntelligenceLibraryItems = async (
   );
 };
 
-export async function getIntelligenceItemSourceUrl(
+export async function getAccidentSourceUrl(
   itemId: string,
 ): Promise<string | null> {
   const [item] = await db
-    .select({ sourceUrl: itelItems.sourceUrl })
-    .from(itelItems)
-    .where(eq(itelItems.itemId, itemId))
+    .select({ sourceUrl: accidents.sourceUrl })
+    .from(accidents)
+    .where(eq(accidents.itemId, itemId))
     .limit(1);
 
   return item?.sourceUrl ?? null;
 }
 
-const getIntelligenceLibraryFilterOptions =
-  async (): Promise<IntelligenceLibraryFilterOptions> => {
-    const locationValues = await db.execute<{ value: string }>(sql`
+const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
+  const locationValues = await db.execute<{ value: string }>(sql`
       SELECT DISTINCT value FROM ${itemLocations}, LATERAL unnest(
         ARRAY[${itemLocations.countryCode}, ${itemLocations.rawExtracted}->>'country', ${itemLocations.stateCode},
           ${itemLocations.countyName}, ${itemLocations.city}] || ${itemLocations.regions}
       ) AS locations(value) WHERE value IS NOT NULL AND value <> '' ORDER BY value
     `);
-    const legacyGeographies = await db
-      .selectDistinct({ value: itelItems.geography })
-      .from(itelItems)
-      .where(
-        and(
-          isNotNull(itelItems.geography),
-          ne(itelItems.geography, ""),
-          notExists(
-            db
-              .select({ id: itemLocations.id })
-              .from(itemLocations)
-              .where(eq(itemLocations.itemId, itelItems.itemId)),
-          ),
+  const legacyGeographies = await db
+    .selectDistinct({ value: accidents.geography })
+    .from(accidents)
+    .where(
+      and(
+        isNotNull(accidents.geography),
+        ne(accidents.geography, ""),
+        notExists(
+          db
+            .select({ id: itemLocations.id })
+            .from(itemLocations)
+            .where(eq(itemLocations.itemId, accidents.itemId)),
         ),
-      );
-    const geographies = [
-      ...new Set([
-        ...locationValues.rows.map(row => row.value),
-        ...legacyGeographies
-          .map(row => row.value)
-          .filter((value): value is string => value !== null),
-      ]),
-    ].sort();
-    const relevanceRows = await db
-      .selectDistinct({ value: itelItems.zapRelevance })
-      .from(itelItems);
-    const zapRelevances = [
-      ...new Set(
-        relevanceRows.flatMap(row => parseClassificationLabels(row.value)),
       ),
-    ].sort();
-    const sourceRows = await db
-      .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
-      .from(sources)
-      .innerJoin(itelItems, eq(sources.sourceId, itelItems.sourceId))
-      .orderBy(asc(sources.name));
+    );
+  const geographies = [
+    ...new Set([
+      ...locationValues.rows.map(row => row.value),
+      ...legacyGeographies
+        .map(row => row.value)
+        .filter((value): value is string => value !== null),
+    ]),
+  ].sort();
+  const relevanceRows = await db
+    .selectDistinct({ value: accidents.zapRelevance })
+    .from(accidents);
+  const zapRelevances = [
+    ...new Set(
+      relevanceRows.flatMap(row => parseClassificationLabels(row.value)),
+    ),
+  ].sort();
+  const sourceRows = await db
+    .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
+    .from(sources)
+    .innerJoin(accidents, eq(sources.sourceId, accidents.sourceId))
+    .orderBy(asc(sources.name));
 
-    return {
-      exploitationTypes: [...INTELLIGENCE_TAXONOMY.exploitationTypes],
-      platforms: [...INTELLIGENCE_TAXONOMY.platforms],
-      technologies: [...INTELLIGENCE_TAXONOMY.technologies],
-      affectedPopulations: [...INTELLIGENCE_TAXONOMY.affectedPopulations],
-      offenderTactics: [...INTELLIGENCE_TAXONOMY.offenderTactics],
-      geographies,
-      intelTypes: [...INTELLIGENCE_TAXONOMY.intelTypes],
-      zapRelevances,
-      sources: sourceRows,
-    };
+  return {
+    exploitationTypes: [...INTELLIGENCE_TAXONOMY.exploitationTypes],
+    platforms: [...INTELLIGENCE_TAXONOMY.platforms],
+    technologies: [...INTELLIGENCE_TAXONOMY.technologies],
+    affectedPopulations: [...INTELLIGENCE_TAXONOMY.affectedPopulations],
+    offenderTactics: [...INTELLIGENCE_TAXONOMY.offenderTactics],
+    geographies,
+    intelTypes: [...INTELLIGENCE_TAXONOMY.intelTypes],
+    zapRelevances,
+    sources: sourceRows,
   };
+};
 
-export async function getIntelligenceItemsViewData(
-  filters: IntelligenceFilters,
-) {
+export async function getAccidentsViewData(filters: IntelligenceFilters) {
   const [items, options] = await Promise.all([
-    getIntelligenceLibraryItems(filters),
-    getIntelligenceLibraryFilterOptions(),
+    getAccidents(filters),
+    getLibraryFilterOptions(),
   ]);
   return { items, options };
 }

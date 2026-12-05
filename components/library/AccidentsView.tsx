@@ -1,54 +1,51 @@
 "use client";
 
-import type {
-  IntelligenceLibraryFilterOptions,
-  IntelligenceLibraryItem,
-} from "@/db/queries/intelligence-library";
-import type { IntelligenceFilters } from "@/lib/intelligence-library/filters";
+import type { Accident, LibraryFilterOptions } from "@/db/queries/library";
+import type { IntelligenceFilters } from "@/lib/library/filters";
 import { useState } from "react";
 import Link from "next/link";
 import styled from "styled-components";
-import { formatIntelType } from "@/lib/intelligence-library/format-intel-type";
+import { formatIntelType } from "@/lib/library/format-intel-type";
 import COLORS from "@/styles/colors";
 import ItemToolbar from "./ItemToolbar";
 import LibraryStatusTabs from "./LibraryStatusTabs";
 import OpenSourceForm from "./OpenSourceForm";
 import { BookmarkIcon, Description } from "./styles";
 
-type ItemStatus = "All items" | "Saved" | "Verified" | "Archived";
+type ItemStatus = "All accidents" | "Saved" | "Verified" | "Archived";
 const itemStatuses: ItemStatus[] = [
-  "All items",
+  "All accidents",
   "Saved",
   "Verified",
   "Archived",
 ];
-type IntelligenceItemsViewProps = {
+type AccidentsViewProps = {
   filters: IntelligenceFilters;
-  items: IntelligenceLibraryItem[];
-  options: IntelligenceLibraryFilterOptions;
+  items: Accident[];
+  options: LibraryFilterOptions;
   action?: string;
   showTitle?: boolean;
 };
 
-export default function IntelligenceItemsView({
+export default function AccidentsView({
   filters,
   items,
   options,
-  action = "/intelligence",
+  action = "/accidents",
   showTitle = true,
-}: IntelligenceItemsViewProps) {
-  const [status, setStatus] = useState<ItemStatus>("All items");
+}: AccidentsViewProps) {
+  const [status, setStatus] = useState<ItemStatus>("All accidents");
   // TODO: Persist item bookmarks per user; local saves reset on page reload.
   const [savedIds, setSavedIds] = useState<string[]>([]);
   // TODO: Load confirmed/archived item states from the real provider when available.
   const counts = {
-    "All items": items.length,
+    "All accidents": items.length,
     Saved: items.filter(item => savedIds.includes(item.itemId)).length,
     Verified: 0,
     Archived: 0,
   };
   const visibleItems =
-    status === "All items"
+    status === "All accidents"
       ? items
       : status === "Saved"
         ? items.filter(item => savedIds.includes(item.itemId))
@@ -58,12 +55,12 @@ export default function IntelligenceItemsView({
     <Container
       as={showTitle ? "main" : "section"}
       $standalone={showTitle}
-      aria-label="Intelligence items"
+      aria-label="Accidents"
     >
-      {showTitle && <h1>Intelligence Library</h1>}
+      {showTitle && <h1>Accidents</h1>}
       <ItemToolbar filters={filters} options={options} action={action} />
       <LibraryStatusTabs
-        label="Intelligence item status"
+        label="Accident status"
         statuses={itemStatuses}
         status={status}
         counts={counts}
@@ -73,7 +70,7 @@ export default function IntelligenceItemsView({
         <ItemsTable>
           <thead>
             <tr>
-              <th scope="col">Intelligence item</th>
+              <th scope="col">Accident</th>
               <th scope="col">Evidence and sources</th>
               <th scope="col">Type</th>
               <th scope="col">Updated</th>
@@ -85,8 +82,8 @@ export default function IntelligenceItemsView({
               <tr key={item.itemId}>
                 <td>
                   <ItemTitle>
-                    <Link href={`/intelligence/items/${item.itemId}`}>
-                      {item.title ?? "Untitled intelligence item"}
+                    <Link href={`/accidents/${item.itemId}`}>
+                      {item.title ?? "Untitled accident"}
                     </Link>
                   </ItemTitle>
                   {item.tldr && <Description>{item.tldr}</Description>}
@@ -121,8 +118,8 @@ export default function IntelligenceItemsView({
                     type="button"
                     aria-label={
                       savedIds.includes(item.itemId)
-                        ? "Remove saved intelligence item"
-                        : "Save intelligence item"
+                        ? "Remove saved accident"
+                        : "Save accident"
                     }
                     aria-pressed={savedIds.includes(item.itemId)}
                     onClick={() =>
@@ -143,9 +140,9 @@ export default function IntelligenceItemsView({
       </TableScroll>
       {!visibleItems.length && (
         <EmptyState>
-          {status === "All items"
-            ? "No intelligence items match your search and filters."
-            : `No ${status.toLowerCase()} intelligence items.`}
+          {status === "All accidents"
+            ? "No accidents match your search and filters."
+            : `No ${status.toLowerCase()} accidents.`}
         </EmptyState>
       )}
     </Container>

@@ -8,12 +8,7 @@ export default function OpenSourceForm({
   children: ReactNode;
 }) {
   return (
-    <form
-      action="/intelligence/items/open"
-      method="POST"
-      rel="noopener"
-      target="_blank"
-    >
+    <form action="/accidents/open" method="POST" rel="noopener" target="_blank">
       <input name="itemId" type="hidden" value={itemId} />
       {children}
     </form>

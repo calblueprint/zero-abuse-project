@@ -1,6 +1,6 @@
 import type { SearchParams } from "@/lib/validation/search-params";
-import { parseClassificationLabels } from "@/lib/intelligence-library/format-intel-type";
-import INTELLIGENCE_TAXONOMY from "@/lib/intelligence-library/taxonomy";
+import { parseClassificationLabels } from "@/lib/library/format-intel-type";
+import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import { getAllowedValues, getValues } from "@/lib/validation/search-params";
 import { isUuid } from "@/lib/validation/uuid";
 

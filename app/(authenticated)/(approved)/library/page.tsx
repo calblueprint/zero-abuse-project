@@ -1,13 +1,13 @@
 import type { SearchParams } from "@/lib/validation/search-params";
-import IntelligenceLibraryView from "@/components/intelligence-library/IntelligenceLibraryView";
-import { getIntelligenceItemsViewData } from "@/db/queries/intelligence-library";
-import { getEmergingPatterns } from "@/db/queries/trends";
+import LibraryView from "@/components/library/LibraryView";
+import { getAccidentsViewData } from "@/db/queries/library";
+import { getEmergingPatterns } from "@/db/queries/patterns";
 import { requireApprovedUser } from "@/lib/auth/access";
-import { parseIntelligenceFilters } from "@/lib/intelligence-library/filters";
+import { parseIntelligenceFilters } from "@/lib/library/filters";
 
-export const metadata = { title: "Intelligence Library" };
+export const metadata = { title: "Library" };
 
-export default async function IntelligenceLibraryPage({
+export default async function LibraryPage({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
@@ -17,13 +17,13 @@ export default async function IntelligenceLibraryPage({
   const filters = parseIntelligenceFilters(params);
   const [patterns, { items, options }] = await Promise.all([
     getEmergingPatterns(),
-    getIntelligenceItemsViewData(filters),
+    getAccidentsViewData(filters),
   ]);
 
   return (
-    <IntelligenceLibraryView
+    <LibraryView
       initialPatterns={patterns}
-      intelligenceItems={items}
+      accidents={items}
       itemFilters={filters}
       itemFilterOptions={options}
       initialView={params.view === "items" ? "items" : "patterns"}

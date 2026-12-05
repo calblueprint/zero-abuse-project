@@ -76,10 +76,11 @@ export const users = pgTable(
   ],
 ).enableRLS();
 
-export const trends = pgTable(
+// App names map to the table names already deployed in Supabase.
+export const patterns = pgTable(
   "trends",
   {
-    trendId: uuid("trend_id").defaultRandom().primaryKey().notNull(),
+    patternId: uuid("trend_id").defaultRandom().primaryKey().notNull(),
     title: varchar().notNull(),
     emergedAt: timestamp("emerged_at", { withTimezone: true, mode: "string" })
       .defaultNow()
@@ -108,24 +109,24 @@ export const trends = pgTable(
   ],
 ).enableRLS();
 
-export const trendMetrics = pgTable(
+export const patternMetrics = pgTable(
   "trend_metrics",
   {
-    trendId: uuid("trend_id").defaultRandom().primaryKey().notNull(),
+    patternId: uuid("trend_id").defaultRandom().primaryKey().notNull(),
     metricName: varchar("metric_name").notNull(),
     metricValue: varchar("metric_value"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }),
   },
   table => [
     foreignKey({
-      columns: [table.trendId],
-      foreignColumns: [trends.trendId],
+      columns: [table.patternId],
+      foreignColumns: [patterns.patternId],
       name: "trend_metrics_trend_id_fkey",
     }),
   ],
 ).enableRLS();
 
-export const itelItems = pgTable(
+export const accidents = pgTable(
   "itel_items",
   {
     itemId: uuid("item_id").defaultRandom().primaryKey().notNull(),
@@ -190,7 +191,7 @@ export const itemLocations = pgTable(
     id: uuid().defaultRandom().primaryKey(),
     itemId: uuid("item_id")
       .notNull()
-      .references(() => itelItems.itemId, { onDelete: "cascade" }),
+      .references(() => accidents.itemId, { onDelete: "cascade" }),
     rawExtracted: jsonb("raw_extracted")
       .$type<Record<string, unknown>>()
       .notNull(),

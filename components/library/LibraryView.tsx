@@ -1,23 +1,20 @@
 "use client";
 
-import type {
-  IntelligenceLibraryFilterOptions,
-  IntelligenceLibraryItem,
-} from "@/db/queries/intelligence-library";
-import type { IntelligenceFilters } from "@/lib/intelligence-library/filters";
+import type { Accident, LibraryFilterOptions } from "@/db/queries/library";
+import type { IntelligenceFilters } from "@/lib/library/filters";
 import type {
   EmergingPattern,
   PatternFilters,
-} from "@/lib/intelligence-library/pattern-filters";
+} from "@/lib/library/pattern-filters";
 import { useMemo, useState } from "react";
 import styled from "styled-components";
 import AppShell, { Card } from "@/components/AppShell";
 import {
   emptyPatternFilters,
   matchesPatternFilters,
-} from "@/lib/intelligence-library/pattern-filters";
+} from "@/lib/library/pattern-filters";
 import COLORS from "@/styles/colors";
-import IntelligenceItemsView from "./IntelligenceItemsView";
+import AccidentsView from "./AccidentsView";
 import LibraryStatusTabs from "./LibraryStatusTabs";
 import PatternCard from "./PatternCard";
 import PatternToolbar from "./PatternToolbar";
@@ -42,9 +39,9 @@ const statusMatches = {
 };
 const statusLabels = Object.keys(statusMatches) as Status[];
 
-export default function IntelligenceLibraryView({
+export default function LibraryView({
   initialPatterns,
-  intelligenceItems,
+  accidents,
   itemFilters,
   itemFilterOptions,
   initialView = "patterns",
@@ -55,9 +52,9 @@ export default function IntelligenceLibraryView({
   referenceDate = new Date(),
 }: {
   initialPatterns: EmergingPattern[];
-  intelligenceItems: IntelligenceLibraryItem[];
+  accidents: Accident[];
   itemFilters: IntelligenceFilters;
-  itemFilterOptions: IntelligenceLibraryFilterOptions;
+  itemFilterOptions: LibraryFilterOptions;
   initialView?: "patterns" | "items";
   firstName: string;
   lastName: string;
@@ -122,7 +119,7 @@ export default function IntelligenceLibraryView({
       [...filtered].sort((a, b) =>
         sort === "Oldest"
           ? (a.surfacedAt ?? "").localeCompare(b.surfacedAt ?? "")
-          : sort === "Most supporting items"
+          : sort === "Most supporting accidents"
             ? b.supportingItemCount - a.supportingItemCount
             : (b.surfacedAt ?? "").localeCompare(a.surfacedAt ?? ""),
       ),
@@ -162,9 +159,9 @@ export default function IntelligenceLibraryView({
       email={email}
       isAdmin={isAdmin}
     >
-      <Panel aria-labelledby="intelligence-library-title">
+      <Panel aria-labelledby="library-title">
         <PageHeader>
-          <Title id="intelligence-library-title">Intelligence library</Title>
+          <Title id="library-title">Library</Title>
           <LibrarySwitch aria-label="Library view">
             <SwitchOption
               $active={view === "patterns"}
@@ -178,8 +175,7 @@ export default function IntelligenceLibraryView({
               onClick={() => selectView("items")}
               type="button"
             >
-              Intelligence items{" "}
-              <MutedCount>{intelligenceItems.length}</MutedCount>
+              Accidents <MutedCount>{accidents.length}</MutedCount>
             </SwitchOption>
           </LibrarySwitch>
           <HeaderSpacer />
@@ -188,11 +184,11 @@ export default function IntelligenceLibraryView({
         </PageHeader>
         <div hidden={view !== "items"}>
           {hasViewedItems && (
-            <IntelligenceItemsView
-              items={intelligenceItems}
+            <AccidentsView
+              items={accidents}
               filters={itemFilters}
               options={itemFilterOptions}
-              action="/intelligence-library"
+              action="/library"
               showTitle={false}
             />
           )}
@@ -226,7 +222,7 @@ export default function IntelligenceLibraryView({
             <Results aria-label="Emerging patterns">
               <TableHeader>
                 <span>Emerging pattern</span>
-                <span>Supporting items</span>
+                <span>Supporting accidents</span>
                 <span>Priority</span>
                 <span>Review status</span>
               </TableHeader>

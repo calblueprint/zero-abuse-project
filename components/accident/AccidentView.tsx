@@ -1,21 +1,21 @@
 "use client";
 
-import type { IntelligenceItemDetail } from "@/db/queries/intelligence-item";
+import type { AccidentDetail } from "@/db/queries/accident";
 import { useEffect, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import styled from "styled-components";
 import {
-  recordIntelItemVisit,
-  updateIntelItemSummary,
-} from "@/app/(authenticated)/(approved)/intelligence/items/[itemId]/actions";
+  recordAccidentVisit,
+  updateAccidentSummary,
+} from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
 import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
 import MoreIcon from "@/assets/icons/more.svg";
 import { Card } from "@/components/AppShell";
-import OpenSourceForm from "@/components/intelligence-library/OpenSourceForm";
+import OpenSourceForm from "@/components/library/OpenSourceForm";
 import Toast, { useToast } from "@/components/Toast";
-import { formatIntelType } from "@/lib/intelligence-library/format-intel-type";
+import { formatIntelType } from "@/lib/library/format-intel-type";
 import COLORS from "@/styles/colors";
 
 function formatDate(value: string | null, year = true) {
@@ -30,11 +30,11 @@ function formatDate(value: string | null, year = true) {
   }).format(date);
 }
 
-export default function IntelItemView({
+export default function AccidentView({
   item,
   isAdmin,
 }: {
-  item: IntelligenceItemDetail;
+  item: AccidentDetail;
   isAdmin: boolean;
 }) {
   const { toast, showToast } = useToast();
@@ -46,8 +46,8 @@ export default function IntelItemView({
   const { itemId } = item;
   // Record displayed pages after mount so prefetching does not change history.
   useEffect(() => {
-    void recordIntelItemVisit(itemId).catch(error => {
-      console.error("Unable to record intelligence item visit:", error);
+    void recordAccidentVisit(itemId).catch(error => {
+      console.error("Unable to record accident visit:", error);
     });
   }, [itemId]);
 
@@ -63,7 +63,7 @@ export default function IntelItemView({
   function save() {
     startTransition(async () => {
       try {
-        const result = await updateIntelItemSummary(item.itemId, draft);
+        const result = await updateAccidentSummary(item.itemId, draft);
         showToast(result.message);
         if (result.ok) {
           setSummary(result.summary ?? draft.trim());
@@ -83,11 +83,9 @@ export default function IntelItemView({
         <Column>
           <TopRow>
             <Breadcrumb aria-label="Breadcrumb">
-              <Link href="/intelligence-library">Intelligence library</Link>
+              <Link href="/library">Library</Link>
               <span>/</span>
-              <Link href="/intelligence-library?view=items">
-                Intelligence items
-              </Link>
+              <Link href="/library?view=items">Accidents</Link>
               <span>/</span>
               <span aria-current="page">Item</span>
             </Breadcrumb>
@@ -112,7 +110,7 @@ export default function IntelItemView({
             </Actions>
           </TopRow>
           <TitleBlock>
-            <h1>{item.title || "Untitled intelligence item"}</h1>
+            <h1>{item.title || "Untitled accident"}</h1>
             <Meta>{metadata}</Meta>
           </TitleBlock>
           <SummarySection aria-labelledby="summary-heading">
