@@ -7,10 +7,9 @@ import COLORS from "@/styles/colors";
 import { SOURCE_TABS } from "./view";
 
 export const TAB_LABELS: Record<SourceTab, string> = {
-  "needs-attention": "Needs attention",
   all: "All",
-  active: "Active",
-  inactive: "Inactive",
+  "crawl-health": "Crawl health",
+  paused: "Paused",
 };
 
 type SourceTabsProps = {
@@ -25,12 +24,12 @@ export default function SourceTabs({
   onSelect,
 }: SourceTabsProps) {
   return (
-    <TabRow aria-label="Source status">
+    <Tabs aria-label="Source status">
       {SOURCE_TABS.map(tab => {
         const isSelected = tab === selected;
 
         return (
-          <TabButton
+          <Tab
             key={tab}
             type="button"
             aria-pressed={isSelected}
@@ -39,33 +38,32 @@ export default function SourceTabs({
           >
             {TAB_LABELS[tab]}
             <Count $tab={tab}>{counts[tab]}</Count>
-          </TabButton>
+          </Tab>
         );
       })}
-    </TabRow>
+    </Tabs>
   );
 }
 
 const Count = styled.span<{ $tab: SourceTab }>`
   padding: 1px 8px;
   border-radius: 999px;
-  background: ${({ $tab }) =>
-    $tab === "needs-attention"
-      ? COLORS.reviewTint
-      : $tab === "active"
-        ? COLORS.verifiedTint
-        : $tab === "inactive"
-          ? COLORS.flagTint
-          : COLORS.tintNeutral};
-  color: ${({ $tab }) =>
-    $tab === "needs-attention"
-      ? COLORS.reviewText
-      : $tab === "active"
-        ? COLORS.verifiedText
-        : $tab === "inactive"
-          ? COLORS.flagText
-          : COLORS.mutedText};
+  background: ${({ $tab }) => ($tab === "crawl-health" ? COLORS.aiTint : COLORS.tintNeutral)};
+  color: ${({ $tab }) => ($tab === "crawl-health" ? COLORS.aiText : COLORS.mutedText)};
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
+`;
+
+const Tabs = styled(TabRow)`
+  border-color: #e4e4e7;
+`;
+const Tab = styled(TabButton)`
+  border-bottom-color: ${({ $selected }) => ($selected ? "#2563eb" : "transparent")};
+  color: ${({ $selected }) => ($selected ? "#18181b" : "#71717a")};
+  font-size: 13px;
+  font-weight: 400;
+  &:hover {
+    color: #18181b;
+  }
 `;

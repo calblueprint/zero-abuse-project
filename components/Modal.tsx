@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useId, useRef } from "react";
 import Image from "next/image";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import CloseIcon from "@/assets/icons/close.svg";
 import COLORS from "@/styles/colors";
 
@@ -12,7 +12,9 @@ type ModalProps = {
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
-  width: number;
+  width?: number;
+  variant?: "center" | "side";
+  headerActions?: ReactNode;
   // Rendered only while open, so forms start fresh each time.
   children: ReactNode;
 };
@@ -26,7 +28,9 @@ export default function Modal({
   onClose,
   title,
   description,
-  width,
+  width = 460,
+  variant = "center",
+  headerActions,
   children,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -63,6 +67,7 @@ export default function Modal({
     <Dialog
       ref={dialogRef}
       $width={width}
+      $side={variant === "side"}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
@@ -87,6 +92,7 @@ export default function Modal({
             <Description id={descriptionId}>{description}</Description>
           )}
         </TitleBlock>
+        {headerActions && <HeaderActions>{headerActions}</HeaderActions>}
         <CloseButton type="button" aria-label="Close" onClick={onClose}>
           <Image src={CloseIcon} alt="" width={16} height={16} />
         </CloseButton>
@@ -95,29 +101,6 @@ export default function Modal({
     </Dialog>
   );
 }
-
-const Dialog = styled.dialog<{ $width: number }>`
-  width: min(${({ $width }) => $width}px, calc(100% - 32px));
-  max-width: none;
-  max-height: calc(100% - 32px);
-  margin: auto;
-  padding: 28px;
-  border: 1px solid ${COLORS.divider};
-  border-radius: 16px;
-  background: ${COLORS.surface};
-  color: ${COLORS.inkText};
-  box-shadow: 0 24px 32px rgba(0, 0, 0, 0.16);
-
-  &[open] {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  &::backdrop {
-    background: ${COLORS.scrim};
-  }
-`;
 
 const Header = styled.div`
   display: flex;
@@ -164,4 +147,74 @@ const CloseButton = styled.button`
   &:hover {
     background: ${COLORS.borderDefault};
   }
+`;
+
+const HeaderActions = styled.div`
+  display: flex;
+  flex-shrink: 0;
+`;
+
+const Dialog = styled.dialog<{ $width: number; $side: boolean }>`
+  width: min(${({ $width }) => $width}px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 28px;
+  border: 1px solid ${COLORS.divider};
+  border-radius: 16px;
+  background: ${COLORS.surface};
+  color: ${COLORS.inkText};
+  box-shadow: 0 24px 32px rgba(0, 0, 0, 0.16);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  &::backdrop {
+    background: ${COLORS.scrim};
+  }
+
+  ${({ $side, $width }) =>
+    $side &&
+    css`
+      position: fixed;
+      inset: 0 0 0 auto;
+      width: min(${$width}px, 100%);
+      height: 100dvh;
+      max-height: none;
+      margin: 0;
+      padding: 16px 24px 24px 32px;
+      border-width: 0 0 0 1px;
+      border-radius: 0;
+      box-shadow:
+        -1px 0 2px rgba(0, 0, 0, 0.03),
+        -8px 0 16px rgba(0, 0, 0, 0.06);
+
+      &[open] {
+        gap: 0;
+      }
+      &::backdrop {
+        background: transparent;
+      }
+      ${Header} {
+        flex: 0 0 28px;
+        align-items: center;
+        gap: 6px;
+      }
+      ${Title} {
+        margin: 0;
+        font-size: 13px;
+        line-height: 17px;
+      }
+      ${CloseButton} {
+        width: 28px;
+        height: 28px;
+        background: transparent;
+      }
+      ${CloseButton}:hover {
+        background: ${COLORS.canvas};
+      }
+    `}
 `;

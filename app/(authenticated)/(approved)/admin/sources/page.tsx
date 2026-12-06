@@ -1,4 +1,4 @@
-import { getSources } from "@/db/queries/sources";
+import { getSourcesWithDetails } from "@/db/queries/sources";
 import { requireAdmin } from "@/lib/auth/access";
 import SourcesView from "./SourcesView";
 
@@ -8,6 +8,10 @@ export default async function AdminSourcesPage() {
   await requireAdmin();
 
   return (
-    <SourcesView sources={await getSources()} now={new Date().toISOString()} />
+    <SourcesView
+      isAdmin
+      sources={await getSourcesWithDetails()}
+      now={new Date().toISOString()}
+    />
   );
 }
