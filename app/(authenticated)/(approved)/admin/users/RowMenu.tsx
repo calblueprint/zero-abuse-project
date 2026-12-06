@@ -11,7 +11,8 @@ import { popoverSurface } from "@/styles/popover";
 
 export type RowMenuItem = {
   label: string;
-  icon: string;
+  // Optional; items without one keep the text lined up.
+  icon?: string;
   onSelect: () => void;
   // A letter that triggers the item while the menu is open.
   shortcut?: string;
@@ -110,7 +111,11 @@ export default function RowMenu({ label, items, busy }: RowMenuProps) {
               tabIndex={-1}
               type="button"
             >
-              <Image src={item.icon} alt="" width={16} height={16} />
+              {item.icon ? (
+                <Image src={item.icon} alt="" width={16} height={16} />
+              ) : (
+                <IconSpace />
+              )}
               {item.label}
               {item.shortcut && <Shortcut>{item.shortcut}</Shortcut>}
             </Item>
@@ -200,4 +205,9 @@ const Divider = styled.hr`
   margin: 6px 0;
   border: 0;
   border-top: 1px solid ${COLORS.atlasMenuDivider};
+`;
+
+const IconSpace = styled.span`
+  width: 16px;
+  flex-shrink: 0;
 `;

@@ -62,6 +62,9 @@ export const users = pgTable(
       mode: "string",
     }),
     recentlyAccessed: json("recently_accessed"),
+    // Set when an admin invites this person by email; with onboarding not
+    // complete, the person shows as Invited in People.
+    invitedAt: timestamp("invited_at", { withTimezone: true, mode: "string" }),
   },
   table => [
     check(

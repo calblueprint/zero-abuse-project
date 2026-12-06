@@ -33,6 +33,12 @@ export async function getUserProfile(userId: string) {
   };
 }
 
+// Invited from People and not through onboarding yet.
+export async function isPendingInvite(userId: string) {
+  const profile = await getUserProfile(userId);
+  return Boolean(profile?.invitedAt && !profile.onboardingComplete);
+}
+
 export async function completeOnboarding(
   user: VerifiedAuthUser,
   profile: OnboardingFields,

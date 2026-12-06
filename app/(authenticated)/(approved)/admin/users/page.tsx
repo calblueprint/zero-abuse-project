@@ -28,6 +28,8 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       approvalStatus: users.approvalStatus,
       joinedAt: authAccounts.createdAt,
       decidedAt: users.approvalDecidedAt,
+      invitedAt: users.invitedAt,
+      onboardingComplete: users.onboardingComplete,
     })
     .from(users)
     .leftJoin(authAccounts, eq(authAccounts.id, users.userId));
@@ -37,6 +39,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       ...person,
       joinedAt: toIsoTimestamp(person.joinedAt),
       decidedAt: toIsoTimestamp(person.decidedAt),
+      invitedAt: toIsoTimestamp(person.invitedAt),
     })),
     view,
   );

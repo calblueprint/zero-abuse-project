@@ -1,3 +1,4 @@
+import { isPendingInvite } from "@/actions/supabase/profile";
 import { requireVerifiedAuthUser } from "@/lib/auth/user";
 import { UpdatePasswordForm } from "./update-password-form";
 
@@ -10,8 +11,13 @@ type UpdatePasswordPageProps = {
 export default async function UpdatePasswordPage({
   searchParams,
 }: UpdatePasswordPageProps) {
-  await requireVerifiedAuthUser();
+  const user = await requireVerifiedAuthUser();
   const { error } = await searchParams;
 
-  return <UpdatePasswordForm error={error} />;
+  return (
+    <UpdatePasswordForm
+      error={error}
+      invited={await isPendingInvite(user.id)}
+    />
+  );
 }
