@@ -90,7 +90,9 @@ export default function LibrarySearch({
   return (
     <Wrap>
       <Field $focused={showPanel}>
-        <SearchIcon size={18} />
+        <SearchIconSlot>
+          <AtlasIcon name="search-large" />
+        </SearchIconSlot>
         <Input
           type="search"
           role="combobox"
@@ -223,6 +225,13 @@ const Wrap = styled.div`
   position: relative;
   flex: 1;
   min-width: 0;
+`;
+
+const SearchIconSlot = styled.span`
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: ${COLORS.rdTextSecondary};
 `;
 
 const Field = styled.label<{ $focused: boolean }>`
