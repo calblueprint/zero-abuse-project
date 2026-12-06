@@ -142,7 +142,7 @@ export default function AppShell({
   }
 
   return (
-    <div
+    <Canvas
       className={`${dmSans.className} ${onest.variable} ${styles.canvas}`}
       data-desktop-open={desktopOpen}
       data-mobile-open={mobileOpen}
@@ -272,9 +272,32 @@ export default function AppShell({
           <button type="submit">Search</button>
         </Form>
       </Modal>
-    </div>
+    </Canvas>
   );
 }
+
+// Expose the existing shared palette to CSS-module pages in the app shell.
+const Canvas = styled.div`
+  --atlas-text-subtle: ${COLORS.rdTextSubtle};
+  --atlas-text-body: ${COLORS.rdTextBody};
+  --atlas-text-ink: ${COLORS.rdTextInk};
+  --atlas-text-faint: ${COLORS.rdTextFaint};
+  --atlas-border: ${COLORS.rdBorder};
+  --atlas-border-strong: ${COLORS.rdBorderStrong};
+  --atlas-border-empty: ${COLORS.rdEmptyBorder};
+  --atlas-accent: ${COLORS.rdAccent};
+  --atlas-accent-tint: ${COLORS.rdAccentTint};
+  --atlas-surface: ${COLORS.surface};
+  --atlas-warning-text: ${COLORS.atlasWarningText};
+  --atlas-danger: ${COLORS.atlasDanger};
+  --atlas-panel-divider: ${COLORS.rdPanelDivider};
+  --atlas-tag-neutral-tint: ${COLORS.rdTagNeutralTint};
+  --atlas-tag-neutral-text: ${COLORS.rdTagNeutralText};
+  --atlas-tag-high-tint: ${COLORS.rdTagHighTint};
+  --atlas-tag-high-text: ${COLORS.rdTagHighText};
+  --atlas-tag-moderate-tint: ${COLORS.rdTagModerateTint};
+  --atlas-tag-moderate-text: ${COLORS.rdTagModerateText};
+`;
 
 export const Card = styled.main`
   position: relative;
