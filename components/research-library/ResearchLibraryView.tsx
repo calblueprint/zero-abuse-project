@@ -28,6 +28,7 @@ function libraryHref(view: LibraryView, search = "") {
 
 export default function ResearchLibraryView({
   view,
+  totals,
   rows,
   openedPattern,
   newPatternsOnly,
@@ -37,6 +38,7 @@ export default function ResearchLibraryView({
   now,
 }: {
   view: LibraryView;
+  totals: Record<LibraryView, number>;
   rows: LibraryRow[];
   openedPattern?: EmergingPattern;
   newPatternsOnly?: boolean;
@@ -68,11 +70,7 @@ export default function ResearchLibraryView({
               $active={option.value === view}
             >
               <ViewLabel>{option.label}</ViewLabel>
-              {option.value === view && !openedPattern && (
-                <ViewCount>
-                  {rows.filter(row => !row.archived).length}
-                </ViewCount>
-              )}
+              <ViewCount>{totals[option.value]}</ViewCount>
             </ViewButton>
           ))}
         </ViewSwitch>
@@ -134,8 +132,9 @@ const Eyebrow = styled.h1`
 
 const ViewSwitch = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 28px;
+  gap: 8px 28px;
 `;
 
 const ViewButton = styled(Link)<{ $active: boolean }>`

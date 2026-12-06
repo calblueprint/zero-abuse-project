@@ -80,6 +80,10 @@ const beginningOfFollowingUtcDay = (date: Date) => {
   return followingDay;
 };
 
+export function getIncidentCount() {
+  return db.$count(accidents);
+}
+
 export const getAccidents = async (
   filters: IntelligenceFilters,
 ): Promise<Accident[]> => {
