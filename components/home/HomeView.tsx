@@ -6,9 +6,7 @@ import type { FormEvent } from "react";
 import type { Activity } from "./NewPatterns";
 import { useEffect, useRef, useState } from "react";
 import Form from "next/form";
-import Image from "next/image";
 import Link from "next/link";
-import SearchIcon from "@/assets/icons/search.svg";
 import { Card } from "@/components/AppShell";
 import LocalDate from "@/components/LocalDate";
 import SidebarIcon from "@/components/SidebarIcon";
@@ -55,7 +53,7 @@ function SearchBox({ query }: { query: string }) {
       role="search"
     >
       <button type="submit" aria-label="Search">
-        <Image src={SearchIcon} alt="" width={18} height={18} />
+        <HomeIcon name="search-large" />
       </button>
       <input
         type="search"
@@ -167,7 +165,7 @@ function Dashboard({
           {newCount > 0 && (
             <span>
               <a className={styles.patternChip} href="#new-patterns">
-                <HomeIcon name="pattern" /> {newCount} new{" "}
+                <HomeIcon name="pattern-summary" /> {newCount} new{" "}
                 {newCount === 1 ? "pattern" : "patterns"}
               </a>
               {activity?.since ? " since your last visit." : "."}
@@ -192,7 +190,7 @@ function Dashboard({
           {pendingApprovals > 0 && (
             <span>
               <Link className={styles.patternChip} href="/admin/users">
-                <SidebarIcon name="people" size={16} /> {pendingApprovals}{" "}
+                <SidebarIcon name="people" /> {pendingApprovals}{" "}
                 {pendingApprovals === 1 ? "person" : "people"}
               </Link>
               {pendingApprovals === 1 ? " is" : " are"} waiting for your

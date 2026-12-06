@@ -1,11 +1,11 @@
 .canvas {
-  --sidebar-ink: #191a1e;
-  --sidebar-muted: #5d626b;
-  --sidebar-fill: #f6f6f7;
-  --sidebar-hover: #ebebee;
-  --sidebar-line: #e4e5e9;
+  --sidebar-ink: #0c0a08;
+  --sidebar-muted: #6d6c6b;
+  --sidebar-fill: #f7f7f8;
+  --sidebar-hover: #ececef;
+  --sidebar-line: #e8e8eb;
   display: grid;
-  grid-template-columns: 282px minmax(0, 1fr);
+  grid-template-columns: 256px minmax(0, 1fr);
   min-height: 100svh;
   background: #fff;
 }
@@ -25,21 +25,26 @@
   border-inline-end: 1px solid var(--sidebar-line);
   background: var(--sidebar-fill);
   color: var(--sidebar-ink);
+  font-family: var(--font-atlas), sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
 }
 
 .sidebarHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 52px;
-  padding: 0 18px 0 21px;
+  min-height: 60px;
+  padding: 16px 22px 10px;
 }
 
 .brand {
   color: inherit;
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.035em;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: -0.075px;
   text-decoration: none;
 }
 
@@ -77,7 +82,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 10px 14px;
+  padding: 2px 12px 14px;
 }
 
 .nav {
@@ -89,29 +94,31 @@
 .account {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
-  min-height: 38px;
-  padding: 0 11px;
-  border-radius: 999px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border-radius: 9px;
   text-align: start;
   text-decoration: none;
 }
 
-.navItem svg {
+.navItem [data-atlas-icon] {
   flex: none;
 }
 
 .navItem[aria-current="page"] {
   background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-  font-weight: 600;
+  color: #111113;
+  border-radius: 999px;
+  font-weight: 500;
 }
 
 .shortcut {
   margin-inline-start: auto;
   font: inherit;
   font-size: 12px;
+  color: #a1a1a8;
 }
 
 .iconButton:hover,
@@ -128,18 +135,19 @@ a.groupItem:hover {
 }
 
 .savedGroups {
-  margin-top: 23px;
+  margin-top: 24px;
 }
 
 .savedGroups summary {
   display: flex;
   align-items: center;
   gap: 5px;
-  min-height: 34px;
-  padding: 0 11px;
+  min-height: 32px;
+  padding: 6px 10px;
   border-radius: 8px;
   color: var(--sidebar-muted);
-  font-size: 14px;
+  font-size: 12.5px;
+  font-weight: 500;
   list-style: none;
   cursor: pointer;
 }
@@ -148,14 +156,14 @@ a.groupItem:hover {
   display: none;
 }
 
-.savedGroups > summary > svg,
-.group > summary > svg {
+.savedGroups > summary > [data-atlas-icon],
+.group > summary > [data-atlas-icon] {
   flex: none;
   transform: rotate(-90deg);
 }
 
-.savedGroups[open] > summary > svg,
-.group[open] > summary > svg {
+.savedGroups[open] > summary > [data-atlas-icon],
+.group[open] > summary > [data-atlas-icon] {
   transform: none;
 }
 
@@ -166,26 +174,30 @@ a.groupItem:hover {
 }
 
 .group summary {
-  gap: 8px;
-  min-height: 38px;
+  gap: 6px;
+  min-height: 32px;
+  padding: 7px 10px 7px 6px;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .groupInitial {
   display: grid;
   flex: none;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   place-items: center;
   border-radius: 6px;
   background: #e7e2f3;
   color: #54436a;
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
 .groupCount {
   margin-inline-start: auto;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .truncate {
@@ -207,43 +219,46 @@ a.groupItem:hover {
 }
 
 .groupEmpty {
-  padding: 4px 11px;
+  padding: 4px 10px;
   color: var(--sidebar-muted);
   font-size: 13px;
 }
 
 .sidebarFooter {
-  padding: 8px 10px max(16px, env(safe-area-inset-bottom));
+  padding: 8px 12px max(16px, env(safe-area-inset-bottom));
 }
 
 .account {
-  min-height: 50px;
-  border-radius: 12px;
+  min-height: 42px;
+  border-radius: 9px;
 }
 
 .avatar {
   display: grid;
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   place-items: center;
   border-radius: 50%;
-  background: #e4edff;
-  color: #144fdc;
-  font-size: 12px;
-  font-weight: 550;
+  background: #eaf1fe;
+  color: #1d5bd8;
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .accountIdentity {
   display: grid;
+  gap: 1px;
+  line-height: 17px;
   flex: 1;
   min-width: 0;
   color: var(--sidebar-ink);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .accountRole {
+  line-height: 15px;
   color: var(--sidebar-muted);
   font-size: 12px;
   font-weight: 400;

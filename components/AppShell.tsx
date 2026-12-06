@@ -13,7 +13,7 @@ import Modal from "@/components/Modal";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import { getInitials } from "@/lib/utils";
 import COLORS from "@/styles/colors";
-import { dmSans } from "@/styles/fonts";
+import { dmSans, onest } from "@/styles/fonts";
 import styles from "./app-shell.module.css";
 import SidebarIcon from "./SidebarIcon";
 
@@ -57,7 +57,7 @@ function SavedGroups({
   return (
     <details className={styles.savedGroups} open>
       <summary>
-        Saved groups <SidebarIcon name="down" size={14} />
+        Saved groups <SidebarIcon name="down" />
       </summary>
       {groups.length > 0 ? (
         <ul className={styles.groupList}>
@@ -65,7 +65,7 @@ function SavedGroups({
             <li key={group.id}>
               <details className={styles.group}>
                 <summary title={group.label}>
-                  <SidebarIcon name="down" size={14} />
+                  <SidebarIcon name="down" />
                   <span className={styles.groupInitial} aria-hidden="true">
                     {Array.from(group.label)[0]?.toUpperCase()}
                   </span>
@@ -143,7 +143,7 @@ export default function AppShell({
 
   return (
     <div
-      className={`${dmSans.className} ${styles.canvas}`}
+      className={`${dmSans.className} ${onest.variable} ${styles.canvas}`}
       data-desktop-open={desktopOpen}
       data-mobile-open={mobileOpen}
     >
@@ -205,7 +205,10 @@ export default function AppShell({
                     title={desktopOpen ? undefined : route.label}
                     onClick={closeMobileNav}
                   >
-                    <SidebarIcon name={route.icon} />
+                    <SidebarIcon
+                      name={route.icon}
+                      active={routeIsActive(pathname, route.href)}
+                    />
                     <span className={styles.expandedLabel}>{route.label}</span>
                   </Link>
                 ))}
@@ -231,7 +234,7 @@ export default function AppShell({
                 {isAdmin && <span className={styles.accountRole}>Admin</span>}
               </span>
               <span className={styles.expandedLabel}>
-                <SidebarIcon name="account" size={16} />
+                <SidebarIcon name="account" />
               </span>
             </button>
             <div {...menu.popoverProps} className={styles.accountMenu}>

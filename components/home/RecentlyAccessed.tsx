@@ -2,9 +2,7 @@
 
 import type { RecentItem } from "@/db/queries/recently-accessed";
 import { useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import ClockIcon from "@/assets/icons/clock.svg";
 import styles from "./home.module.css";
 import HomeIcon from "./HomeIcon";
 
@@ -57,7 +55,7 @@ export default function RecentlyAccessed({
     <section className={styles.panel} aria-labelledby="recent-title">
       <div className={styles.panelHeader}>
         <h2 id="recent-title">
-          <Image src={ClockIcon} alt="" width={16} height={16} /> Jump back in
+          <HomeIcon name="clock" /> Jump back in
         </h2>
         {items.length > 4 && (
           <button
@@ -84,7 +82,7 @@ export default function RecentlyAccessed({
                 }
               >
                 <HomeIcon
-                  name={item.kind === "pattern" ? "pattern" : "incident"}
+                  name={item.kind === "pattern" ? "pattern-recent" : "incident"}
                 />
                 <span className={styles.recentLabel}>
                   <span>{item.title}</span>
