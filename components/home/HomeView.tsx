@@ -1,8 +1,8 @@
 "use client";
 
 import type { RecentItem } from "@/db/queries/recently-accessed";
+import type { CrawlSummary } from "@/db/queries/sources";
 import type { FormEvent } from "react";
-import type { CrawlSummary } from "./crawl-activity";
 import type { Activity } from "./NewPatterns";
 import { useEffect, useRef, useState } from "react";
 import Form from "next/form";

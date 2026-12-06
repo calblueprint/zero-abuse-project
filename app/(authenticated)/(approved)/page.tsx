@@ -1,12 +1,16 @@
 import type { SearchParams } from "@/lib/validation/search-params";
-import { summarizeCrawlActivity } from "@/components/home/crawl-activity";
+import { count, eq } from "drizzle-orm";
 import HomeView from "@/components/home/HomeView";
-import { getCrawlHistory } from "@/db/queries/crawl-history";
+import { db } from "@/db";
 import { getAccidents } from "@/db/queries/library";
 import { getEmergingPatterns } from "@/db/queries/patterns";
-import { getPendingApprovalCount } from "@/db/queries/pending-approvals";
 import { getRecentlyAccessedItems } from "@/db/queries/recently-accessed";
-import { getSources } from "@/db/queries/sources";
+import {
+  getCrawlHistory,
+  getSources,
+  summarizeCrawlActivity,
+} from "@/db/queries/sources";
+import { users } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { parseIntelligenceFilters } from "@/lib/library/filters";
 import { matchesPatternSearch } from "@/lib/library/pattern-filters";
@@ -30,7 +34,13 @@ export default async function Home({
       query ? [] : getRecentlyAccessedItems(),
       query ? getEmergingPatterns() : [],
       query ? getAccidents(parseIntelligenceFilters({ q: query })) : [],
-      !query && user.isAdmin ? getPendingApprovalCount() : 0,
+      !query && user.isAdmin
+        ? db
+            .select({ total: count() })
+            .from(users)
+            .where(eq(users.approvalStatus, "pending"))
+            .then(([row]) => row?.total ?? 0)
+        : 0,
       query ? [] : getCrawlHistory(today),
     ]);
 

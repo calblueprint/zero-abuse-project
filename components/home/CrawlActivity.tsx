@@ -1,5 +1,4 @@
-import type { CrawlDay } from "@/db/queries/crawl-history";
-import type { CrawlSummary } from "./crawl-activity";
+import type { CrawlDay, CrawlSummary } from "@/db/queries/sources";
 import Link from "next/link";
 import { formatTimeAgo } from "@/app/(authenticated)/(approved)/admin/sources/view";
 import LocalDate from "@/components/LocalDate";
