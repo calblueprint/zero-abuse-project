@@ -4,12 +4,10 @@ import type {
   FilterCategory,
   FilterChip,
 } from "@/lib/research-library/filters";
-import Image from "next/image";
 import styled from "styled-components";
-import RemoveIcon from "@/assets/icons/research-library/filters/remove.svg";
+import CloseIcon from "@/assets/icons/close.svg";
 import COLORS from "@/styles/colors";
 
-/** Applied filters under the toolbar; × removes one, "Clear all" removes all. */
 export function FilterChips({
   chips,
   onRemove,
@@ -31,7 +29,7 @@ export function FilterChips({
             aria-label={`Remove ${chip.label.toLowerCase()} filter`}
             onClick={() => onRemove(chip.category)}
           >
-            <Image src={RemoveIcon} alt="" width={12} height={12} />
+            <Cross aria-hidden="true" />
           </RemoveButton>
         </Chip>
       ))}
@@ -42,7 +40,6 @@ export function FilterChips({
   );
 }
 
-/** Shown when the filters leave nothing; offers to drop the likeliest culprit. */
 export function NoResults({
   title,
   description,
@@ -52,7 +49,6 @@ export function NoResults({
 }: {
   title: string;
   description: string;
-  /** e.g. "Location"; omitted when no single filter brings results back. */
   removeLabel?: string;
   onRemove: () => void;
   onClearAll: () => void;
@@ -106,6 +102,13 @@ const RemoveButton = styled.button`
   border: none;
   background: none;
   cursor: pointer;
+`;
+
+const Cross = styled.span`
+  width: 12px;
+  height: 12px;
+  background: ${COLORS.rdAccent};
+  mask: url(${CloseIcon.src}) center / contain no-repeat;
 `;
 
 const ClearAll = styled.button`

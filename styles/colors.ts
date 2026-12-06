@@ -55,7 +55,6 @@ const COLORS = {
   softActionTint: "#DCE1FB",
   softActionText: "#2A3799",
 
-  // Research library (Figma "new redesign"; names follow its variables)
   rdTextInk: "#18181B",
   rdTextBody: "#3F3F46",
   rdTextSecondary: "#6B6B70",
@@ -71,10 +70,6 @@ const COLORS = {
   rdBorderStrong: "#D4D4D8",
   rdRowDivider: "#EFEFF1",
   rdTintNeutral: "#F4F4F5",
-  rdCheckboxBorder: "#C4C4CA",
-  rdRowSelected: "#EBF2FF",
-  rdCalloutTint: "#FFF7E6",
-  rdCalloutText: "#A15C00",
   rdTagHighTint: "#FFD6CE",
   rdTagHighText: "#8C1A12",
   rdTagModerateTint: "#FDECC8",
@@ -86,9 +81,6 @@ const COLORS = {
   rdPanelActiveBorder: "#E9E9EC",
   rdTextQuiet: "#52525B",
   rdEmptyBorder: "#E7E7EA",
-  rdCardDivider: "#ECECEE",
-  rdDanger: "#D64B35",
-  rdDangerText: "#B3321F",
   rdFocusBorder: "#99B5ED",
 };
 

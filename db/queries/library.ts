@@ -19,6 +19,7 @@ import {
 import { db } from "@/db";
 import { accidents, itemLocations, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
+import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 
 export type Accident = {
@@ -86,19 +87,9 @@ export const getAccidents = async (
   const conditions = [
     filters.search
       ? or(
-          ...[
-            accidents.title,
-            accidents.tldr,
-            sources.name,
-            accidents.exploitationType,
-            accidents.platform,
-            accidents.technology,
-            accidents.affectedPopulation,
-            accidents.offenderTactic,
-            accidents.geography,
-            accidents.intelType,
-            accidents.zapRelevance,
-          ].map(column => ilike(column, searchPattern)),
+          ...incidentSearchFields.map(field =>
+            ilike(accidentSelection[field], searchPattern),
+          ),
         )
       : undefined,
     filters.hasInvalidSourceIds ? sql`false` : undefined,

@@ -1,4 +1,8 @@
+import type { SearchParams } from "../validation/search-params.ts";
 import type { DateField, LibraryRow, LibraryView, TopicGroup } from "./rows";
+import { parseCalendarDate } from "../validation/calendar-date.ts";
+import { getValues } from "../validation/search-params.ts";
+import { formatShortDate } from "./rows.ts";
 
 export type DateRange = "7d" | "30d" | "90d" | "year" | "custom";
 export type DateFilter = {
@@ -10,15 +14,12 @@ export type DateFilter = {
 };
 
 export type LibraryFilters = {
-  /** "group:value", e.g. "exploitation:financial sextortion". */
   topics: string[];
   date: DateFilter | null;
-  /** Location node keys (see locations.ts). */
   locations: string[];
   priorities: string[];
   evidence: string[];
   platforms: string[];
-  /** Source IDs. */
   sources: string[];
 };
 
@@ -31,7 +32,6 @@ export type FilterCategory =
   | "platform"
   | "source";
 
-// Patterns have no locations or separate published/incident/edited dates yet.
 export const CATEGORIES: Record<LibraryView, FilterCategory[]> = {
   patterns: ["topic", "date", "priority", "evidence", "platform"],
   incidents: ["topic", "date", "location", "source"],
@@ -48,7 +48,6 @@ export const CATEGORY_LABELS: Record<FilterCategory, string> = {
 };
 
 export const TOPIC_GROUPS: Record<LibraryView, TopicGroup[]> = {
-  // Patterns get a separate Platform category instead of a Platforms group.
   patterns: ["exploitation", "populations"],
   incidents: ["exploitation", "platforms", "populations"],
 };
@@ -144,7 +143,6 @@ export function toggleValue(values: string[], value: string): string[] {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The earliest and latest ISO dates (inclusive) a date filter allows. */
 export function dateBounds(
   filter: DateFilter,
   now: Date,
@@ -212,7 +210,6 @@ function matchesCategory(
   }
 }
 
-/** Whether a row passes every filter of the view, optionally skipping one. */
 export function matchesFilters(
   row: LibraryRow,
   filters: LibraryFilters,
@@ -226,11 +223,6 @@ export function matchesFilters(
   );
 }
 
-/**
- * The active filter whose removal brings back the most rows: the one the
- * no-results state offers to remove. Null when removing any single filter
- * still leaves nothing.
- */
 export function mostLimitingCategory(
   rows: LibraryRow[],
   filters: LibraryFilters,
@@ -255,21 +247,13 @@ export function mostLimitingCategory(
 export const capitalize = (value: string) =>
   value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 
-const shortDate = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const formatDay = (iso: string) =>
-  shortDate.format(new Date(`${iso}T00:00:00Z`));
-
 export function dateRangeLabel(filter: DateFilter): string {
   if (filter.range !== "custom") return DATE_RANGE_LABELS[filter.range];
-  if (filter.from && filter.to) {
-    return `${formatDay(filter.from)} – ${formatDay(filter.to)}`;
-  }
-  if (filter.from) return `Since ${formatDay(filter.from)}`;
-  if (filter.to) return `Until ${formatDay(filter.to)}`;
+  const from = formatShortDate(filter.from ?? null);
+  const to = formatShortDate(filter.to ?? null);
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `Since ${from}`;
+  if (to) return `Until ${to}`;
   return "Any time";
 }
 
@@ -280,7 +264,6 @@ const DATE_CHIP_LABELS: Record<DateField, string> = {
   emerged: "Date emerged",
 };
 
-/** Names for keys the filters store (location keys, source IDs). */
 export type FilterLabels = {
   locations: Map<string, string>;
   sources: Map<string, string>;
@@ -321,7 +304,6 @@ function categoryValues(
   }
 }
 
-/** One chip per active category, e.g. "Topic: Sextortion +1". */
 export function filterChips(
   filters: LibraryFilters,
   view: LibraryView,
@@ -337,10 +319,6 @@ export function filterChips(
   }));
 }
 
-/**
- * Explains an empty result in words, e.g. "Harris County has no patterns
- * about sextortion in the last 30 days."
- */
 export function describeNoResults(
   filters: LibraryFilters,
   view: LibraryView,
@@ -387,43 +365,42 @@ const LIST_PARAMS = {
 
 export const FILTER_PARAM_NAMES = [...Object.keys(LIST_PARAMS), "date"];
 
-type ParamValue = string | string[] | undefined;
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_RANGES: DateRange[] = ["7d", "30d", "90d", "year", "custom"];
 
 export function parseFilters(
-  params: Record<string, ParamValue>,
+  params: SearchParams,
   view: LibraryView,
 ): LibraryFilters {
-  const values = (name: string) => {
-    const value = params[name];
-    const list = Array.isArray(value) ? value : value ? [value] : [];
-    return [...new Set(list.map(item => item.trim()).filter(Boolean))];
-  };
   const filters = emptyFilters();
   for (const [param, key] of Object.entries(LIST_PARAMS)) {
-    filters[key] = values(param);
+    filters[key] = getValues(params, param);
   }
   filters.topics = filters.topics.filter(key => {
     const [group] = splitTopicKey(key);
     return TOPIC_GROUPS[view].includes(group);
   });
 
-  const [field, range, from, to] = (values("date")[0] ?? "").split(":");
+  const [field, range, from, to] = (getValues(params, "date")[0] ?? "").split(
+    ":",
+  );
   if (
     DATE_FIELDS[view].includes(field as DateField) &&
     DATE_RANGES.includes(range as DateRange)
   ) {
-    filters.date = {
-      field: field as DateField,
-      range: range as DateRange,
-      ...(range === "custom" && ISO_DAY.test(from ?? "") ? { from } : {}),
-      ...(range === "custom" && ISO_DAY.test(to ?? "") ? { to } : {}),
-    };
+    const validFrom =
+      range === "custom" && parseCalendarDate(from) ? from : undefined;
+    const validTo =
+      range === "custom" && parseCalendarDate(to) ? to : undefined;
+    if (range !== "custom" || validFrom || validTo) {
+      filters.date = {
+        field: field as DateField,
+        range: range as DateRange,
+        ...(validFrom ? { from: validFrom } : {}),
+        ...(validTo ? { to: validTo } : {}),
+      };
+    }
   }
 
-  // Drop categories this view doesn't offer.
   for (const category of Object.keys(CATEGORY_LABELS) as FilterCategory[]) {
     if (!CATEGORIES[view].includes(category)) {
       Object.assign(filters, clearCategory(filters, category));
@@ -432,12 +409,14 @@ export function parseFilters(
   return filters;
 }
 
-/** Writes the filters into `params`, replacing any filter params already there. */
 export function writeFilterParams(
   params: URLSearchParams,
   filters: LibraryFilters,
+  view?: LibraryView,
 ): URLSearchParams {
-  for (const name of FILTER_PARAM_NAMES) params.delete(name);
+  for (const name of FILTER_PARAM_NAMES) {
+    if (view !== "incidents" || name !== "platform") params.delete(name);
+  }
   for (const [param, key] of Object.entries(LIST_PARAMS)) {
     for (const value of filters[key]) params.append(param, value);
   }

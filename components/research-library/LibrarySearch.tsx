@@ -6,9 +6,8 @@ import { useId, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
-import SearchIcon from "@/assets/icons/research-library/search.svg";
-import PatternIcon from "@/assets/icons/research-library/search/pattern.svg";
-import SearchSmallIcon from "@/assets/icons/research-library/search/search-small.svg";
+import PatternIcon from "@/assets/icons/metric-new-patterns.svg";
+import { SearchIcon } from "@/components/library/styles";
 import { matchesSearch, splitMatch } from "@/lib/research-library/rows";
 import COLORS from "@/styles/colors";
 
@@ -23,11 +22,6 @@ const OTHER: Record<LibraryView, LibraryView> = {
   incidents: "patterns",
 };
 
-/**
- * The library search (Figma "search, typing"). Typing shows the top matches
- * in the current view; Enter (or "See all") applies the search to the list.
- * Search only looks at the current view; the last row switches views.
- */
 export default function LibrarySearch({
   view,
   rows,
@@ -36,9 +30,7 @@ export default function LibrarySearch({
   onSearchOtherView,
 }: {
   view: LibraryView;
-  /** The rows this view can search (not archived). */
   rows: LibraryRow[];
-  /** The search applied to the list. */
   value: string;
   onSearch: (query: string) => void;
   onSearchOtherView: (query: string) => void;
@@ -70,9 +62,7 @@ export default function LibrarySearch({
 
   function openRow(row: LibraryRow) {
     setOpen(false);
-    // Rows without a page yet (patterns) narrow the list to that title.
-    if (row.href) router.push(row.href);
-    else apply(row.title);
+    router.push(row.href);
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -94,15 +84,12 @@ export default function LibrarySearch({
     }
   };
 
-  // Enter starts on "See all", as in the design.
   const resetActive = () => setActive(suggestions.length);
 
   return (
     <Wrap>
       <Field $focused={showPanel}>
-        <IconBox>
-          <Image src={SearchIcon} alt="" width={20} height={20} />
-        </IconBox>
+        <SearchIcon size={18} />
         <Input
           type="search"
           role="combobox"
@@ -131,7 +118,6 @@ export default function LibrarySearch({
                   .length,
               ),
             );
-            // Clearing the box clears the search straight away.
             if (!event.target.value.trim() && value) onSearch("");
           }}
         />
@@ -202,7 +188,7 @@ export default function LibrarySearch({
                 onClick={option.run}
               >
                 <IconSlot>
-                  <Image src={SearchSmallIcon} alt="" width={16} height={16} />
+                  <SearchIcon size={16} />
                 </IconSlot>
                 <OptionText>{option.label}</OptionText>
                 {option.enter && <Key>Enter</Key>}
@@ -215,7 +201,6 @@ export default function LibrarySearch({
   );
 }
 
-/** "Looking for incidents too? Search everywhere", under an applied search. */
 export function SearchElsewhere({
   view,
   onClick,
@@ -226,7 +211,6 @@ export function SearchElsewhere({
   return (
     <Elsewhere>
       <span>Looking for {NOUNS[OTHER[view]].many} too?</span>
-      {/* TODO: Point at a global search page once one exists. */}
       <ElsewhereLink type="button" onClick={onClick}>
         Search everywhere
       </ElsewhereLink>
@@ -251,23 +235,9 @@ const Field = styled.label<{ $focused: boolean }>`
   background: ${COLORS.surface};
   filter: drop-shadow(0 1px 1px rgba(23, 23, 28, 0.05));
 
-  /* Figma "search, typing": a soft accent ring while focused. */
   &:focus-within {
     border-color: ${COLORS.rdFocusBorder};
     box-shadow: 0 0 0 3px rgba(29, 91, 216, 0.14);
-  }
-`;
-
-const IconBox = styled.span`
-  position: relative;
-  flex: none;
-  width: 18px;
-  height: 18px;
-
-  > img {
-    position: absolute;
-    top: 0;
-    left: 0;
   }
 `;
 

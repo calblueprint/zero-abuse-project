@@ -8,10 +8,8 @@ import type { LocationTreeNode } from "@/lib/research-library/locations";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
 import type { CountFor } from "./FilterOptions";
 import { useLayoutEffect, useState } from "react";
-import Image from "next/image";
 import styled from "styled-components";
-import DotIcon from "@/assets/icons/research-library/filters/dot.svg";
-import SlidersIcon from "@/assets/icons/research-library/sliders.svg";
+import { SlidersIcon } from "@/components/library/styles";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import {
   activeCategories,
@@ -38,7 +36,6 @@ type FilterPanelProps = {
   locationTree: Map<string, LocationTreeNode>;
 };
 
-/** The Filters button and its panel: categories on the left, options right. */
 export default function FilterPanel({
   view,
   rows,
@@ -67,7 +64,7 @@ export default function FilterPanel({
   return (
     <>
       <Trigger {...popover.anchorProps} type="button" aria-haspopup="dialog">
-        <Image src={SlidersIcon} alt="" width={16} height={16} />
+        <SlidersIcon size={16} />
         Filters
         {activeCount > 0 && (
           <Badge aria-label={`${activeCount} applied`}>{activeCount}</Badge>
@@ -86,12 +83,11 @@ export default function FilterPanel({
             >
               {CATEGORY_LABELS[option]}
               {isCategoryActive(filters, option) && (
-                <Image src={DotIcon} alt="(applied)" width={6} height={6} />
+                <AppliedDot role="img" aria-label="Applied" />
               )}
             </CategoryButton>
           ))}
         </Categories>
-        {/* Options mount while open: they read the browser's recent topics. */}
         {popover.isOpen && (
           <Options role="tabpanel" $wide={category === "location"}>
             <Header>
@@ -104,7 +100,6 @@ export default function FilterPanel({
                 Clear
               </Clear>
             </Header>
-            {/* key resets each category's search and navigation. */}
             {category === "topic" && (
               <TopicOptions key={view} {...optionsProps} />
             )}
@@ -202,6 +197,14 @@ const CategoryButton = styled.button<{ $active: boolean }>`
   line-height: normal;
   text-align: left;
   cursor: pointer;
+`;
+
+const AppliedDot = styled.span`
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: ${COLORS.rdAccent};
 `;
 
 const Options = styled.div<{ $wide: boolean }>`

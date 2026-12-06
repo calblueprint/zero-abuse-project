@@ -4,8 +4,10 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { itemLocations } from "@/db/schema";
 
-/** Every resolved place an item mentions, for the research library filters. */
-export async function getItemLocations(): Promise<ItemLocation[]> {
+export async function getItemLocations(
+  itemIds: string[],
+): Promise<ItemLocation[]> {
+  if (!itemIds.length) return [];
   return db
     .select({
       itemId: itemLocations.itemId,
@@ -16,5 +18,6 @@ export async function getItemLocations(): Promise<ItemLocation[]> {
       regions: itemLocations.regions,
       rawCountry: sql<string | null>`${itemLocations.rawExtracted}->>'country'`,
     })
-    .from(itemLocations);
+    .from(itemLocations)
+    .where(sql`${itemLocations.itemId} = any(${sql.param(itemIds)}::uuid[])`);
 }

@@ -15,13 +15,8 @@ import type {
 } from "@/lib/research-library/rows";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import Image from "next/image";
 import styled, { css } from "styled-components";
-import CheckboxCheckedIcon from "@/assets/icons/research-library/filters/checkbox-checked.svg";
-import ChevronDownIcon from "@/assets/icons/research-library/filters/chevron-down.svg";
-import ChevronRightIcon from "@/assets/icons/research-library/filters/chevron-right.svg";
-import RadioSelectedIcon from "@/assets/icons/research-library/filters/radio-selected.svg";
-import RadioIcon from "@/assets/icons/research-library/filters/radio.svg";
+import { ChevronIcon } from "@/components/library/styles";
 import {
   evidenceOptions,
   priorityOptions,
@@ -55,8 +50,6 @@ type OptionsProps = {
   countFor: CountFor;
 };
 
-// Topic
-
 const TAXONOMY_BY_GROUP: Record<TopicGroup, readonly string[]> = {
   exploitation: INTELLIGENCE_TAXONOMY.exploitationTypes,
   platforms: INTELLIGENCE_TAXONOMY.platforms,
@@ -66,7 +59,6 @@ const RECENT_LIMIT = 3;
 const recentStorageKey = (view: LibraryView) =>
   `research-library:recent-topics:${view}`;
 
-// TODO: Store recent topics per user; for now they live in this browser.
 function readRecent(view: LibraryView): string[] {
   try {
     const stored: unknown = JSON.parse(
@@ -83,9 +75,7 @@ function readRecent(view: LibraryView): string[] {
 function writeRecent(view: LibraryView, keys: string[]) {
   try {
     window.localStorage.setItem(recentStorageKey(view), JSON.stringify(keys));
-  } catch {
-    // Storage can be unavailable (private mode); recents are a convenience.
-  }
+  } catch {}
 }
 
 export function TopicOptions({
@@ -205,7 +195,6 @@ export function TopicOptions({
         </>
       )}
       <SectionLabel>All topics</SectionLabel>
-      {/* Groups with nothing in them (e.g. patterns without a topic) are hidden. */}
       {groups
         .filter(group => valuesByGroup[group].length > 0)
         .map(group => {
@@ -229,12 +218,7 @@ export function TopicOptions({
                     row => row.facets.topics[group].length > 0,
                   )}
                 </OptionCount>
-                <Image
-                  src={open ? ChevronDownIcon : ChevronRightIcon}
-                  alt=""
-                  width={14}
-                  height={14}
-                />
+                <ChevronIcon size={14} direction={open ? "down" : "right"} />
               </GroupRow>
               {open &&
                 valuesByGroup[group].map(value => option(group, value, true))}
@@ -244,8 +228,6 @@ export function TopicOptions({
     </>
   );
 }
-
-// Date
 
 const RANGES = Object.keys(DATE_RANGE_LABELS) as Exclude<DateRange, "custom">[];
 
@@ -340,13 +322,11 @@ export function DateOptions({ view, filters, onChange }: OptionsProps) {
       <Divider />
       <NavRow type="button" onClick={() => setShowCustom(true)}>
         <span>Custom range…</span>
-        <Image src={ChevronRightIcon} alt="" width={14} height={14} />
+        <ChevronIcon size={14} direction="right" />
       </NavRow>
     </>
   );
 }
-
-// Location
 
 export function LocationOptions({
   filters,
@@ -498,8 +478,6 @@ export function LocationOptions({
   );
 }
 
-// Simple lists: priority, evidence, platform, source
-
 export function ListOptions({
   filters,
   onChange,
@@ -585,8 +563,6 @@ export function ListOptions({
   );
 }
 
-// Building blocks
-
 function SearchBox({
   value,
   onChange,
@@ -618,21 +594,19 @@ function CheckOption({
   onOpen,
 }: {
   label: string;
-  /** Muted text after the label, e.g. the parent place in search results. */
   context?: string;
   count: number;
   checked: boolean;
   onToggle: () => void;
   nested?: boolean;
   bold?: boolean;
-  /** Shows a chevron that drills into the option. */
   onOpen?: () => void;
 }) {
   const empty = count === 0 && !checked;
   return (
     <OptionRow $nested={nested}>
       <OptionLabel $empty={empty} $bold={bold}>
-        <Checkbox
+        <FilterInput
           type="checkbox"
           checked={checked}
           disabled={empty}
@@ -646,7 +620,7 @@ function CheckOption({
       </OptionLabel>
       {onOpen && (
         <OpenButton type="button" aria-label={`Open ${label}`} onClick={onOpen}>
-          <Image src={ChevronRightIcon} alt="" width={14} height={14} />
+          <ChevronIcon size={14} direction="right" />
         </OpenButton>
       )}
     </OptionRow>
@@ -665,14 +639,17 @@ function RadioOption({
   return (
     <OptionRow>
       <OptionLabel>
-        <Radio type="radio" checked={checked} onChange={onSelect} />
+        <FilterInput
+          type="radio"
+          name="library-date-range"
+          checked={checked}
+          onChange={onSelect}
+        />
         <OptionText>{label}</OptionText>
       </OptionLabel>
     </OptionRow>
   );
 }
-
-// Styles (Figma "3.2 library filters" panel options)
 
 const rowPadding = css<{ $nested?: boolean }>`
   padding: 8px 10px 8px ${({ $nested }) => ($nested ? "18px" : "10px")};
@@ -762,38 +739,17 @@ const OptionCount = styled.span<{ $empty?: boolean }>`
   font-weight: 400;
 `;
 
-const inputBase = css`
+const FilterInput = styled.input`
   flex: none;
   width: 16px;
   height: 16px;
   margin: 0;
-  appearance: none;
+  accent-color: ${COLORS.rdAccent};
   cursor: inherit;
 
   &:focus-visible {
     outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
-  }
-`;
-
-const Checkbox = styled.input`
-  ${inputBase}
-  border: 1.25px solid ${COLORS.rdBorderStrong};
-  border-radius: 5px;
-  background: ${COLORS.surface};
-
-  &:checked {
-    border: none;
-    background: url(${CheckboxCheckedIcon.src}) center / 16px 16px no-repeat;
-  }
-`;
-
-const Radio = styled.input`
-  ${inputBase}
-  background: url(${RadioIcon.src}) center / 16px 16px no-repeat;
-
-  &:checked {
-    background-image: url(${RadioSelectedIcon.src});
   }
 `;
 

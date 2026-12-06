@@ -5,12 +5,11 @@ import type {
   LibraryFilters,
 } from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
-import type { ItemRef, SavedGroup } from "@/lib/research-library/saved";
-import type { SaveTarget } from "./SaveToGroupPopover";
-import type { LibraryActions } from "./useLibraryState";
 import { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import SelectMenu from "@/components/SelectMenu";
+import { TabButton, TabRow } from "@/components/Tabs";
+import { intelligenceSortOptions } from "@/lib/library/filters";
 import {
   activeCategories,
   CATEGORY_LABELS,
@@ -25,22 +24,25 @@ import {
 import { buildLocationTree } from "@/lib/research-library/locations";
 import { matchesSearch } from "@/lib/research-library/rows";
 import COLORS from "@/styles/colors";
-import ArchivedList from "./ArchivedList";
 import { FilterChips, NoResults } from "./FilterChips";
 import FilterPanel from "./FilterPanel";
 import LibrarySearch, { SearchElsewhere } from "./LibrarySearch";
 import LibraryTable from "./LibraryTable";
-import SavedGroups from "./SavedGroups";
-import SaveToGroupPopover from "./SaveToGroupPopover";
 
-type Tab = "all" | "new" | "saved" | "archived";
-type Sort = "Most recent" | "Oldest";
+type Tab = "all" | "new" | "confirmed" | "saved" | "archived";
+const supportingItemsSort = "Most supporting accidents";
+type Sort =
+  (typeof intelligenceSortOptions)[number] | typeof supportingItemsSort;
 
 const PAGE_SIZE = 10;
-const SORT_OPTIONS = [
-  { value: "Most recent", label: "Most recent" },
-  { value: "Oldest", label: "Oldest" },
-] as const;
+const SORT_OPTIONS = intelligenceSortOptions.map(value => ({
+  value,
+  label: value,
+}));
+const PATTERN_SORT_OPTIONS = [
+  ...SORT_OPTIONS,
+  { value: supportingItemsSort, label: supportingItemsSort },
+];
 
 const NOUNS: Record<LibraryView, { one: string; many: string }> = {
   patterns: { one: "pattern", many: "patterns" },
@@ -51,53 +53,49 @@ const inTab = (row: LibraryRow, tab: Tab) =>
   tab === "archived"
     ? row.archived
     : !row.archived &&
-      (tab === "all" || (tab === "new" ? row.isNew : row.saved));
-
-const KIND = { patterns: "pattern", incidents: "incident" } as const;
+      (tab === "all" ||
+        (tab === "new" && row.isNew) ||
+        (tab === "confirmed" && row.reviewStatus === "Confirmed") ||
+        (tab === "saved" && row.saved));
 
 export default function LibraryPanel({
   view,
   rows,
-  archivedRows,
-  groups,
-  actions,
   initialFilters,
-  initialSearch = "",
+  initialSearch,
+  initialSort,
   onSearchOtherView,
   now,
 }: {
   view: LibraryView;
   rows: LibraryRow[];
-  /** Archived patterns and incidents together, for the Archived tab. */
-  archivedRows: LibraryRow[];
-  groups: SavedGroup[];
-  actions: LibraryActions;
   initialFilters: LibraryFilters;
-  /** A search carried over from the other view. */
-  initialSearch?: string;
-  /** Switches to the other view and runs `query` there. */
+  initialSearch: string;
+  initialSort: Sort;
   onSearchOtherView: (query: string) => void;
   /** ISO time the server rendered at, so date filters agree on both sides. */
   now: string;
 }) {
-  const [saveTarget, setSaveTarget] = useState<SaveTarget | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState(initialSearch);
-  const [sort, setSort] = useState<Sort>("Most recent");
+  const [sort, setSort] = useState(initialSort);
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [filters, setFiltersState] = useState(initialFilters);
   const noun = NOUNS[view];
   const referenceDate = useMemo(() => new Date(now), [now]);
 
-  // Keep the filters in the URL so a filtered view can be shared or reloaded.
   useEffect(() => {
     const url = new URL(window.location.href);
-    writeFilterParams(url.searchParams, filters);
+    writeFilterParams(url.searchParams, filters, view);
+    if (search) url.searchParams.set("q", search);
+    else url.searchParams.delete("q");
+    if (sort === "Most recent" || sort === supportingItemsSort)
+      url.searchParams.delete("sort");
+    else url.searchParams.set("sort", sort);
     if (url.href !== window.location.href) {
       window.history.replaceState(null, "", url);
     }
-  }, [filters]);
+  }, [filters, search, sort, view]);
 
   const filteredRows = useMemo(
     () => rows.filter(row => matchesFilters(row, filters, view, referenceDate)),
@@ -133,30 +131,24 @@ export default function LibraryPanel({
         predicate(row),
     ).length;
 
-  // Tab counts follow the filters and the applied search.
-  const counts = useMemo(() => {
-    const searched = filteredRows.filter(row => matchesSearch(row, search));
-    return {
-      all: searched.filter(row => inTab(row, "all")).length,
-      new: searched.filter(row => inTab(row, "new")).length,
-      saved: searched.filter(row => inTab(row, "saved")).length,
-    };
-  }, [filteredRows, search]);
-
+  const searchedRows = useMemo(
+    () => filteredRows.filter(row => matchesSearch(row, search)),
+    [filteredRows, search],
+  );
   const visibleRows = useMemo(() => {
-    // The Archived tab lists both kinds and ignores this view's filters.
-    const source = tab === "archived" ? archivedRows : filteredRows;
-    const matches = source.filter(
-      row => inTab(row, tab) && matchesSearch(row, search),
-    );
+    const matches = searchedRows.filter(row => inTab(row, tab));
     const direction = sort === "Oldest" ? 1 : -1;
     return matches.sort((a, b) => {
+      if (sort === "Title") return a.title.localeCompare(b.title);
+      if (sort === supportingItemsSort) {
+        return (b.supportingItemCount ?? 0) - (a.supportingItemCount ?? 0);
+      }
       if (!a.sortDate || !b.sortDate) {
         return a.sortDate ? -1 : b.sortDate ? 1 : 0;
       }
       return a.sortDate.localeCompare(b.sortDate) * direction;
     });
-  }, [filteredRows, archivedRows, tab, search, sort]);
+  }, [searchedRows, tab, sort]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const activePage = Math.min(page, pageCount - 1);
@@ -167,20 +159,14 @@ export default function LibraryPanel({
   const first = activePage * PAGE_SIZE + 1;
   const last = activePage * PAGE_SIZE + pageRows.length;
 
-  const resetView = () => {
-    setPage(0);
-    setSelected(new Set());
-  };
+  const resetView = () => setPage(0);
   const setFilters = (next: LibraryFilters) => {
     setFiltersState(next);
     resetView();
   };
   const hasFilters = activeCategories(filters, view).length > 0;
   const showNoResults =
-    hasFilters &&
-    tab !== "archived" &&
-    !search.trim() &&
-    visibleRows.length === 0;
+    hasFilters && !search.trim() && visibleRows.length === 0;
   const blamed = showNoResults
     ? mostLimitingCategory(
         rows.filter(row => inTab(row, tab)),
@@ -189,19 +175,18 @@ export default function LibraryPanel({
         referenceDate,
       )
     : null;
-  const refs = (ids: string[]): ItemRef[] =>
-    ids.map(id => ({ type: KIND[view], id }));
-
-  const tabs: {
-    value: Tab;
-    label: string;
-    count?: number;
-    accent?: boolean;
-  }[] = [
-    { value: "all", label: `All ${noun.many}`, count: counts.all },
-    { value: "new", label: "New", count: counts.new, accent: true },
-    { value: "saved", label: "Saved", count: counts.saved },
-    { value: "archived", label: "Archived" },
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "all", label: `All ${noun.many}` },
+    {
+      value: "new",
+      label: view === "patterns" ? "Needs review" : "Recently updated",
+    },
+    ...(view === "patterns"
+      ? ([
+          { value: "confirmed", label: "Confirmed" },
+          { value: "archived", label: "Archived" },
+        ] as const)
+      : ([{ value: "saved", label: "Saved" }] as const)),
   ];
 
   return (
@@ -230,7 +215,9 @@ export default function LibraryPanel({
             <SelectMenu
               variant="pill"
               pillLabel="Sort"
-              options={SORT_OPTIONS}
+              options={
+                view === "patterns" ? PATTERN_SORT_OPTIONS : SORT_OPTIONS
+              }
               value={sort}
               onChange={value => {
                 setSort(value as Sort);
@@ -252,58 +239,27 @@ export default function LibraryPanel({
         />
       </Controls>
 
-      <TabList role="tablist" aria-label={`Filter ${noun.many}`}>
+      <StatusTabs as="nav" aria-label={`Filter ${noun.many}`}>
         {tabs.map(option => (
-          <TabButton
+          <StatusTab
             key={option.value}
             type="button"
-            role="tab"
-            aria-selected={tab === option.value}
-            $active={tab === option.value}
+            aria-pressed={tab === option.value}
+            $selected={tab === option.value}
             onClick={() => {
               setTab(option.value);
               resetView();
             }}
           >
             {option.label}
-            {option.count !== undefined && (
-              <Count
-                $tone={
-                  tab === option.value
-                    ? "active"
-                    : option.accent && option.count > 0
-                      ? "accent"
-                      : "neutral"
-                }
-              >
-                {option.count}
-              </Count>
-            )}
-          </TabButton>
+            <Count>
+              {searchedRows.filter(row => inTab(row, option.value)).length}
+            </Count>
+          </StatusTab>
         ))}
-      </TabList>
+      </StatusTabs>
 
       <Results>
-        {counts.new > 0 &&
-          tab !== "new" &&
-          tab !== "archived" &&
-          selected.size === 0 && (
-            <Callout>
-              <span>
-                {counts.new} new {counts.new === 1 ? noun.one : noun.many} since
-                your last visit
-              </span>
-              <CalloutAction
-                type="button"
-                onClick={() => {
-                  setTab("new");
-                  resetView();
-                }}
-              >
-                Show new →
-              </CalloutAction>
-            </Callout>
-          )}
         {showNoResults ? (
           <NoResults
             title={`No ${noun.many} match these filters`}
@@ -314,63 +270,24 @@ export default function LibraryPanel({
             }
             onClearAll={() => setFilters(emptyFilters())}
           />
-        ) : tab === "saved" ? (
-          <SavedGroups
-            view={view}
-            rows={visibleRows}
-            groups={groups}
-            actions={actions}
-            emptyMessage={
-              search.trim()
-                ? `No saved ${noun.many} match “${search.trim()}”.`
-                : `Nothing saved yet. Use the bookmark on any ${noun.one} to save it.`
-            }
-          />
-        ) : tab === "archived" ? (
-          <ArchivedList
-            rows={pageRows}
-            actions={actions}
-            emptyMessage={
-              search.trim()
-                ? `Nothing archived matches “${search.trim()}”.`
-                : "Nothing is archived."
-            }
-          />
         ) : (
           <LibraryTable
             view={view}
             rows={pageRows}
-            selected={selected}
-            onSelectedChange={setSelected}
-            onBookmark={(row, anchor) => {
-              const ref = { type: row.kind, id: row.id };
-              // Bookmarking saves right away; picking groups is optional.
-              if (!row.saved) actions.setSaved([ref], true);
-              setSaveTarget({ anchor, items: [ref], canUnsave: row.saved });
-            }}
-            onSaveToGroup={(ids, anchor) =>
-              setSaveTarget({ anchor, items: refs(ids), canUnsave: false })
-            }
-            onMarkRead={ids => actions.markRead(refs(ids))}
-            onArchive={ids => actions.archive(refs(ids))}
             emptyMessage={
               search.trim()
                 ? `No ${noun.many} match “${search.trim()}”.`
-                : `No ${noun.many} here yet.`
+                : tab === "saved"
+                  ? "No saved incidents."
+                  : tab === "archived"
+                    ? "No archived patterns."
+                    : `No ${noun.many} here yet.`
             }
           />
         )}
       </Results>
-      {saveTarget && (
-        <SaveToGroupPopover
-          target={saveTarget}
-          groups={groups}
-          actions={actions}
-          onClose={() => setSaveTarget(null)}
-        />
-      )}
 
-      {visibleRows.length > 0 && tab !== "saved" && (
+      {visibleRows.length > 0 && (
         <Pagination aria-label="Pagination">
           <PageStatus>
             {search.trim() && pageCount === 1
@@ -380,20 +297,14 @@ export default function LibraryPanel({
           <PageButton
             type="button"
             disabled={activePage === 0}
-            onClick={() => {
-              setPage(activePage - 1);
-              setSelected(new Set());
-            }}
+            onClick={() => setPage(activePage - 1)}
           >
             Previous
           </PageButton>
           <PageButton
             type="button"
             disabled={activePage >= pageCount - 1}
-            onClick={() => {
-              setPage(activePage + 1);
-              setSelected(new Set());
-            }}
+            onClick={() => setPage(activePage + 1)}
           >
             Next
           </PageButton>
@@ -415,7 +326,6 @@ const Toolbar = styled.div`
   gap: 8px;
 `;
 
-// Restyles the shared SelectMenu pill to the redesign's 40px toolbar control.
 const SortSlot = styled.div`
   display: flex;
   flex: none;
@@ -437,44 +347,26 @@ const SortSlot = styled.div`
   }
 `;
 
-const TabList = styled.div`
-  display: flex;
-  gap: 28px;
-  overflow-x: auto;
-  border-bottom: 1px solid ${COLORS.rdBorder};
+const StatusTabs = styled(TabRow)`
+  border-bottom-color: ${COLORS.rdBorder};
 `;
 
-const TabButton = styled.button<{ $active: boolean }>`
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0;
-  border: none;
+const StatusTab = styled(TabButton)`
   border-bottom: 2px solid
-    ${({ $active }) => ($active ? COLORS.rdAccent : "transparent")};
-  background: none;
-  color: ${({ $active }) =>
-    $active ? COLORS.rdTextInk : COLORS.rdTextSecondary};
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
+    ${({ $selected }) => ($selected ? COLORS.rdAccent : "transparent")};
+  color: ${({ $selected }) =>
+    $selected ? COLORS.rdTextInk : COLORS.rdTextSecondary};
+
+  &:hover {
+    color: ${COLORS.rdAccent};
+  }
 `;
 
-const countTones = {
-  active: { background: COLORS.rdTintNeutral, color: COLORS.rdTextMuted },
-  accent: { background: COLORS.rdAccentTint, color: COLORS.rdAccent },
-  neutral: { background: COLORS.rdTintNeutral, color: COLORS.rdTextBody },
-};
-
-const Count = styled.span<{ $tone: keyof typeof countTones }>`
+const Count = styled.span`
   padding: 1px 8px;
   border-radius: 999px;
-  background: ${({ $tone }) => countTones[$tone].background};
-  color: ${({ $tone }) => countTones[$tone].color};
+  background: ${COLORS.rdTintNeutral};
+  color: ${COLORS.rdTextBody};
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
@@ -483,31 +375,6 @@ const Count = styled.span<{ $tone: keyof typeof countTones }>`
 const Results = styled.div`
   display: flex;
   flex-direction: column;
-`;
-
-const Callout = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: ${COLORS.rdCalloutTint};
-  color: ${COLORS.rdTextInk};
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: normal;
-`;
-
-const CalloutAction = styled.button`
-  flex: none;
-  padding: 0;
-  border: none;
-  background: none;
-  color: ${COLORS.rdCalloutText};
-  font: inherit;
-  cursor: pointer;
 `;
 
 const Pagination = styled.nav`

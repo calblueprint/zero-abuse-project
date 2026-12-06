@@ -1,4 +1,3 @@
-/** A location row as stored in item_locations (see scripts/intelligence). */
 export type ItemLocation = {
   itemId: string;
   countryCode: string | null;
@@ -12,7 +11,6 @@ export type ItemLocation = {
 
 export type LocationLevel = "country" | "region" | "state" | "county" | "city";
 
-/** One step of a location, from the country down. */
 export type LocationNode = { key: string; label: string; level: LocationLevel };
 
 // The four US Census Bureau regions; `regions` may also hold coast labels.
@@ -136,7 +134,6 @@ export type LocationTreeNode = LocationNode & {
   children: string[];
 };
 
-/** Every location node in the rows, keyed by node key, with child links. */
 export function buildLocationTree(
   paths: LocationNode[][],
 ): Map<string, LocationTreeNode> {

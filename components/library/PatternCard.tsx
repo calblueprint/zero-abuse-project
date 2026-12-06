@@ -2,37 +2,15 @@ import type {
   EmergingPattern,
   PatternPriority,
 } from "@/lib/library/pattern-filters";
-import Link from "next/link";
 import styled from "styled-components";
 import COLORS from "@/styles/colors";
-import {
-  BookmarkIcon,
-  CONTROL_BORDER,
-  Description,
-  PATTERN_COLUMNS,
-} from "./styles";
+import { CONTROL_BORDER, Description, PATTERN_COLUMNS } from "./styles";
 
-export default function PatternCard({
-  pattern,
-  onToggleSaved,
-  isOpen,
-}: {
-  pattern: EmergingPattern;
-  isOpen: boolean;
-  onToggleSaved: (id: string) => void;
-}) {
+export default function PatternCard({ pattern }: { pattern: EmergingPattern }) {
   return (
     <PatternArticle>
       <PatternSummary>
-        <PatternTitle>
-          {isOpen ? (
-            pattern.title
-          ) : (
-            <PatternLink href={`/library?pattern=${pattern.id}`}>
-              {pattern.title}
-            </PatternLink>
-          )}
-        </PatternTitle>
+        <PatternTitle>{pattern.title}</PatternTitle>
         <Description>{pattern.description}</Description>
         {pattern.surfacedAt && (
           <Meta>
@@ -57,13 +35,6 @@ export default function PatternCard({
           {pattern.reviewStatus}
         </ReviewLine>
       </ReviewCell>
-      <Bookmark
-        aria-label={pattern.saved ? "Remove saved pattern" : "Save pattern"}
-        onClick={() => onToggleSaved(pattern.id)}
-        type="button"
-      >
-        <BookmarkIcon filled={pattern.saved} />
-      </Bookmark>
     </PatternArticle>
   );
 }
@@ -114,13 +85,6 @@ const PatternTitle = styled.h2`
   line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
-`;
-const PatternLink = styled(Link)`
-  color: inherit;
-  text-decoration: none;
-  &:hover {
-    text-decoration: underline;
-  }
 `;
 const Meta = styled.p`
   margin: 0;
@@ -184,17 +148,4 @@ const ReviewDot = styled.span<{ $confirmed: boolean }>`
   height: 6px;
   border-radius: 50%;
   background: ${p => (p.$confirmed ? "#1b6140" : "#c98900")};
-`;
-const Bookmark = styled.button`
-  position: absolute;
-  top: 24px;
-  right: 24px;
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
 `;

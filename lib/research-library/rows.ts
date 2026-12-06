@@ -1,11 +1,12 @@
 import type { Accident } from "@/db/queries/library";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
 import type { ItemLocation, LocationNode } from "./locations.ts";
-import type { ItemType } from "./saved.ts";
 import {
   formatIntelType,
   parseClassificationLabels,
 } from "../library/format-intel-type.ts";
+import { incidentSearchFields } from "../library/incident-search.ts";
+import { patternSearchValues } from "../library/pattern-filters.ts";
 import { locationPath } from "./locations.ts";
 
 export type LibraryView = "patterns" | "incidents";
@@ -13,45 +14,36 @@ export type TagTone = "high" | "moderate" | "neutral";
 export type TopicGroup = "exploitation" | "platforms" | "populations";
 export type DateField = "published" | "incident" | "edited" | "emerged";
 
-/** What the filters match a row on. */
 export type RowFacets = {
   topics: Record<TopicGroup, string[]>;
-  /** The pattern Platform filter (incidents filter platforms as a topic). */
   platforms: string[];
   priority: string | null;
   evidence: string | null;
   source: { id: string; name: string } | null;
-  /** One path per place the row mentions, country first. */
   locations: LocationNode[][];
   dates: Partial<Record<DateField, string | null>>;
 };
 
-/** One table row, already formatted, shared by the patterns and incidents views. */
 export type LibraryRow = {
   id: string;
-  kind: ItemType;
+  kind: "pattern" | "incident";
   title: string;
-  /** Second line under the title. */
   meta: string;
-  /** Detail page; omitted when the row has none yet. */
-  href?: string;
-  /** Two-line cell: evidence for patterns, lead source for incidents. */
+  href: string;
+  searchValues: string[];
+  supportingItemCount?: number;
+  reviewStatus?: EmergingPattern["reviewStatus"];
   detail: { primary: string; secondary: string };
   tag: { label: string; tone: TagTone };
-  /** Text of the last column. */
   date: string;
-  /** ISO timestamp used to sort; null sorts last. */
   sortDate: string | null;
   isNew: boolean;
   saved: boolean;
   archived: boolean;
-  /** When it was archived; null if unknown or not archived. */
-  archivedAt: string | null;
   facets: RowFacets;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Placeholder window for "new since your last visit" until visits are recorded.
 const NEW_INCIDENT_WINDOW_DAYS = 7;
 
 const shortDate = new Intl.DateTimeFormat("en-GB", {
@@ -66,13 +58,11 @@ function parseDate(value: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** "18 Oct" */
 export function formatShortDate(value: string | null): string | null {
   const date = parseDate(value);
   return date ? shortDate.format(date) : null;
 }
 
-/** "Today", "2 days ago", "1 week ago", then a short date. */
 export function formatRelativeDate(value: string | null, now: Date): string {
   const date = parseDate(value);
   if (!date) return "—";
@@ -98,7 +88,6 @@ function joinMeta(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(" · ");
 }
 
-/** "https://www.ncmec.org/x" → "ncmec.org" */
 export function sourceDomain(url: string, fallback: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "") || fallback;
@@ -119,23 +108,20 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
     kind: "pattern",
     title: pattern.title,
     meta: joinMeta([formatShortDate(pattern.surfacedAt), pattern.description]),
-    // TODO: Link to the pattern page (Figma 4.1) once it exists.
+    href: `/library?pattern=${pattern.id}`,
+    searchValues: patternSearchValues(pattern),
+    supportingItemCount: pattern.supportingItemCount,
+    reviewStatus: pattern.reviewStatus,
     detail: {
       primary: plural(pattern.supportingItemCount, "incident"),
       secondary: plural(pattern.sourceCount, "source"),
     },
     tag: { label: pattern.priority, tone: priorityTone[pattern.priority] },
-    // PLACEHOLDER: patterns have no "updated" timestamp yet, so use when they
-    // emerged.
     date: formatRelativeDate(pattern.surfacedAt, now),
     sortDate: pattern.surfacedAt,
-    // PLACEHOLDER: no per-user "last visit" yet; treat unreviewed patterns as new.
-    // Priority is always "Unassessed" until the patterns table stores one.
     isNew: pattern.reviewStatus === "Needs review" && !pattern.archived,
-    // PLACEHOLDER: saving and archiving only last until reload (no tables yet).
     saved: pattern.saved,
     archived: pattern.archived,
-    archivedAt: null,
     facets: {
       topics: {
         exploitation: pattern.topic ? [pattern.topic] : [],
@@ -146,7 +132,6 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
       priority: pattern.priority,
       evidence: pattern.evidence,
       source: null,
-      // Patterns have no locations of their own yet.
       locations: [],
       dates: { emerged: pattern.surfacedAt },
     },
@@ -157,6 +142,7 @@ export function toIncidentRow(
   item: Accident,
   now: Date,
   locations: ItemLocation[] = [],
+  saved = false,
 ): LibraryRow {
   const updated = parseDate(item.updatedAt);
   return {
@@ -168,24 +154,19 @@ export function toIncidentRow(
       formatIntelType(item.geography),
     ]),
     href: `/accidents/${item.itemId}`,
+    searchValues: incidentSearchFields.flatMap(field => item[field] ?? []),
     detail: {
       primary: sourceDomain(item.sourceUrl, item.sourceName),
-      // PLACEHOLDER: sources have no credibility rating yet.
-      secondary: "Credibility not rated",
+      secondary: item.sourceName,
     },
-    // PLACEHOLDER: an incident is one item from one source until items are
-    // grouped into incidents.
     tag: { label: "1 source", tone: "neutral" },
     date: formatShortDate(item.publishedAt) ?? "No date",
     sortDate: item.publishedAt,
-    // PLACEHOLDER: no per-user "last visit" yet; treat recently added items as new.
     isNew:
       updated !== null &&
       now.getTime() - updated.getTime() < NEW_INCIDENT_WINDOW_DAYS * DAY_MS,
-    // PLACEHOLDER: saving and archiving only last until reload (no tables yet).
-    saved: false,
+    saved,
     archived: false,
-    archivedAt: null,
     facets: {
       topics: {
         exploitation: parseClassificationLabels(item.exploitationType),
@@ -197,8 +178,7 @@ export function toIncidentRow(
       evidence: null,
       source: { id: item.sourceId, name: item.sourceName },
       locations: locations.map(locationPath).filter(path => path.length > 0),
-      // PLACEHOLDER: items have no separate incident date yet, so "Incident"
-      // uses the published date. "Edited" falls back to added/published.
+      // Incidents use the publication date until a separate incident date is available.
       dates: {
         published: item.publishedAt,
         incident: item.publishedAt,
@@ -208,18 +188,16 @@ export function toIncidentRow(
   };
 }
 
-/** Whether a row matches a library search (title, second line or detail). */
 export function matchesSearch(row: LibraryRow, query: string): boolean {
   const needle = query.trim().toLowerCase();
   return (
     !needle ||
-    [row.title, row.meta, row.detail.primary].some(text =>
+    [...row.searchValues, row.meta, row.detail.primary].some(text =>
       text.toLowerCase().includes(needle),
     )
   );
 }
 
-/** Splits text around the first case-insensitive match, for highlighting. */
 export function splitMatch(
   text: string,
   query: string,
