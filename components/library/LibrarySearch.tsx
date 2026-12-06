@@ -1,23 +1,25 @@
 "use client";
 
-import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
 import type { KeyboardEvent } from "react";
 import { useId, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import PatternIcon from "@/assets/icons/metric-new-patterns.svg";
-import { SearchIcon } from "@/components/library/styles";
-import { matchesSearch, splitMatch } from "@/lib/research-library/rows";
+import { matchesSearch, splitMatch } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
+import { SearchIcon } from "./styles";
 
 const SUGGESTION_COUNT = 3;
-const NOUNS: Record<LibraryView, { one: string; many: string; title: string }> =
-  {
-    patterns: { one: "pattern", many: "patterns", title: "Patterns" },
-    incidents: { one: "incident", many: "incidents", title: "Incidents" },
-  };
-const OTHER: Record<LibraryView, LibraryView> = {
+const NOUNS: Record<
+  LibrarySection,
+  { one: string; many: string; title: string }
+> = {
+  patterns: { one: "pattern", many: "patterns", title: "Patterns" },
+  incidents: { one: "incident", many: "incidents", title: "Incidents" },
+};
+const OTHER: Record<LibrarySection, LibrarySection> = {
   patterns: "incidents",
   incidents: "patterns",
 };
@@ -29,7 +31,7 @@ export default function LibrarySearch({
   onSearch,
   onSearchOtherView,
 }: {
-  view: LibraryView;
+  view: LibrarySection;
   rows: LibraryRow[];
   value: string;
   onSearch: (query: string) => void;
@@ -205,7 +207,7 @@ export function SearchElsewhere({
   view,
   onClick,
 }: {
-  view: LibraryView;
+  view: LibrarySection;
   onClick: () => void;
 }) {
   return (

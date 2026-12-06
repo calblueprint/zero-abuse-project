@@ -1,7 +1,7 @@
-import type { ItemLocation } from "@/lib/research-library/locations";
+import type { ItemLocation } from "@/lib/library/locations";
 import type { SearchParams } from "@/lib/validation/search-params";
 import { notFound } from "next/navigation";
-import ResearchLibraryView from "@/components/research-library/ResearchLibraryView";
+import LibraryView from "@/components/library/LibraryView";
 import {
   getAccidents,
   getIncidentCount,
@@ -14,7 +14,7 @@ import {
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { parseFilters, parseIntelligenceFilters } from "@/lib/library/filters";
-import { toIncidentRow, toPatternRow } from "@/lib/research-library/rows";
+import { toIncidentRow, toPatternRow } from "@/lib/library/rows";
 import { toIsoTimestamp } from "@/lib/utils";
 import { getValues } from "@/lib/validation/search-params";
 import { isUuid } from "@/lib/validation/uuid";
@@ -64,7 +64,7 @@ export default async function LibraryPage({
     }
 
     return (
-      <ResearchLibraryView
+      <LibraryView
         key={JSON.stringify(params)}
         view={view}
         totals={totals}
@@ -92,7 +92,7 @@ export default async function LibraryPage({
   if (openedPatternId && !openedPattern) notFound();
 
   return (
-    <ResearchLibraryView
+    <LibraryView
       key={JSON.stringify(params)}
       view={view}
       totals={totals}

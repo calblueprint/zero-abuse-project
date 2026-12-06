@@ -4,12 +4,12 @@ import type { ItemLocation, LocationNode } from "./locations.ts";
 import {
   formatIntelType,
   parseClassificationLabels,
-} from "../library/format-intel-type.ts";
-import { incidentSearchFields } from "../library/incident-search.ts";
-import { patternSearchValues } from "../library/pattern-filters.ts";
+} from "./format-intel-type.ts";
+import { incidentSearchFields } from "./incident-search.ts";
 import { locationPath } from "./locations.ts";
+import { patternSearchValues } from "./pattern-filters.ts";
 
-export type LibraryView = "patterns" | "incidents";
+export type LibrarySection = "patterns" | "incidents";
 export type TagTone = "high" | "moderate" | "neutral";
 export type TopicGroup = "exploitation" | "platforms" | "populations";
 export type DateField = "published" | "incident" | "edited" | "emerged";

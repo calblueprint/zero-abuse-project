@@ -1,17 +1,13 @@
 "use client";
 
-import type {
-  LibraryRow,
-  LibraryView,
-  TagTone,
-} from "@/lib/research-library/rows";
+import type { LibraryRow, LibrarySection, TagTone } from "@/lib/library/rows";
 import Link from "next/link";
 import styled, { css } from "styled-components";
-import OpenSourceForm from "@/components/library/OpenSourceForm";
-import { BookmarkIcon } from "@/components/library/styles";
 import COLORS from "@/styles/colors";
+import OpenSourceForm from "./OpenSourceForm";
+import { BookmarkIcon } from "./styles";
 
-const COLUMN_LABELS: Record<LibraryView, [string, string, string]> = {
+const COLUMN_LABELS: Record<LibrarySection, [string, string, string]> = {
   patterns: ["Evidence", "Priority", "Emerged"],
   incidents: ["Lead source", "Sources", "Published"],
 };
@@ -21,7 +17,7 @@ export default function LibraryTable({
   rows,
   emptyMessage,
 }: {
-  view: LibraryView;
+  view: LibrarySection;
   rows: LibraryRow[];
   emptyMessage: string;
 }) {

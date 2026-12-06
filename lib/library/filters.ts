@@ -1,15 +1,15 @@
+import type { SearchParams } from "../validation/search-params.ts";
 import type {
   DateField,
   LibraryRow,
-  LibraryView,
+  LibrarySection,
   TopicGroup,
-} from "../research-library/rows.ts";
-import type { SearchParams } from "../validation/search-params.ts";
-import { formatShortDate } from "../research-library/rows.ts";
+} from "./rows.ts";
 import { parseCalendarDate } from "../validation/calendar-date.ts";
 import { getAllowedValues, getValues } from "../validation/search-params.ts";
 import { isUuid } from "../validation/uuid.ts";
 import { parseClassificationLabels } from "./format-intel-type.ts";
+import { formatShortDate } from "./rows.ts";
 import INTELLIGENCE_TAXONOMY from "./taxonomy.ts";
 
 export const intelligenceSortOptions = [
@@ -121,7 +121,7 @@ export type FilterCategory =
   | "platform"
   | "source";
 
-export const CATEGORIES: Record<LibraryView, FilterCategory[]> = {
+export const CATEGORIES: Record<LibrarySection, FilterCategory[]> = {
   patterns: ["topic", "date", "priority", "evidence", "platform"],
   incidents: ["topic", "date", "location", "source"],
 };
@@ -136,7 +136,7 @@ export const CATEGORY_LABELS: Record<FilterCategory, string> = {
   source: "Source",
 };
 
-export const TOPIC_GROUPS: Record<LibraryView, TopicGroup[]> = {
+export const TOPIC_GROUPS: Record<LibrarySection, TopicGroup[]> = {
   patterns: ["exploitation", "populations"],
   incidents: ["exploitation", "platforms", "populations"],
 };
@@ -147,7 +147,7 @@ export const TOPIC_GROUP_LABELS: Record<TopicGroup, string> = {
   populations: "Populations",
 };
 
-export const DATE_FIELDS: Record<LibraryView, DateField[]> = {
+export const DATE_FIELDS: Record<LibrarySection, DateField[]> = {
   patterns: ["emerged"],
   incidents: ["published", "incident", "edited"],
 };
@@ -206,8 +206,10 @@ export function isCategoryActive(
   }
 }
 
-export const activeCategories = (filters: LibraryFilters, view: LibraryView) =>
-  CATEGORIES[view].filter(category => isCategoryActive(filters, category));
+export const activeCategories = (
+  filters: LibraryFilters,
+  view: LibrarySection,
+) => CATEGORIES[view].filter(category => isCategoryActive(filters, category));
 
 export function clearCategory(
   filters: LibraryFilters,
@@ -302,7 +304,7 @@ function matchesCategory(
 export function matchesFilters(
   row: LibraryRow,
   filters: LibraryFilters,
-  view: LibraryView,
+  view: LibrarySection,
   now: Date,
   except?: FilterCategory,
 ): boolean {
@@ -315,7 +317,7 @@ export function matchesFilters(
 export function mostLimitingCategory(
   rows: LibraryRow[],
   filters: LibraryFilters,
-  view: LibraryView,
+  view: LibrarySection,
   now: Date,
 ): FilterCategory | null {
   let best: FilterCategory | null = null;
@@ -395,7 +397,7 @@ function categoryValues(
 
 export function filterChips(
   filters: LibraryFilters,
-  view: LibraryView,
+  view: LibrarySection,
   labels: FilterLabels,
 ): FilterChip[] {
   return activeCategories(filters, view).map(category => ({
@@ -410,7 +412,7 @@ export function filterChips(
 
 export function describeNoResults(
   filters: LibraryFilters,
-  view: LibraryView,
+  view: LibrarySection,
   labels: FilterLabels,
 ): string {
   const noun = view;
@@ -458,7 +460,7 @@ const DATE_RANGES: DateRange[] = ["7d", "30d", "90d", "year", "custom"];
 
 export function parseFilters(
   params: SearchParams,
-  view: LibraryView,
+  view: LibrarySection,
 ): LibraryFilters {
   const filters = emptyFilters();
   for (const [param, key] of Object.entries(LIST_PARAMS)) {
@@ -501,7 +503,7 @@ export function parseFilters(
 export function writeFilterParams(
   params: URLSearchParams,
   filters: LibraryFilters,
-  view?: LibraryView,
+  view?: LibrarySection,
 ): URLSearchParams {
   for (const name of FILTER_PARAM_NAMES) {
     if (view !== "incidents" || name !== "platform") params.delete(name);

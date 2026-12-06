@@ -6,17 +6,16 @@ import type {
   FilterCategory,
   LibraryFilters,
 } from "@/lib/library/filters";
-import type { LocationTreeNode } from "@/lib/research-library/locations";
+import type { LocationTreeNode } from "@/lib/library/locations";
 import type {
   DateField,
   LibraryRow,
-  LibraryView,
+  LibrarySection,
   TopicGroup,
-} from "@/lib/research-library/rows";
+} from "@/lib/library/rows";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import styled, { css } from "styled-components";
-import { ChevronIcon } from "@/components/library/styles";
 import {
   capitalize,
   DATE_FIELD_LABELS,
@@ -28,13 +27,14 @@ import {
   TOPIC_GROUPS,
   topicKey,
 } from "@/lib/library/filters";
+import { US_KEY } from "@/lib/library/locations";
 import {
   evidenceOptions,
   priorityOptions,
 } from "@/lib/library/pattern-filters";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
-import { US_KEY } from "@/lib/research-library/locations";
 import COLORS from "@/styles/colors";
+import { ChevronIcon } from "./styles";
 
 /** Counts rows that pass every other category's filters and `predicate`. */
 export type CountFor = (
@@ -43,7 +43,7 @@ export type CountFor = (
 ) => number;
 
 type OptionsProps = {
-  view: LibraryView;
+  view: LibrarySection;
   rows: LibraryRow[];
   filters: LibraryFilters;
   onChange: (filters: LibraryFilters) => void;
@@ -56,10 +56,10 @@ const TAXONOMY_BY_GROUP: Record<TopicGroup, readonly string[]> = {
   populations: INTELLIGENCE_TAXONOMY.affectedPopulations,
 };
 const RECENT_LIMIT = 3;
-const recentStorageKey = (view: LibraryView) =>
+const recentStorageKey = (view: LibrarySection) =>
   `research-library:recent-topics:${view}`;
 
-function readRecent(view: LibraryView): string[] {
+function readRecent(view: LibrarySection): string[] {
   try {
     const stored: unknown = JSON.parse(
       window.localStorage.getItem(recentStorageKey(view)) ?? "[]",
@@ -72,7 +72,7 @@ function readRecent(view: LibraryView): string[] {
   }
 }
 
-function writeRecent(view: LibraryView, keys: string[]) {
+function writeRecent(view: LibrarySection, keys: string[]) {
   try {
     window.localStorage.setItem(recentStorageKey(view), JSON.stringify(keys));
   } catch {}

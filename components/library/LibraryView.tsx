@@ -5,31 +5,31 @@ import type {
   LibraryFilters,
 } from "@/lib/library/filters";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
-import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import { recordPatternVisit } from "@/app/(authenticated)/(approved)/library/actions";
-import PatternCard from "@/components/library/PatternCard";
 import COLORS from "@/styles/colors";
 import { SoftButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
 import LibraryPanel from "./LibraryPanel";
+import PatternCard from "./PatternCard";
 
 const views = [
   { value: "patterns", label: "Patterns" },
   { value: "incidents", label: "Incidents" },
 ] as const;
 
-function libraryHref(view: LibraryView, search = "") {
+function libraryHref(view: LibrarySection, search = "") {
   const params = new URLSearchParams();
   if (view === "incidents") params.set("view", "items");
   if (search) params.set("q", search);
   return params.size ? `/library?${params}` : "/library";
 }
 
-export default function ResearchLibraryView({
+export default function LibraryView({
   view,
   totals,
   rows,
@@ -40,8 +40,8 @@ export default function ResearchLibraryView({
   initialFilters,
   now,
 }: {
-  view: LibraryView;
-  totals: Record<LibraryView, number>;
+  view: LibrarySection;
+  totals: Record<LibrarySection, number>;
   rows: LibraryRow[];
   openedPattern?: EmergingPattern;
   newPatternsOnly?: boolean;

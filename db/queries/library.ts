@@ -1,6 +1,6 @@
 import "server-only";
 import type { IntelligenceFilters } from "@/lib/library/filters";
-import type { ItemLocation } from "@/lib/research-library/locations";
+import type { ItemLocation } from "@/lib/library/locations";
 import {
   and,
   asc,

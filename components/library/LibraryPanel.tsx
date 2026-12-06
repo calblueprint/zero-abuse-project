@@ -1,11 +1,10 @@
 "use client";
 
 import type { FilterCategory, LibraryFilters } from "@/lib/library/filters";
-import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
 import { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import SelectMenu from "@/components/SelectMenu";
-import { TabButton, TabRow } from "@/components/Tabs";
 import {
   activeCategories,
   CATEGORY_LABELS,
@@ -18,12 +17,13 @@ import {
   mostLimitingCategory,
   writeFilterParams,
 } from "@/lib/library/filters";
-import { buildLocationTree } from "@/lib/research-library/locations";
-import { matchesSearch } from "@/lib/research-library/rows";
+import { buildLocationTree } from "@/lib/library/locations";
+import { matchesSearch } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
-import { FilterChips, NoResults } from "./FilterChips";
+import { FilterChips, NoResults } from "./FilterControls";
 import FilterPanel from "./FilterPanel";
 import LibrarySearch, { SearchElsewhere } from "./LibrarySearch";
+import LibraryStatusTabs from "./LibraryStatusTabs";
 import LibraryTable from "./LibraryTable";
 
 type Tab = "all" | "new" | "confirmed" | "saved" | "archived";
@@ -41,7 +41,7 @@ const PATTERN_SORT_OPTIONS = [
   { value: supportingItemsSort, label: supportingItemsSort },
 ];
 
-const NOUNS: Record<LibraryView, { one: string; many: string }> = {
+const NOUNS: Record<LibrarySection, { one: string; many: string }> = {
   patterns: { one: "pattern", many: "patterns" },
   incidents: { one: "incident", many: "incidents" },
 };
@@ -64,7 +64,7 @@ export default function LibraryPanel({
   onSearchOtherView,
   now,
 }: {
-  view: LibraryView;
+  view: LibrarySection;
   rows: LibraryRow[];
   initialFilters: LibraryFilters;
   initialSearch: string;
@@ -236,25 +236,25 @@ export default function LibraryPanel({
         />
       </Controls>
 
-      <StatusTabs as="nav" aria-label={`Filter ${noun.many}`}>
-        {tabs.map(option => (
-          <StatusTab
-            key={option.value}
-            type="button"
-            aria-pressed={tab === option.value}
-            $selected={tab === option.value}
-            onClick={() => {
-              setTab(option.value);
-              resetView();
-            }}
-          >
-            {option.label}
-            <Count>
-              {searchedRows.filter(row => inTab(row, option.value)).length}
-            </Count>
-          </StatusTab>
-        ))}
-      </StatusTabs>
+      <LibraryStatusTabs
+        label={`Filter ${noun.many}`}
+        statuses={tabs.map(option => option.value)}
+        labels={Object.fromEntries(
+          tabs.map(option => [option.value, option.label]),
+        )}
+        counts={Object.fromEntries(
+          tabs.map(option => [
+            option.value,
+            searchedRows.filter(row => inTab(row, option.value)).length,
+          ]),
+        )}
+        status={tab}
+        onChange={next => {
+          setTab(next);
+          resetView();
+        }}
+        variant="neutral"
+      />
 
       <Results>
         {showNoResults ? (
@@ -342,31 +342,6 @@ const SortSlot = styled.div`
       color: ${COLORS.rdTextInk};
     }
   }
-`;
-
-const StatusTabs = styled(TabRow)`
-  border-bottom-color: ${COLORS.rdBorder};
-`;
-
-const StatusTab = styled(TabButton)`
-  border-bottom: 2px solid
-    ${({ $selected }) => ($selected ? COLORS.rdAccent : "transparent")};
-  color: ${({ $selected }) =>
-    $selected ? COLORS.rdTextInk : COLORS.rdTextSecondary};
-
-  &:hover {
-    color: ${COLORS.rdAccent};
-  }
-`;
-
-const Count = styled.span`
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: ${COLORS.rdTintNeutral};
-  color: ${COLORS.rdTextBody};
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
 `;
 
 const Results = styled.div`

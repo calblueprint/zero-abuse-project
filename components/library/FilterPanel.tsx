@@ -1,12 +1,11 @@
 "use client";
 
 import type { FilterCategory, LibraryFilters } from "@/lib/library/filters";
-import type { LocationTreeNode } from "@/lib/research-library/locations";
-import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { LocationTreeNode } from "@/lib/library/locations";
+import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
 import type { CountFor } from "./FilterOptions";
 import { useLayoutEffect, useState } from "react";
 import styled from "styled-components";
-import { SlidersIcon } from "@/components/library/styles";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import {
   activeCategories,
@@ -23,9 +22,10 @@ import {
   LocationOptions,
   TopicOptions,
 } from "./FilterOptions";
+import { PillButton, SlidersIcon } from "./styles";
 
 type FilterPanelProps = {
-  view: LibraryView;
+  view: LibrarySection;
   rows: LibraryRow[];
   filters: LibraryFilters;
   onChange: (filters: LibraryFilters) => void;
@@ -123,22 +123,13 @@ export default function FilterPanel({
   );
 }
 
-const Trigger = styled.button`
+const Trigger = styled(PillButton)`
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px 0 14px;
-  border: 1px solid ${COLORS.rdBorder};
-  border-radius: 999px;
-  background: ${COLORS.surface};
+  padding-right: 12px;
+  border-color: ${COLORS.rdBorder};
   color: ${COLORS.rdTextInk};
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
+  font-family: inherit;
 `;
 
 const Badge = styled.span`
