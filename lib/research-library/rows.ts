@@ -1,9 +1,29 @@
 import type { Accident } from "@/db/queries/library";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
-import { formatIntelType } from "../library/format-intel-type.ts";
+import type { ItemLocation, LocationNode } from "./locations.ts";
+import {
+  formatIntelType,
+  parseClassificationLabels,
+} from "../library/format-intel-type.ts";
+import { locationPath } from "./locations.ts";
 
 export type LibraryView = "patterns" | "incidents";
 export type TagTone = "high" | "moderate" | "neutral";
+export type TopicGroup = "exploitation" | "platforms" | "populations";
+export type DateField = "published" | "incident" | "edited" | "emerged";
+
+/** What the filters match a row on. */
+export type RowFacets = {
+  topics: Record<TopicGroup, string[]>;
+  /** The pattern Platform filter (incidents filter platforms as a topic). */
+  platforms: string[];
+  priority: string | null;
+  evidence: string | null;
+  source: { id: string; name: string } | null;
+  /** One path per place the row mentions, country first. */
+  locations: LocationNode[][];
+  dates: Partial<Record<DateField, string | null>>;
+};
 
 /** One table row, already formatted, shared by the patterns and incidents views. */
 export type LibraryRow = {
@@ -23,6 +43,7 @@ export type LibraryRow = {
   isNew: boolean;
   saved: boolean;
   archived: boolean;
+  facets: RowFacets;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,10 +129,28 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
     isNew: pattern.reviewStatus === "Needs review" && !pattern.archived,
     saved: pattern.saved,
     archived: pattern.archived,
+    facets: {
+      topics: {
+        exploitation: pattern.topic ? [pattern.topic] : [],
+        platforms: [],
+        populations: pattern.populations,
+      },
+      platforms: pattern.platforms,
+      priority: pattern.priority,
+      evidence: pattern.evidence,
+      source: null,
+      // Patterns have no locations of their own yet.
+      locations: [],
+      dates: { emerged: pattern.surfacedAt },
+    },
   };
 }
 
-export function toIncidentRow(item: Accident, now: Date): LibraryRow {
+export function toIncidentRow(
+  item: Accident,
+  now: Date,
+  locations: ItemLocation[] = [],
+): LibraryRow {
   const updated = parseDate(item.updatedAt);
   return {
     id: item.itemId,
@@ -138,5 +177,24 @@ export function toIncidentRow(item: Accident, now: Date): LibraryRow {
     // PLACEHOLDER: incidents can't be saved or archived in the database yet.
     saved: false,
     archived: false,
+    facets: {
+      topics: {
+        exploitation: parseClassificationLabels(item.exploitationType),
+        platforms: parseClassificationLabels(item.platform),
+        populations: parseClassificationLabels(item.affectedPopulation),
+      },
+      platforms: [],
+      priority: null,
+      evidence: null,
+      source: { id: item.sourceId, name: item.sourceName },
+      locations: locations.map(locationPath).filter(path => path.length > 0),
+      // PLACEHOLDER: items have no separate incident date yet, so "Incident"
+      // uses the published date. "Edited" falls back to added/published.
+      dates: {
+        published: item.publishedAt,
+        incident: item.publishedAt,
+        edited: item.updatedAt,
+      },
+    },
   };
 }

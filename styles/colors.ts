@@ -81,6 +81,11 @@ const COLORS = {
   rdTagModerateText: "#543B14",
   rdTagNeutralTint: "#E3E2E0",
   rdTagNeutralText: "#32302C",
+  rdPanelRail: "#FAFAFA",
+  rdPanelDivider: "#F0F0F2",
+  rdPanelActiveBorder: "#E9E9EC",
+  rdTextQuiet: "#52525B",
+  rdEmptyBorder: "#E7E7EA",
 };
 
 export default COLORS;

@@ -1,10 +1,15 @@
 "use client";
 
+import type { LibraryFilters } from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
 import { useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
 import PlusIcon from "@/assets/icons/research-library/plus.svg";
+import {
+  emptyFilters,
+  writeFilterParams,
+} from "@/lib/research-library/filters";
 import COLORS from "@/styles/colors";
 import { onest } from "@/styles/fonts";
 import LibraryPanel from "./LibraryPanel";
@@ -13,6 +18,9 @@ type ResearchLibraryViewProps = {
   patterns: LibraryRow[];
   incidents: LibraryRow[];
   initialView?: LibraryView;
+  /** Filters from the URL, for the initial view. */
+  initialFilters?: LibraryFilters;
+  now: string;
 };
 
 const VIEWS: { value: LibraryView; label: string; newLabel: string }[] = [
@@ -31,6 +39,8 @@ export default function ResearchLibraryView({
   patterns,
   incidents,
   initialView = "patterns",
+  initialFilters,
+  now,
 }: ResearchLibraryViewProps) {
   const [view, setView] = useState<LibraryView>(initialView);
   const rowsByView = { patterns, incidents };
@@ -41,6 +51,8 @@ export default function ResearchLibraryView({
     const url = new URL(window.location.href);
     if (next === "incidents") url.searchParams.set("view", "incidents");
     else url.searchParams.delete("view");
+    // Filters belong to one view; switching starts the other view unfiltered.
+    writeFilterParams(url.searchParams, emptyFilters());
     window.history.replaceState(null, "", url);
     setView(next);
   };
@@ -74,7 +86,17 @@ export default function ResearchLibraryView({
         </HeadingRow>
       </Header>
       {/* key resets search, tab, selection and paging when the view changes. */}
-      <LibraryPanel key={view} view={view} initialRows={rowsByView[view]} />
+      <LibraryPanel
+        key={view}
+        view={view}
+        initialRows={rowsByView[view]}
+        initialFilters={
+          view === initialView && initialFilters
+            ? initialFilters
+            : emptyFilters()
+        }
+        now={now}
+      />
     </Root>
   );
 }

@@ -1,13 +1,30 @@
 "use client";
 
+import type {
+  FilterCategory,
+  LibraryFilters,
+} from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
 import SearchIcon from "@/assets/icons/research-library/search.svg";
-import SlidersIcon from "@/assets/icons/research-library/sliders.svg";
 import SelectMenu from "@/components/SelectMenu";
+import {
+  activeCategories,
+  CATEGORY_LABELS,
+  clearCategory,
+  describeNoResults,
+  emptyFilters,
+  filterChips,
+  matchesFilters,
+  mostLimitingCategory,
+  writeFilterParams,
+} from "@/lib/research-library/filters";
+import { buildLocationTree } from "@/lib/research-library/locations";
 import COLORS from "@/styles/colors";
+import { FilterChips, NoResults } from "./FilterChips";
+import FilterPanel from "./FilterPanel";
 import LibraryTable from "./LibraryTable";
 
 type Tab = "all" | "new" | "saved" | "archived";
@@ -33,9 +50,14 @@ const inTab = (row: LibraryRow, tab: Tab) =>
 export default function LibraryPanel({
   view,
   initialRows,
+  initialFilters,
+  now,
 }: {
   view: LibraryView;
   initialRows: LibraryRow[];
+  initialFilters: LibraryFilters;
+  /** ISO time the server rendered at, so date filters agree on both sides. */
+  now: string;
 }) {
   // TODO: Persist saved / read / archived per user; local changes reset on reload.
   const [rows, setRows] = useState(initialRows);
@@ -44,20 +66,65 @@ export default function LibraryPanel({
   const [sort, setSort] = useState<Sort>("Most recent");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [filters, setFiltersState] = useState(initialFilters);
   const noun = NOUNS[view];
+  const referenceDate = useMemo(() => new Date(now), [now]);
+
+  // Keep the filters in the URL so a filtered view can be shared or reloaded.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    writeFilterParams(url.searchParams, filters);
+    if (url.href !== window.location.href) {
+      window.history.replaceState(null, "", url);
+    }
+  }, [filters]);
+
+  const filteredRows = useMemo(
+    () => rows.filter(row => matchesFilters(row, filters, view, referenceDate)),
+    [rows, filters, view, referenceDate],
+  );
+  const locationTree = useMemo(
+    () => buildLocationTree(rows.flatMap(row => row.facets.locations)),
+    [rows],
+  );
+  const labels = useMemo(
+    () => ({
+      locations: new Map(
+        [...locationTree.values()].map(node => [node.key, node.label]),
+      ),
+      sources: new Map(
+        rows.flatMap(row =>
+          row.facets.source
+            ? [[row.facets.source.id, row.facets.source.name] as const]
+            : [],
+        ),
+      ),
+    }),
+    [locationTree, rows],
+  );
+  const countFor = (
+    category: FilterCategory,
+    predicate: (row: LibraryRow) => boolean,
+  ) =>
+    rows.filter(
+      row =>
+        !row.archived &&
+        matchesFilters(row, filters, view, referenceDate, category) &&
+        predicate(row),
+    ).length;
 
   const counts = useMemo(
     () => ({
-      all: rows.filter(row => inTab(row, "all")).length,
-      new: rows.filter(row => inTab(row, "new")).length,
-      saved: rows.filter(row => inTab(row, "saved")).length,
+      all: filteredRows.filter(row => inTab(row, "all")).length,
+      new: filteredRows.filter(row => inTab(row, "new")).length,
+      saved: filteredRows.filter(row => inTab(row, "saved")).length,
     }),
-    [rows],
+    [filteredRows],
   );
 
   const visibleRows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const matches = rows.filter(
+    const matches = filteredRows.filter(
       row =>
         inTab(row, tab) &&
         (!query ||
@@ -72,7 +139,7 @@ export default function LibraryPanel({
       }
       return a.sortDate.localeCompare(b.sortDate) * direction;
     });
-  }, [rows, tab, search, sort]);
+  }, [filteredRows, tab, search, sort]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const activePage = Math.min(page, pageCount - 1);
@@ -87,6 +154,21 @@ export default function LibraryPanel({
     setPage(0);
     setSelected(new Set());
   };
+  const setFilters = (next: LibraryFilters) => {
+    setFiltersState(next);
+    resetView();
+  };
+  const hasFilters = activeCategories(filters, view).length > 0;
+  const showNoResults =
+    hasFilters && !search.trim() && visibleRows.length === 0;
+  const blamed = showNoResults
+    ? mostLimitingCategory(
+        rows.filter(row => inTab(row, tab)),
+        filters,
+        view,
+        referenceDate,
+      )
+    : null;
   const update = (ids: Iterable<string>, change: Partial<LibraryRow>) => {
     const targets = new Set(ids);
     setRows(current =>
@@ -108,40 +190,50 @@ export default function LibraryPanel({
 
   return (
     <>
-      <Toolbar>
-        <SearchField>
-          <SearchIconBox>
-            <Image src={SearchIcon} alt="" width={20} height={20} />
-          </SearchIconBox>
-          <SearchInput
-            type="search"
-            placeholder={`Search ${noun.many}`}
-            aria-label={`Search ${noun.many}`}
-            value={search}
-            onChange={event => {
-              setSearch(event.target.value);
-              resetView();
-            }}
+      <Controls>
+        <Toolbar>
+          <SearchField>
+            <SearchIconBox>
+              <Image src={SearchIcon} alt="" width={20} height={20} />
+            </SearchIconBox>
+            <SearchInput
+              type="search"
+              placeholder={`Search ${noun.many}`}
+              aria-label={`Search ${noun.many}`}
+              value={search}
+              onChange={event => {
+                setSearch(event.target.value);
+                resetView();
+              }}
+            />
+          </SearchField>
+          <FilterPanel
+            view={view}
+            rows={rows}
+            filters={filters}
+            onChange={setFilters}
+            countFor={countFor}
+            locationTree={locationTree}
           />
-        </SearchField>
-        {/* TODO: Open the filters panel (Figma "3.2 library filters"). */}
-        <ToolbarButton type="button" disabled title="Filters are coming soon">
-          <Image src={SlidersIcon} alt="" width={16} height={16} />
-          Filters
-        </ToolbarButton>
-        <SortSlot>
-          <SelectMenu
-            variant="pill"
-            pillLabel="Sort"
-            options={SORT_OPTIONS}
-            value={sort}
-            onChange={value => {
-              setSort(value as Sort);
-              resetView();
-            }}
-          />
-        </SortSlot>
-      </Toolbar>
+          <SortSlot>
+            <SelectMenu
+              variant="pill"
+              pillLabel="Sort"
+              options={SORT_OPTIONS}
+              value={sort}
+              onChange={value => {
+                setSort(value as Sort);
+                resetView();
+              }}
+            />
+          </SortSlot>
+        </Toolbar>
+        <FilterChips
+          chips={filterChips(filters, view, labels)}
+          onRemove={category => setFilters(clearCategory(filters, category))}
+          onClearAll={() => setFilters(emptyFilters())}
+        />
+      </Controls>
 
       <TabList role="tablist" aria-label={`Filter ${noun.many}`}>
         {tabs.map(option => (
@@ -195,20 +287,32 @@ export default function LibraryPanel({
               </CalloutAction>
             </Callout>
           )}
-        <LibraryTable
-          view={view}
-          rows={pageRows}
-          selected={selected}
-          onSelectedChange={setSelected}
-          onToggleSaved={row => update([row.id], { saved: !row.saved })}
-          onMarkRead={ids => update(ids, { isNew: false })}
-          onArchive={ids => update(ids, { archived: true })}
-          emptyMessage={
-            search.trim()
-              ? `No ${noun.many} match “${search.trim()}”.`
-              : `No ${noun.many} here yet.`
-          }
-        />
+        {showNoResults ? (
+          <NoResults
+            title={`No ${noun.many} match these filters`}
+            description={describeNoResults(filters, view, labels)}
+            removeLabel={blamed ? CATEGORY_LABELS[blamed] : undefined}
+            onRemove={() =>
+              blamed && setFilters(clearCategory(filters, blamed))
+            }
+            onClearAll={() => setFilters(emptyFilters())}
+          />
+        ) : (
+          <LibraryTable
+            view={view}
+            rows={pageRows}
+            selected={selected}
+            onSelectedChange={setSelected}
+            onToggleSaved={row => update([row.id], { saved: !row.saved })}
+            onMarkRead={ids => update(ids, { isNew: false })}
+            onArchive={ids => update(ids, { archived: true })}
+            emptyMessage={
+              search.trim()
+                ? `No ${noun.many} match “${search.trim()}”.`
+                : `No ${noun.many} here yet.`
+            }
+          />
+        )}
       </Results>
 
       {visibleRows.length > 0 && (
@@ -241,6 +345,12 @@ export default function LibraryPanel({
     </>
   );
 }
+
+const Controls = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`;
 
 const Toolbar = styled.div`
   display: flex;
@@ -297,28 +407,6 @@ const SearchInput = styled.input`
 
   &::-webkit-search-cancel-button {
     cursor: pointer;
-  }
-`;
-
-const ToolbarButton = styled.button`
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px 0 14px;
-  border: 1px solid ${COLORS.rdBorder};
-  border-radius: 999px;
-  background: ${COLORS.surface};
-  color: ${COLORS.rdTextInk};
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
-
-  &:disabled {
-    cursor: not-allowed;
   }
 `;
 
