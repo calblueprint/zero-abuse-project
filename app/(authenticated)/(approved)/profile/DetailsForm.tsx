@@ -20,8 +20,15 @@ import {
 } from "@/actions/onboarding/validation";
 import { submitProfileUpdate } from "@/actions/profile/actions";
 import COLORS from "@/styles/colors";
-import { SoftButton, TextButton } from "@/styles/controls";
-import { Actions, ErrorText, fieldBox, FieldInput, Hint } from "./styles";
+import {
+  ErrorText,
+  fieldBox,
+  FieldInput,
+  Hint,
+  QuietButton,
+  SaveBar,
+  SaveButton,
+} from "./styles";
 
 type FieldName = keyof OnboardingFields | "email";
 
@@ -86,6 +93,7 @@ export default function DetailsForm({
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const [changingEmail, setChangingEmail] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const emailEditable = changingEmail || Boolean(state.errors?.email);
   const { fields, errors } = state;
 
@@ -100,6 +108,15 @@ export default function DetailsForm({
     }
   }, [changingEmail]);
 
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   const fieldProps = (name: FieldName): FieldProps => ({
     id: `${id}-${name}`,
     name,
@@ -110,8 +127,29 @@ export default function DetailsForm({
   });
 
   return (
-    <Form action={formAction} noValidate>
-      <Grid>
+    <Form
+      action={formAction}
+      noValidate
+      aria-busy={isPending}
+      onChange={event => {
+        const data = new FormData(event.currentTarget);
+        setDirty(
+          (
+            [
+              "firstName",
+              "lastName",
+              "email",
+              "phone",
+              "organization",
+              "role",
+            ] as const
+          ).some(
+            name => data.has(name) && String(data.get(name)) !== profile[name],
+          ),
+        );
+      }}
+    >
+      <Grid disabled={isPending}>
         <TextField
           label="First name"
           field={fieldProps("firstName")}
@@ -158,14 +196,17 @@ export default function DetailsForm({
       </Grid>
       {errors?.form && <ErrorText role="alert">{errors.form}</ErrorText>}
       {state.message && <Hint role="status">{state.message}</Hint>}
-      <Actions>
-        <TextButton type="button" onClick={onCancel} disabled={isPending}>
-          Cancel
-        </TextButton>
-        <SoftButton type="submit" disabled={isPending}>
+      <SaveBar role="region" aria-label="Profile changes">
+        <span aria-live="polite">
+          {dirty ? "Unsaved changes" : "Editing profile"}
+        </span>
+        <QuietButton type="button" onClick={onCancel} disabled={isPending}>
+          Discard
+        </QuietButton>
+        <SaveButton type="submit" disabled={isPending || !dirty}>
           {isPending ? "Saving…" : "Save changes"}
-        </SoftButton>
-      </Actions>
+        </SaveButton>
+      </SaveBar>
     </Form>
   );
 }
@@ -257,13 +298,17 @@ function EmailField({
 const Form = styled.form`
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 14px;
 `;
 
-const Grid = styled.div`
+const Grid = styled.fieldset`
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 
   @media (max-width: 600px) {
     grid-template-columns: minmax(0, 1fr);
@@ -271,17 +316,30 @@ const Grid = styled.div`
 `;
 
 const Field = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 0;
   min-width: 0;
+  > p {
+    grid-column: 2;
+  }
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(0, 1fr);
+    > p {
+      grid-column: 1;
+    }
+  }
+  @media (min-width: 901px) and (max-width: 1100px) {
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
 `;
 
 const Label = styled.label`
-  color: ${COLORS.inkText};
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  color: var(--profile-muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 19px;
 `;
 
 const EmailBox = styled.div<{ $invalid?: boolean }>`
@@ -301,15 +359,15 @@ const EmailBox = styled.div<{ $invalid?: boolean }>`
 const EmailInput = styled.input`
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0 0 0 16px;
+  min-height: 32px;
+  padding: 7px 0 7px 10px;
   border: none;
   background: none;
   color: inherit;
   font: inherit;
 
   &:only-child {
-    padding-right: 16px;
+    padding-right: 10px;
   }
 
   &:focus-visible {
@@ -320,10 +378,10 @@ const EmailInput = styled.input`
 const ChangeButton = styled.button`
   flex-shrink: 0;
   height: 100%;
-  padding: 0 16px 0 0;
+  padding: 0 10px 0 0;
   border: none;
   background: none;
-  color: ${COLORS.secondaryText};
+  color: var(--profile-muted);
   font: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -331,6 +389,6 @@ const ChangeButton = styled.button`
   cursor: pointer;
 
   &:hover {
-    color: ${COLORS.inkText};
+    color: var(--profile-text);
   }
 `;
