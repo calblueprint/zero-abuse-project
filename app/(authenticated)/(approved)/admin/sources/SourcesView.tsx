@@ -6,9 +6,8 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import styled from "styled-components";
-import AddSourcePlusIcon from "@/assets/icons/add-source-plus.svg";
+import EditIcon from "@/assets/icons/edit.svg";
 import EmptySearchIcon from "@/assets/icons/empty-search.svg";
-import EditIcon from "@/assets/icons/source-edit.svg";
 import { Card } from "@/components/AppShell";
 import Modal from "@/components/Modal";
 import Toast, { useToast } from "@/components/Toast";
@@ -253,7 +252,7 @@ export default function SourcesView({
             disabled={pendingId !== null}
             onClick={() => setIsAdding(true)}
           >
-            <Image src={AddSourcePlusIcon} alt="" width={14} height={14} />
+            <span aria-hidden="true">+</span>
             Add source
           </AddButton>
         )}
