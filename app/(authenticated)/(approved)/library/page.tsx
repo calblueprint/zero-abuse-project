@@ -2,12 +2,15 @@ import type { ItemLocation } from "@/lib/research-library/locations";
 import type { SearchParams } from "@/lib/validation/search-params";
 import { notFound } from "next/navigation";
 import ResearchLibraryView from "@/components/research-library/ResearchLibraryView";
-import { getAccidents, getIncidentCount } from "@/db/queries/library";
+import {
+  getAccidents,
+  getIncidentCount,
+  getItemLocations,
+} from "@/db/queries/library";
 import {
   getActivePatternCount,
   getEmergingPatterns,
 } from "@/db/queries/patterns";
-import { getItemLocations } from "@/db/queries/research-library";
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { parseIntelligenceFilters } from "@/lib/library/filters";
