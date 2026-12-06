@@ -98,7 +98,7 @@
   text-decoration: none;
 }
 
-.navItem svg {
+.navItem [data-atlas-icon] {
   flex: none;
 }
 
@@ -148,14 +148,14 @@ a.groupItem:hover {
   display: none;
 }
 
-.savedGroups > summary > svg,
-.group > summary > svg {
+.savedGroups > summary > [data-atlas-icon],
+.group > summary > [data-atlas-icon] {
   flex: none;
   transform: rotate(-90deg);
 }
 
-.savedGroups[open] > summary > svg,
-.group[open] > summary > svg {
+.savedGroups[open] > summary > [data-atlas-icon],
+.group[open] > summary > [data-atlas-icon] {
   transform: none;
 }
 

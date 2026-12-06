@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import AtlasIcon from "@/components/AtlasIcon";
 import COLORS from "@/styles/colors";
 
 export const CONTROL_BORDER = "#d3d9e2";
@@ -29,17 +30,6 @@ export const PrimaryButton = styled(BaseButton)`
   @media (max-width: 800px) {
     margin-left: auto;
   }
-`;
-
-const IconBox = styled.svg<{ $size: number }>`
-  width: ${p => p.$size}px;
-  height: ${p => p.$size}px;
-  flex: none;
-  fill: none;
-  stroke: ${COLORS.secondaryText};
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 `;
 
 export const SmallIcon = styled.svg<{ $filled?: boolean; $size?: number }>`
@@ -77,16 +67,16 @@ export const Description = styled.p`
 `;
 
 export function ChevronIcon({
-  size,
+  size = 16,
   direction = "down",
 }: { size?: number; direction?: "down" | "right" } = {}) {
   return (
-    <SmallIcon $size={size} viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="m4 6 4 4 4-4"
-        transform={direction === "right" ? "rotate(-90 8 8)" : undefined}
-      />
-    </SmallIcon>
+    <AtlasIcon
+      name="down"
+      size={size}
+      direction={direction}
+      color={COLORS.secondaryText}
+    />
   );
 }
 
@@ -130,12 +120,7 @@ export const SearchField = styled.label`
 `;
 
 export function SearchIcon({ size = 20 }: { size?: number } = {}) {
-  return (
-    <IconBox $size={size} viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="10.8" cy="10.8" r="5.8" />
-      <path d="m15.2 15.2 4.2 4.2" />
-    </IconBox>
-  );
+  return <AtlasIcon name="search" size={size} color={COLORS.secondaryText} />;
 }
 
 export const FiltersPopover = styled.div`
@@ -184,11 +169,7 @@ export const FilterFooter = styled.div`
 `;
 
 export function SlidersIcon({ size = 20 }: { size?: number } = {}) {
-  return (
-    <IconBox $size={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 7h16M4 17h16M9 4v6M15 14v6" />
-    </IconBox>
-  );
+  return <AtlasIcon name="sliders" size={size} color={COLORS.secondaryText} />;
 }
 
 export function BookmarkIcon({ filled }: { filled: boolean }) {
