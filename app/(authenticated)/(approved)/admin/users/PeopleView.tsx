@@ -1,6 +1,7 @@
 "use client";
 
 import type { MouseEvent, SubmitEvent } from "react";
+import type { InviteOutcome } from "./actions";
 import type { PanelConfirm } from "./PersonPanel";
 import type { RowAction } from "./PersonRow";
 import type {
@@ -26,14 +27,18 @@ import { onest } from "@/styles/fonts";
 import AccessFilters from "./AccessFilters";
 import {
   approveUser,
+  cancelInvite,
   demoteUser,
+  inviteUsers,
   promoteUser,
   rejectUser,
+  resendInvite,
   restoreUser,
   revokeUser,
   undoApproval,
   updatePersonDetails,
 } from "./actions";
+import InvitePanel from "./InvitePanel";
 import InvitePerson from "./InvitePerson";
 import PeopleSortDropdown from "./PeopleSortDropdown";
 import PersonAvatar from "./PersonAvatar";
@@ -61,6 +66,8 @@ const ACTIONS: Record<RowAction, (userId: string) => Promise<ActionResult>> = {
   "make-admin": promoteUser,
   "remove-admin": demoteUser,
   revoke: revokeUser,
+  "resend-invite": resendInvite,
+  "cancel-invite": cancelInvite,
 };
 
 // Instant actions that show a toast with Undo instead of asking first.
@@ -137,10 +144,12 @@ export default function PeopleView({
 
   // One action at a time: Next stalled when a second server action started
   // while the first was still in flight. Returns whether the action started.
-  const run = (
-    action: () => Promise<ActionResult>,
+  // personId: who the action is about ("invite" for the invite panel), so a
+  // failure shows next to it.
+  const run = <T extends ActionResult | InviteOutcome>(
+    action: () => Promise<T>,
     personId: string | null,
-    onDone?: (decidedAt?: string) => void,
+    onDone?: (outcome: Extract<T, { ok: true }>) => void,
   ) => {
     if (busy.current) return false;
 
@@ -149,8 +158,9 @@ export default function PeopleView({
     startTransition(async () => {
       try {
         const outcome = await action();
-        if (outcome.ok) onDone?.(outcome.decidedAt);
-        else setNotice({ text: PEOPLE_NOTICES[outcome.notice], personId });
+        const settled: ActionResult | InviteOutcome = outcome;
+        if (settled.ok) onDone?.(outcome as Extract<T, { ok: true }>);
+        else setNotice({ text: PEOPLE_NOTICES[settled.notice], personId });
       } finally {
         busy.current = false;
       }
@@ -162,7 +172,7 @@ export default function PeopleView({
     const undoable = UNDOABLE[action];
     const showUndo =
       undoable &&
-      ((decidedAt?: string) =>
+      (({ decidedAt }: { decidedAt?: string }) =>
         showToast(undoable.message(displayName(person)), {
           label: "Undo",
           onClick: () => {
@@ -176,7 +186,12 @@ export default function PeopleView({
           },
         }));
 
-    if (run(() => ACTIONS[action](person.userId), person.userId, showUndo)) {
+    const onDone =
+      action === "resend-invite"
+        ? () => showToast(`Invite sent again to ${displayName(person)}`)
+        : showUndo;
+
+    if (run(() => ACTIONS[action](person.userId), person.userId, onDone)) {
       actedOn.current = person.userId;
     }
   };
@@ -285,6 +300,7 @@ export default function PeopleView({
 
   const openPerson = (person: PersonRecord, confirm?: PanelConfirm) =>
     guard(() => {
+      setInviting(false);
       setOpened(current => ({ key: current.key + 1, confirm }));
       setPersonParam(person.userId);
     });
@@ -311,7 +327,53 @@ export default function PeopleView({
     run(
       () => updatePersonDetails(person.userId, changes),
       person.userId,
-      onSaved,
+      () => onSaved(),
+    );
+
+  const [inviting, setInviting] = useState(false);
+  // Read when an invite request finishes, which may be after the panel closed.
+  const invitingRef = useRef(false);
+  useEffect(() => {
+    invitingRef.current = inviting;
+  }, [inviting]);
+
+  const closeInvite = () => guard(() => setInviting(false));
+
+  const openInvite = () =>
+    guard(() => {
+      setInviting(true);
+      if (selectedId) setPersonParam(null);
+    });
+
+  const sendInvites = (
+    input: Parameters<typeof inviteUsers>[0],
+    onSent: (outcome: Extract<InviteOutcome, { ok: true }>) => void,
+  ) =>
+    run(
+      () => inviteUsers(input),
+      "invite",
+      outcome => {
+        onSent(outcome);
+        if (!outcome.failed.length) {
+          onDirtyChange(false);
+          setInviting(false);
+        } else if (!invitingRef.current) {
+          // The panel was closed mid-send; say what didn't go out.
+          setNotice({
+            text: `Not sent: ${outcome.failed
+              .map(item => `${item.email} (${item.reason})`)
+              .join(", ")}`,
+            personId: null,
+          });
+        }
+        if (outcome.sent.length) {
+          showToast(
+            outcome.sent.length === 1
+              ? `Invite sent to ${outcome.sent[0]}`
+              : `${outcome.sent.length} invites sent`,
+          );
+        }
+      },
     );
 
   const submitSearch = (event: SubmitEvent<HTMLFormElement>) => {
@@ -326,7 +388,7 @@ export default function PeopleView({
     <Page className={onest.className}>
       <Heading>
         <h1>People</h1>
-        <InvitePerson />
+        <InvitePerson onClick={openInvite} />
       </Heading>
       <Toolbar>
         <SearchForm onSubmit={submitSearch} role="search">
@@ -396,9 +458,10 @@ export default function PeopleView({
           );
         })}
       </Tabs>
-      {notice && notice.personId !== panelPerson?.userId && (
-        <Notice role="alert">{notice.text}</Notice>
-      )}
+      {notice &&
+        notice.personId !== (inviting ? "invite" : panelPerson?.userId) && (
+          <Notice role="alert">{notice.text}</Notice>
+        )}
       <Results>
         {view.tab === "all" && requests.length > 0 && (
           <Banner>
@@ -489,7 +552,18 @@ export default function PeopleView({
           )}
         </Pagination>
       )}
-      {panelPerson && (
+      {inviting && (
+        <InvitePanel
+          busy={isPending}
+          leaving={pendingLeave !== null}
+          notice={notice?.personId === "invite" ? notice.text : null}
+          onClose={closeInvite}
+          onDirtyChange={onDirtyChange}
+          onLeave={leave}
+          onSend={sendInvites}
+        />
+      )}
+      {panelPerson && !inviting && (
         <PersonPanel
           key={`${panelPerson.userId}|${opened.key}`}
           busy={isPending}

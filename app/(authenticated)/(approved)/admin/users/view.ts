@@ -1,4 +1,5 @@
 import type { SearchParams } from "@/lib/validation/search-params";
+import { validateEmail } from "@/lib/validation/email";
 import { getAllowedValues, getValues } from "@/lib/validation/search-params";
 
 export type PersonRecord = {
@@ -14,12 +15,16 @@ export type PersonRecord = {
   joinedAt: string | null;
   // ISO string: when access was last decided (approved, declined or revoked).
   decidedAt: string | null;
+  // Set for people an admin invited; they're "Invited" until onboarding.
+  invitedAt: string | null;
+  onboardingComplete: boolean;
 };
 
 export const ACCESS_STATUSES = [
   "admin",
   "member",
   "pending",
+  "invited",
   "revoked",
 ] as const;
 
@@ -29,6 +34,7 @@ export const ACCESS_LABELS: Record<AccessStatus, string> = {
   admin: "Admin",
   member: "Member",
   pending: "Pending",
+  invited: "Invited",
   revoked: "Revoked",
 };
 
@@ -78,6 +84,9 @@ export const PEOPLE_NOTICES = {
   "user-changed": "That person's access has changed. Please try again.",
   "invalid-details": "Organization or role is too long.",
   "invalid-access": "That access level isn't valid.",
+  "not-invited": "That invite was already accepted or cancelled.",
+  "invite-failed": "The invite couldn't be sent. Please try again.",
+  "cancel-failed": "The invite couldn't be cancelled. Please try again.",
 } as const;
 
 export type PeopleNotice = keyof typeof PEOPLE_NOTICES;
@@ -87,8 +96,9 @@ export type ActionResult =
   { ok: true; decidedAt?: string } | { ok: false; notice: PeopleNotice };
 
 export function accessStatus(person: PersonRecord): AccessStatus {
-  if (person.approvalStatus === "pending") return "pending";
   if (person.approvalStatus === "rejected") return "revoked";
+  if (person.invitedAt && !person.onboardingComplete) return "invited";
+  if (person.approvalStatus === "pending") return "pending";
   return person.isAdmin ? "admin" : "member";
 }
 
@@ -147,9 +157,11 @@ const matchesTab: Record<PeopleTab, (status: AccessStatus) => boolean> = {
 };
 
 // A fixed locale, so the server render and the browser agree on the order.
+// By the name shown, so invites without a name yet sort by their email.
 const byName = (a: PersonRecord, b: PersonRecord) =>
-  fullName(a).localeCompare(fullName(b), "en", { sensitivity: "base" }) ||
-  (a.email ?? "").localeCompare(b.email ?? "", "en");
+  displayName(a).localeCompare(displayName(b), "en", {
+    sensitivity: "base",
+  }) || (a.email ?? "").localeCompare(b.email ?? "", "en");
 
 // Newest first; missing dates last.
 const byJoinedDesc = (a: PersonRecord, b: PersonRecord) => {
@@ -192,6 +204,7 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     admin: 0,
     member: 0,
     pending: 0,
+    invited: 0,
     revoked: 0,
   };
 
@@ -299,6 +312,24 @@ export function detailsChanges(
   }
 
   return changes;
+}
+
+export const MAX_INVITES = 20;
+export const INVITE_MESSAGE_LIMIT = 500;
+
+// "a@x.org, b@y.org c@z.org" → unique, lowercased addresses, plus the
+// pieces that aren't valid emails.
+export function parseInviteEmails(input: string) {
+  const emails: string[] = [];
+  const invalid: string[] = [];
+
+  for (const piece of input.split(/[\s,;]+/)) {
+    const email = piece.trim().toLowerCase();
+    if (!email || emails.includes(email) || invalid.includes(email)) continue;
+    (validateEmail(email) ? invalid : emails).push(email);
+  }
+
+  return { emails, invalid };
 }
 
 export const AVATAR_TINTS = [

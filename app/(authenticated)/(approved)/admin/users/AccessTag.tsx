@@ -8,6 +8,7 @@ const TONES: Record<AccessStatus, { tint: string; text: string }> = {
   admin: { tint: COLORS.tagBlueTint, text: COLORS.tagBlueText },
   member: { tint: COLORS.tagGrayTint, text: COLORS.tagGrayText },
   pending: { tint: COLORS.tagYellowTint, text: COLORS.tagYellowText },
+  invited: { tint: COLORS.tagGreenTint, text: COLORS.tagGreenText },
   revoked: { tint: COLORS.tagRedTint, text: COLORS.tagRedText },
 };
 
