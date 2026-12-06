@@ -38,6 +38,7 @@ async function updateApprovalStatus(
   }
 
   revalidatePath("/admin/users");
+  revalidatePath("/");
   redirect("/admin/users");
 }
 

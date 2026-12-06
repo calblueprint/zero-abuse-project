@@ -6,12 +6,15 @@ import type {
   EmergingPattern,
   PatternFilters,
 } from "@/lib/library/pattern-filters";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import styled from "styled-components";
-import AppShell, { Card } from "@/components/AppShell";
+import { recordPatternVisit } from "@/app/(authenticated)/(approved)/library/actions";
+import { Card } from "@/components/AppShell";
 import {
   emptyPatternFilters,
   matchesPatternFilters,
+  matchesPatternSearch,
 } from "@/lib/library/pattern-filters";
 import COLORS from "@/styles/colors";
 import AccidentsView from "./AccidentsView";
@@ -45,10 +48,9 @@ export default function LibraryView({
   itemFilters,
   itemFilterOptions,
   initialView = "patterns",
-  firstName,
-  lastName,
-  email,
-  isAdmin,
+  initialSearch = "",
+  openedPatternId,
+  newPatternsOnly = false,
   referenceDate = new Date(),
 }: {
   initialPatterns: EmergingPattern[];
@@ -56,10 +58,9 @@ export default function LibraryView({
   itemFilters: IntelligenceFilters;
   itemFilterOptions: LibraryFilterOptions;
   initialView?: "patterns" | "items";
-  firstName: string;
-  lastName: string;
-  email: string;
-  isAdmin: boolean;
+  initialSearch?: string;
+  openedPatternId?: string;
+  newPatternsOnly?: boolean;
   referenceDate?: Date;
 }) {
   const [view, setView] = useState<"patterns" | "items">(initialView);
@@ -78,7 +79,14 @@ export default function LibraryView({
 
   const [status, setStatus] = useState<Status>("All patterns");
   const [sort, setSort] = useState<string>("Most recent");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
+  useEffect(() => {
+    if (openedPatternId) {
+      void recordPatternVisit(openedPatternId).catch(error =>
+        console.error("Unable to record pattern visit", error),
+      );
+    }
+  }, [openedPatternId]);
   const [patterns, setPatterns] = useState(initialPatterns);
   const [page, setPage] = useState(0);
   const [appliedFilters, setAppliedFilters] =
@@ -93,18 +101,10 @@ export default function LibraryView({
       ),
     [patterns],
   );
-  const searchedPatterns = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return patterns.filter(pattern =>
-      [
-        pattern.title,
-        pattern.description,
-        pattern.topic,
-        ...pattern.platforms,
-        ...pattern.populations,
-      ].some(value => value.toLowerCase().includes(query)),
-    );
-  }, [patterns, search]);
+  const searchedPatterns = useMemo(
+    () => patterns.filter(pattern => matchesPatternSearch(pattern, search)),
+    [patterns, search],
+  );
   const filtered = useMemo(
     () =>
       searchedPatterns.filter(
@@ -153,115 +153,110 @@ export default function LibraryView({
   };
 
   return (
-    <AppShell
-      firstName={firstName}
-      lastName={lastName}
-      email={email}
-      isAdmin={isAdmin}
-    >
-      <Panel aria-labelledby="library-title">
-        <PageHeader>
-          <Title id="library-title">Library</Title>
-          <LibrarySwitch aria-label="Library view">
-            <SwitchOption
-              $active={view === "patterns"}
-              onClick={() => selectView("patterns")}
-              type="button"
-            >
-              Emerging patterns <MutedCount>{patterns.length}</MutedCount>
-            </SwitchOption>
-            <SwitchOption
-              $active={view === "items"}
-              onClick={() => selectView("items")}
-              type="button"
-            >
-              Accidents <MutedCount>{accidents.length}</MutedCount>
-            </SwitchOption>
-          </LibrarySwitch>
-          <HeaderSpacer />
-          {/* TODO: Open the pattern creation flow when it is implemented. */}
-          <PrimaryButton type="button">New pattern</PrimaryButton>
-        </PageHeader>
-        <div hidden={view !== "items"}>
-          {hasViewedItems && (
-            <AccidentsView
-              items={accidents}
-              filters={itemFilters}
-              options={itemFilterOptions}
-              action="/library"
-              showTitle={false}
-            />
-          )}
-        </div>
-        {view === "patterns" && (
-          <>
-            <PatternToolbar
-              patterns={searchedPatterns}
-              appliedFilters={appliedFilters}
-              onApply={applyFilters}
-              referenceDate={referenceDate}
-              searchInput={{
-                "aria-label": "Search emerging patterns",
-                placeholder: "Search emerging patterns",
-                value: search,
-                onChange: event => {
-                  setSearch(event.target.value);
-                  setPage(0);
-                },
-              }}
-              sort={sort}
-              onSortChange={selectSort}
-            />
-            <LibraryStatusTabs
-              label="Pattern status"
-              statuses={statusLabels}
-              status={status}
-              counts={counts}
-              onChange={setActiveStatus}
-            />
-            <Results aria-label="Emerging patterns">
-              <TableHeader>
-                <span>Emerging pattern</span>
-                <span>Supporting accidents</span>
-                <span>Priority</span>
-                <span>Review status</span>
-              </TableHeader>
-              {visible.map(pattern => (
-                <PatternCard
-                  key={pattern.id}
-                  onToggleSaved={toggleSaved}
-                  pattern={pattern}
-                />
-              ))}
-              {!visible.length && (
-                <EmptyState>No patterns in this view.</EmptyState>
-              )}
-            </Results>
-            <Pagination>
-              <PaginationText>
-                Showing {first} to {last} of {sorted.length}
-              </PaginationText>
-              <SecondaryButton
-                disabled={activePage === 0}
-                onClick={() => setPage(Math.max(0, activePage - 1))}
-                type="button"
-              >
-                Previous
-              </SecondaryButton>
-              <SecondaryButton
-                disabled={activePage >= totalPages - 1}
-                onClick={() =>
-                  setPage(Math.min(totalPages - 1, activePage + 1))
-                }
-                type="button"
-              >
-                Next
-              </SecondaryButton>
-            </Pagination>
-          </>
+    <Panel aria-labelledby="library-title">
+      <PageHeader>
+        <Title id="library-title">Library</Title>
+        <LibrarySwitch aria-label="Library view">
+          <SwitchOption
+            $active={view === "patterns"}
+            onClick={() => selectView("patterns")}
+            type="button"
+          >
+            Emerging patterns <MutedCount>{patterns.length}</MutedCount>
+          </SwitchOption>
+          <SwitchOption
+            $active={view === "items"}
+            onClick={() => selectView("items")}
+            type="button"
+          >
+            Accidents <MutedCount>{accidents.length}</MutedCount>
+          </SwitchOption>
+        </LibrarySwitch>
+        <HeaderSpacer />
+        {/* TODO: Open the pattern creation flow when it is implemented. */}
+        <PrimaryButton type="button">New pattern</PrimaryButton>
+      </PageHeader>
+      <div hidden={view !== "items"}>
+        {hasViewedItems && (
+          <AccidentsView
+            items={accidents}
+            filters={itemFilters}
+            options={itemFilterOptions}
+            action="/library"
+            showTitle={false}
+          />
         )}
-      </Panel>
-    </AppShell>
+      </div>
+      {view === "patterns" && (
+        <>
+          {(openedPatternId || newPatternsOnly) && (
+            <Link href="/library">Back to all patterns</Link>
+          )}
+          <PatternToolbar
+            patterns={searchedPatterns}
+            appliedFilters={appliedFilters}
+            onApply={applyFilters}
+            referenceDate={referenceDate}
+            searchInput={{
+              "aria-label": "Search emerging patterns",
+              placeholder: "Search emerging patterns",
+              value: search,
+              onChange: event => {
+                setSearch(event.target.value);
+                setPage(0);
+              },
+            }}
+            sort={sort}
+            onSortChange={selectSort}
+          />
+          <LibraryStatusTabs
+            label="Pattern status"
+            statuses={statusLabels}
+            status={status}
+            counts={counts}
+            onChange={setActiveStatus}
+          />
+          <Results aria-label="Emerging patterns">
+            <TableHeader>
+              <span>Emerging pattern</span>
+              <span>Supporting accidents</span>
+              <span>Priority</span>
+              <span>Review status</span>
+            </TableHeader>
+            {visible.map(pattern => (
+              <PatternCard
+                key={pattern.id}
+                isOpen={openedPatternId === pattern.id}
+                onToggleSaved={toggleSaved}
+                pattern={pattern}
+              />
+            ))}
+            {!visible.length && (
+              <EmptyState>No patterns in this view.</EmptyState>
+            )}
+          </Results>
+          <Pagination>
+            <PaginationText>
+              Showing {first} to {last} of {sorted.length}
+            </PaginationText>
+            <SecondaryButton
+              disabled={activePage === 0}
+              onClick={() => setPage(Math.max(0, activePage - 1))}
+              type="button"
+            >
+              Previous
+            </SecondaryButton>
+            <SecondaryButton
+              disabled={activePage >= totalPages - 1}
+              onClick={() => setPage(Math.min(totalPages - 1, activePage + 1))}
+              type="button"
+            >
+              Next
+            </SecondaryButton>
+          </Pagination>
+        </>
+      )}
+    </Panel>
   );
 }
 

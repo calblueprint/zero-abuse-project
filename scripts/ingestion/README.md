@@ -79,18 +79,19 @@ be passed to `ingest_source()` for publishers with different URL structures.
 Discovery-only pages and links excluded by crawl policy are not counted as skipped.
 There is no relevance-based skip rule.
 
-`ingest_source()` updates `sources.last_crawled_at` to a timezone-aware UTC time
-after article processing finishes, even if all attempted pages failed or no
-articles were found. It means the source crawl attempt completed. A failed
-timestamp write is returned in `run_errors`, leaving page counts intact.
-`ingest_url()` never updates this source-wide timestamp. Invalid source IDs,
+`ingest_source()` records a UTC completion timestamp in `sources.last_crawled_at`
+after article processing finishes. It writes `sources.last_crawl_succeeded` in
+the same transaction as the run record in `source_crawl_runs`. A completed run
+succeeds if no pages failed, including when
+the crawl found no articles. A failed write is returned in `run_errors`, leaving
+page counts intact. `ingest_url()` leaves the source-wide fields alone. Invalid source IDs,
 missing sources/base URLs, inactive sources, invalid limits, and configuration
 errors raise before a completed crawl and do not advance the timestamp.
 
 ## Persistence boundaries
 
-Apply the Drizzle `0010_item_locations` migration before deploying ingestion or
-library queries. Geography is written to `item_locations` in the same transaction
+Apply the Drizzle migrations through `0012_add_source_crawl_runs` before deploying
+this ingestion worker. Geography is written to `item_locations` in the same transaction
 as the item. Each row preserves raw JSON and the supported standardized fields;
 uncertain locations keep their resolution status. The original `geography`
 column remains intact for compatibility. Other classification lists still use

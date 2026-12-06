@@ -12,6 +12,7 @@ export type SourceRecord = {
   isActive: boolean;
   // ISO strings, so the server and browser parse them the same way.
   lastCrawledAt: string | null;
+  lastCrawlSucceeded: boolean | null;
   addedAt: string | null;
 };
 
@@ -88,13 +89,12 @@ const plural = (count: number, unit: string) =>
   `${count} ${unit}${count === 1 ? "" : "s"}`;
 
 export type CrawlHealth = {
-  status: "healthy" | "delayed" | "not-crawled" | "paused";
+  status:
+    "healthy" | "delayed" | "not-crawled" | "paused" | "errors" | "unknown";
   label: string;
 };
 
-// TODO: Use crawl outcomes for health; last_crawled_at includes failed attempts.
-// Derived from last_crawled_at until the scraper reports crawl errors.
-// Sources are checked daily, so a crawl older than a day is overdue.
+// Sources are checked daily, so a successful crawl older than a day is overdue.
 export function getCrawlHealth(source: SourceRecord, now: number): CrawlHealth {
   if (!source.isActive) {
     return { status: "paused", label: "Paused" };
@@ -102,6 +102,13 @@ export function getCrawlHealth(source: SourceRecord, now: number): CrawlHealth {
 
   if (!source.lastCrawledAt) {
     return { status: "not-crawled", label: "Not crawled yet" };
+  }
+
+  if (source.lastCrawlSucceeded === null) {
+    return { status: "unknown", label: "Crawl outcome unknown" };
+  }
+  if (!source.lastCrawlSucceeded) {
+    return { status: "errors", label: "Last crawl had errors" };
   }
 
   const days = Math.floor((now - Date.parse(source.lastCrawledAt)) / DAY);
@@ -129,7 +136,7 @@ const matchesTab: Record<
   (source: SourceRecord, now: number) => boolean
 > = {
   "needs-attention": (source, now) =>
-    getCrawlHealth(source, now).status === "delayed",
+    source.isActive && getCrawlHealth(source, now).status !== "healthy",
   all: () => true,
   active: source => source.isActive,
   inactive: source => !source.isActive,

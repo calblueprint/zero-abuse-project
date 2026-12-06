@@ -105,3 +105,14 @@ export function matchesPatternFilters(
       p.populations.some(value => f.population.includes(value)))
   );
 }
+
+export function matchesPatternSearch(pattern: EmergingPattern, search: string) {
+  const query = search.trim().toLowerCase();
+  return [
+    pattern.title,
+    pattern.description,
+    pattern.topic,
+    ...pattern.platforms,
+    ...pattern.populations,
+  ].some(value => value.toLowerCase().includes(query));
+}

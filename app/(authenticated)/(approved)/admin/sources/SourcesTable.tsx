@@ -35,6 +35,8 @@ const TYPE_COLORS: Record<SourceType, { tint: string; text: string }> = {
 const HEALTH_DOTS: Record<CrawlHealth["status"], StaticImageData> = {
   healthy: HealthyDot,
   delayed: DelayedDot,
+  errors: DelayedDot,
+  unknown: PausedDot,
   "not-crawled": PausedDot,
   paused: PausedDot,
 };
