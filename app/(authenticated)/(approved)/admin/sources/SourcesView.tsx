@@ -11,7 +11,6 @@ import EmptySearchIcon from "@/assets/icons/empty-search.svg";
 import EditIcon from "@/assets/icons/source-edit.svg";
 import { Card } from "@/components/AppShell";
 import Modal from "@/components/Modal";
-import SidePanel from "@/components/SidePanel";
 import Toast, { useToast } from "@/components/Toast";
 import { toSearchParams } from "@/lib/validation/search-params";
 import COLORS from "@/styles/colors";
@@ -310,7 +309,8 @@ export default function SourcesView({
         </Pagination>
       )}
 
-      <SidePanel
+      <Modal
+        variant="side"
         open={details !== null}
         onClose={() => setDetails(null)}
         title="Source"
@@ -346,11 +346,12 @@ export default function SourcesView({
             }}
           />
         )}
-      </SidePanel>
+      </Modal>
 
       {isAdmin && (
         <>
-          <SidePanel
+          <Modal
+            variant="side"
             open={editing !== null}
             onClose={() => setEditing(null)}
             title="Edit source"
@@ -366,8 +367,9 @@ export default function SourcesView({
                 }}
               />
             )}
-          </SidePanel>
-          <SidePanel
+          </Modal>
+          <Modal
+            variant="side"
             open={isAdding}
             onClose={() => setIsAdding(false)}
             title="Add source"
@@ -381,7 +383,7 @@ export default function SourcesView({
                 );
               }}
             />
-          </SidePanel>
+          </Modal>
 
           <Modal
             open={deactivating !== null}

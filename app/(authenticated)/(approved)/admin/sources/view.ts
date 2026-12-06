@@ -3,19 +3,21 @@ import type { SourceTier, SourceType } from "./validation";
 import { getAllowedValues, getValues } from "@/lib/validation/search-params";
 import { SOURCE_TIERS, SOURCE_TYPES } from "./validation";
 
-export type SourceRecord = {
+type BaseSourceRecord = {
   sourceId: string;
   name: string;
   tier: string | null;
   type: string | null;
   baseUrl: string | null;
   isActive: boolean;
-  // Supplied only when a crawl-outcome read interface is available.
   crawlOutcome?: "healthy" | "delayed" | "failing" | null;
   // ISO strings, so the server and browser parse them the same way.
   lastCrawledAt: string | null;
   lastCrawlSucceeded: boolean | null;
   addedAt: string | null;
+};
+
+export type SourceRecord = BaseSourceRecord & {
   addedByName: string | null;
   usageCount: number;
 };
@@ -120,9 +122,13 @@ export type CrawlHealth = {
   label: string;
 };
 
-// Presentation accepts verified outcomes when a backend read interface supplies them.
-// lastCrawledAt alone is an attempt timestamp, so its fallback never says Healthy.
-export function getCrawlHealth(source: SourceRecord, now: number): CrawlHealth {
+export function getCrawlHealth(
+  source: Pick<
+    SourceRecord,
+    "isActive" | "crawlOutcome" | "lastCrawledAt" | "lastCrawlSucceeded"
+  >,
+  now: number,
+): CrawlHealth {
   if (!source.isActive) return { status: "paused", label: "Paused" };
   if (source.crawlOutcome) {
     const labels = {
@@ -165,7 +171,7 @@ export function formatTimeAgo(iso: string, now: number): string | null {
 
 const matchesTab: Record<
   SourceTab,
-  (source: SourceRecord, now: number) => boolean
+  (source: BaseSourceRecord, now: number) => boolean
 > = {
   all: () => true,
   "crawl-health": (source, now) =>
@@ -177,26 +183,25 @@ const matchesTab: Record<
 };
 
 // A fixed locale, so the server render and the browser agree on the order.
-const byName = (a: SourceRecord, b: SourceRecord) =>
+const byName = (a: BaseSourceRecord, b: BaseSourceRecord) =>
   a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 
-// Newest first; missing dates last.
 const byDateDesc =
-  (key: "lastCrawledAt" | "addedAt") => (a: SourceRecord, b: SourceRecord) => {
+  (key: "lastCrawledAt" | "addedAt") =>
+  (a: BaseSourceRecord, b: BaseSourceRecord) => {
     const aTime = a[key] ? Date.parse(a[key]) : -Infinity;
     const bTime = b[key] ? Date.parse(b[key]) : -Infinity;
     return bTime - aTime || byName(a, b);
   };
 
-// Tier 1 first; missing or unknown tiers last.
-const tierRank = (source: SourceRecord) => {
+const tierRank = (source: BaseSourceRecord) => {
   const index = SOURCE_TIERS.indexOf(source.tier as SourceTier);
   return index === -1 ? SOURCE_TIERS.length : index;
 };
 
 const comparators: Record<
   Exclude<SourceSort, "problems-first">,
-  (a: SourceRecord, b: SourceRecord) => number
+  (a: BaseSourceRecord, b: BaseSourceRecord) => number
 > = {
   "last-crawled": byDateDesc("lastCrawledAt"),
   name: byName,
@@ -205,7 +210,11 @@ const comparators: Record<
 };
 
 // Search (name or URL; a pasted URL matches too) plus the Tier/Type filters.
-function matchSources(sources: SourceRecord[], view: SourceView, now: number) {
+function matchSources<T extends BaseSourceRecord>(
+  sources: T[],
+  view: SourceView,
+  now: number,
+) {
   const query = view.q.trim().toLowerCase();
   // "https://www.fbi.gov/news/" → "fbi.gov/news", like displayUrl.
   const urlQuery = query
@@ -239,8 +248,8 @@ function matchSources(sources: SourceRecord[], view: SourceView, now: number) {
  * Applies the search and filters, then the tab and sort. Tab counts follow
  * the search and filters, so each tab shows how many matches it holds.
  */
-export function applySourceView(
-  sources: SourceRecord[],
+export function applySourceView<T extends BaseSourceRecord>(
+  sources: T[],
   view: SourceView,
   now: number,
 ) {
@@ -256,7 +265,7 @@ export function applySourceView(
     .sort(
       view.sort === "problems-first"
         ? (a, b) => {
-            const rank = (source: SourceRecord) => {
+            const rank = (source: BaseSourceRecord) => {
               const status = getCrawlHealth(source, now).status;
               return status === "failing"
                 ? 0
@@ -285,9 +294,8 @@ export function applySourceView(
   };
 }
 
-// How many rows the view's tab would show, without sorting or tab counts.
 export function countSourceView(
-  sources: SourceRecord[],
+  sources: BaseSourceRecord[],
   view: SourceView,
   now: number,
 ) {

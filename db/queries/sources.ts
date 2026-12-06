@@ -1,6 +1,6 @@
 import "server-only";
 import type { SourceRecord } from "@/app/(authenticated)/(approved)/admin/sources/view";
-import { and, asc, count, gte, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, lte, sql } from "drizzle-orm";
 import { getCrawlHealth } from "@/app/(authenticated)/(approved)/admin/sources/view";
 import { db } from "@/db";
 import { accidents, sourceCrawlRuns, sources, users } from "@/db/schema";
@@ -16,27 +16,43 @@ export async function getSources() {
       baseUrl: sources.baseUrl,
       isActive: sources.isActive,
       lastCrawledAt: sources.lastCrawledAt,
-      // A missing outcome column on databases awaiting migration reads as NULL.
+      // Databases awaiting the outcome migration return NULL.
       lastCrawlSucceeded: sql<
         boolean | null
       >`(to_jsonb(${sources}) ->> ${sources.lastCrawlSucceeded.name}::text)::boolean`,
       addedAt: sources.addedAt,
-      addedByName: sql<
-        string | null
-      >`nullif(concat_ws(' ', ${users.firstName}, ${users.lastName}), '')`,
-      usageCount:
-        sql<number>`(select count(*) from ${accidents} where ${accidents.sourceId} = ${sources.sourceId})`.mapWith(
-          Number,
-        ),
     })
     .from(sources)
-    .leftJoin(users, sql`${sources.addedBy} = ${users.userId}`)
     .orderBy(asc(sources.name));
 
   return rows.map(source => ({
     ...source,
     lastCrawledAt: toIsoTimestamp(source.lastCrawledAt),
     addedAt: toIsoTimestamp(source.addedAt),
+  }));
+}
+
+export async function getSourcesWithDetails(): Promise<SourceRecord[]> {
+  const [sourceList, details] = await Promise.all([
+    getSources(),
+    db
+      .select({
+        sourceId: sources.sourceId,
+        addedByName: sql<
+          string | null
+        >`nullif(concat_ws(' ', ${users.firstName}, ${users.lastName}), '')`,
+        usageCount: count(accidents.sourceId),
+      })
+      .from(sources)
+      .leftJoin(users, eq(sources.addedBy, users.userId))
+      .leftJoin(accidents, eq(sources.sourceId, accidents.sourceId))
+      .groupBy(sources.sourceId, users.firstName, users.lastName),
+  ]);
+  const byId = new Map(details.map(row => [row.sourceId, row]));
+  return sourceList.map(source => ({
+    ...source,
+    addedByName: byId.get(source.sourceId)?.addedByName ?? null,
+    usageCount: byId.get(source.sourceId)?.usageCount ?? 0,
   }));
 }
 
@@ -89,7 +105,7 @@ export async function getCrawlHistory(now: string): Promise<CrawlDay[]> {
 }
 
 export function summarizeCrawlActivity(
-  sourceList: SourceRecord[],
+  sourceList: Awaited<ReturnType<typeof getSources>>,
   now: number,
   history: CrawlDay[],
 ) {
