@@ -207,3 +207,29 @@ export function toIncidentRow(
     },
   };
 }
+
+/** Whether a row matches a library search (title, second line or detail). */
+export function matchesSearch(row: LibraryRow, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  return (
+    !needle ||
+    [row.title, row.meta, row.detail.primary].some(text =>
+      text.toLowerCase().includes(needle),
+    )
+  );
+}
+
+/** Splits text around the first case-insensitive match, for highlighting. */
+export function splitMatch(
+  text: string,
+  query: string,
+): [before: string, match: string, after: string] {
+  const needle = query.trim().toLowerCase();
+  const index = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (index < 0) return [text, "", ""];
+  return [
+    text.slice(0, index),
+    text.slice(index, index + needle.length),
+    text.slice(index + needle.length),
+  ];
+}

@@ -100,3 +100,19 @@ test("maps an intelligence item to an incident row", () => {
     "Safety update · Harris County, Texas",
   );
 });
+
+test("matches searches and highlights the match", async () => {
+  const { matchesSearch, splitMatch } =
+    await import("../lib/research-library/rows.ts");
+  const row = toIncidentRow(item, now);
+  assert.equal(matchesSearch(row, "  NCMEC "), true);
+  assert.equal(matchesSearch(row, "harris"), true);
+  assert.equal(matchesSearch(row, "crypto"), false);
+  assert.equal(matchesSearch(row, ""), true);
+  assert.deepEqual(splitMatch("Gift card and cryptocurrency", "CRYPTO"), [
+    "Gift card and ",
+    "crypto",
+    "currency",
+  ]);
+  assert.deepEqual(splitMatch("No match", "zzz"), ["No match", "", ""]);
+});

@@ -49,6 +49,8 @@ export default function ResearchLibraryView({
   now,
 }: ResearchLibraryViewProps) {
   const [view, setView] = useState<LibraryView>(initialView);
+  // A search carried over by "Search incidents for …" / "Search everywhere".
+  const [carriedSearch, setCarriedSearch] = useState("");
   // Both views share one store, so saving, grouping and archiving stay in
   // sync and the Archived tab can list patterns and incidents together.
   const { rowsByView, groups, toast, dismissToast, actions } = useLibraryState(
@@ -60,8 +62,9 @@ export default function ResearchLibraryView({
   );
   const current = VIEWS.find(option => option.value === view) ?? VIEWS[0];
 
-  const selectView = (next: LibraryView) => {
+  const selectView = (next: LibraryView, search = "") => {
     if (next === view) return;
+    setCarriedSearch(search);
     const url = new URL(window.location.href);
     if (next === "incidents") url.searchParams.set("view", "incidents");
     else url.searchParams.delete("view");
@@ -111,6 +114,10 @@ export default function ResearchLibraryView({
           view === initialView && initialFilters
             ? initialFilters
             : emptyFilters()
+        }
+        initialSearch={carriedSearch}
+        onSearchOtherView={query =>
+          selectView(view === "patterns" ? "incidents" : "patterns", query)
         }
         now={now}
       />

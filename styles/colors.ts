@@ -89,6 +89,7 @@ const COLORS = {
   rdCardDivider: "#ECECEE",
   rdDanger: "#D64B35",
   rdDangerText: "#B3321F",
+  rdFocusBorder: "#99B5ED",
 };
 
 export default COLORS;

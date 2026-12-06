@@ -9,9 +9,7 @@ import type { ItemRef, SavedGroup } from "@/lib/research-library/saved";
 import type { SaveTarget } from "./SaveToGroupPopover";
 import type { LibraryActions } from "./useLibraryState";
 import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
 import styled from "styled-components";
-import SearchIcon from "@/assets/icons/research-library/search.svg";
 import SelectMenu from "@/components/SelectMenu";
 import {
   activeCategories,
@@ -25,10 +23,12 @@ import {
   writeFilterParams,
 } from "@/lib/research-library/filters";
 import { buildLocationTree } from "@/lib/research-library/locations";
+import { matchesSearch } from "@/lib/research-library/rows";
 import COLORS from "@/styles/colors";
 import ArchivedList from "./ArchivedList";
 import { FilterChips, NoResults } from "./FilterChips";
 import FilterPanel from "./FilterPanel";
+import LibrarySearch, { SearchElsewhere } from "./LibrarySearch";
 import LibraryTable from "./LibraryTable";
 import SavedGroups from "./SavedGroups";
 import SaveToGroupPopover from "./SaveToGroupPopover";
@@ -62,6 +62,8 @@ export default function LibraryPanel({
   groups,
   actions,
   initialFilters,
+  initialSearch = "",
+  onSearchOtherView,
   now,
 }: {
   view: LibraryView;
@@ -71,12 +73,16 @@ export default function LibraryPanel({
   groups: SavedGroup[];
   actions: LibraryActions;
   initialFilters: LibraryFilters;
+  /** A search carried over from the other view. */
+  initialSearch?: string;
+  /** Switches to the other view and runs `query` there. */
+  onSearchOtherView: (query: string) => void;
   /** ISO time the server rendered at, so date filters agree on both sides. */
   now: string;
 }) {
   const [saveTarget, setSaveTarget] = useState<SaveTarget | null>(null);
   const [tab, setTab] = useState<Tab>("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [sort, setSort] = useState<Sort>("Most recent");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -127,26 +133,21 @@ export default function LibraryPanel({
         predicate(row),
     ).length;
 
-  const counts = useMemo(
-    () => ({
-      all: filteredRows.filter(row => inTab(row, "all")).length,
-      new: filteredRows.filter(row => inTab(row, "new")).length,
-      saved: filteredRows.filter(row => inTab(row, "saved")).length,
-    }),
-    [filteredRows],
-  );
+  // Tab counts follow the filters and the applied search.
+  const counts = useMemo(() => {
+    const searched = filteredRows.filter(row => matchesSearch(row, search));
+    return {
+      all: searched.filter(row => inTab(row, "all")).length,
+      new: searched.filter(row => inTab(row, "new")).length,
+      saved: searched.filter(row => inTab(row, "saved")).length,
+    };
+  }, [filteredRows, search]);
 
   const visibleRows = useMemo(() => {
-    const query = search.trim().toLowerCase();
     // The Archived tab lists both kinds and ignores this view's filters.
     const source = tab === "archived" ? archivedRows : filteredRows;
     const matches = source.filter(
-      row =>
-        inTab(row, tab) &&
-        (!query ||
-          [row.title, row.meta, row.detail.primary].some(text =>
-            text.toLowerCase().includes(query),
-          )),
+      row => inTab(row, tab) && matchesSearch(row, search),
     );
     const direction = sort === "Oldest" ? 1 : -1;
     return matches.sort((a, b) => {
@@ -207,21 +208,16 @@ export default function LibraryPanel({
     <>
       <Controls>
         <Toolbar>
-          <SearchField>
-            <SearchIconBox>
-              <Image src={SearchIcon} alt="" width={20} height={20} />
-            </SearchIconBox>
-            <SearchInput
-              type="search"
-              placeholder={`Search ${noun.many}`}
-              aria-label={`Search ${noun.many}`}
-              value={search}
-              onChange={event => {
-                setSearch(event.target.value);
-                resetView();
-              }}
-            />
-          </SearchField>
+          <LibrarySearch
+            view={view}
+            rows={filteredRows.filter(row => !row.archived)}
+            value={search}
+            onSearch={query => {
+              setSearch(query);
+              resetView();
+            }}
+            onSearchOtherView={onSearchOtherView}
+          />
           <FilterPanel
             view={view}
             rows={rows}
@@ -243,6 +239,12 @@ export default function LibraryPanel({
             />
           </SortSlot>
         </Toolbar>
+        {search.trim() && (
+          <SearchElsewhere
+            view={view}
+            onClick={() => onSearchOtherView(search.trim())}
+          />
+        )}
         <FilterChips
           chips={filterChips(filters, view, labels)}
           onRemove={category => setFilters(clearCategory(filters, category))}
@@ -371,7 +373,9 @@ export default function LibraryPanel({
       {visibleRows.length > 0 && tab !== "saved" && (
         <Pagination aria-label="Pagination">
           <PageStatus>
-            {first === 1 ? last : `${first}–${last}`} of {visibleRows.length}
+            {search.trim() && pageCount === 1
+              ? `${visibleRows.length} ${visibleRows.length === 1 ? noun.one : noun.many} match${visibleRows.length === 1 ? "es" : ""} “${search.trim()}”`
+              : `${first === 1 ? last : `${first}–${last}`} of ${visibleRows.length}`}
           </PageStatus>
           <PageButton
             type="button"
@@ -409,58 +413,6 @@ const Toolbar = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-`;
-
-const SearchField = styled.label`
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 40px;
-  padding: 0 14px;
-  border: 1px solid ${COLORS.rdBorderStrong};
-  border-radius: 999px;
-  background: ${COLORS.surface};
-  filter: drop-shadow(0 1px 1px rgba(23, 23, 28, 0.05));
-
-  &:focus-within {
-    border-color: ${COLORS.rdAccent};
-  }
-`;
-
-const SearchIconBox = styled.span`
-  position: relative;
-  flex: none;
-  width: 18px;
-  height: 18px;
-
-  > img {
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-`;
-
-const SearchInput = styled.input`
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: none;
-  color: ${COLORS.rdTextInk};
-  font: inherit;
-  font-size: 14px;
-  line-height: 20px;
-
-  &::placeholder {
-    color: ${COLORS.rdTextMuted};
-  }
-
-  &::-webkit-search-cancel-button {
-    cursor: pointer;
-  }
 `;
 
 // Restyles the shared SelectMenu pill to the redesign's 40px toolbar control.
