@@ -42,6 +42,9 @@ export default async function ResearchLibraryPage({
       incidents={items.map(item =>
         toIncidentRow(item, now, locationsByItem.get(item.itemId)),
       )}
+      // TODO(backend): Load the user's saved items, groups and the archive
+      // once there are tables for them; until then they live in the page.
+      initialGroups={[]}
       initialView={initialView}
       initialFilters={parseFilters(params, initialView)}
       now={now.toISOString()}

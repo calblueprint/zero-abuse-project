@@ -5,6 +5,9 @@ import type {
   LibraryFilters,
 } from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { ItemRef, SavedGroup } from "@/lib/research-library/saved";
+import type { SaveTarget } from "./SaveToGroupPopover";
+import type { LibraryActions } from "./useLibraryState";
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
@@ -23,9 +26,12 @@ import {
 } from "@/lib/research-library/filters";
 import { buildLocationTree } from "@/lib/research-library/locations";
 import COLORS from "@/styles/colors";
+import ArchivedList from "./ArchivedList";
 import { FilterChips, NoResults } from "./FilterChips";
 import FilterPanel from "./FilterPanel";
 import LibraryTable from "./LibraryTable";
+import SavedGroups from "./SavedGroups";
+import SaveToGroupPopover from "./SaveToGroupPopover";
 
 type Tab = "all" | "new" | "saved" | "archived";
 type Sort = "Most recent" | "Oldest";
@@ -47,20 +53,28 @@ const inTab = (row: LibraryRow, tab: Tab) =>
     : !row.archived &&
       (tab === "all" || (tab === "new" ? row.isNew : row.saved));
 
+const KIND = { patterns: "pattern", incidents: "incident" } as const;
+
 export default function LibraryPanel({
   view,
-  initialRows,
+  rows,
+  archivedRows,
+  groups,
+  actions,
   initialFilters,
   now,
 }: {
   view: LibraryView;
-  initialRows: LibraryRow[];
+  rows: LibraryRow[];
+  /** Archived patterns and incidents together, for the Archived tab. */
+  archivedRows: LibraryRow[];
+  groups: SavedGroup[];
+  actions: LibraryActions;
   initialFilters: LibraryFilters;
   /** ISO time the server rendered at, so date filters agree on both sides. */
   now: string;
 }) {
-  // TODO: Persist saved / read / archived per user; local changes reset on reload.
-  const [rows, setRows] = useState(initialRows);
+  const [saveTarget, setSaveTarget] = useState<SaveTarget | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("Most recent");
@@ -124,7 +138,9 @@ export default function LibraryPanel({
 
   const visibleRows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const matches = filteredRows.filter(
+    // The Archived tab lists both kinds and ignores this view's filters.
+    const source = tab === "archived" ? archivedRows : filteredRows;
+    const matches = source.filter(
       row =>
         inTab(row, tab) &&
         (!query ||
@@ -139,7 +155,7 @@ export default function LibraryPanel({
       }
       return a.sortDate.localeCompare(b.sortDate) * direction;
     });
-  }, [filteredRows, tab, search, sort]);
+  }, [filteredRows, archivedRows, tab, search, sort]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const activePage = Math.min(page, pageCount - 1);
@@ -160,7 +176,10 @@ export default function LibraryPanel({
   };
   const hasFilters = activeCategories(filters, view).length > 0;
   const showNoResults =
-    hasFilters && !search.trim() && visibleRows.length === 0;
+    hasFilters &&
+    tab !== "archived" &&
+    !search.trim() &&
+    visibleRows.length === 0;
   const blamed = showNoResults
     ? mostLimitingCategory(
         rows.filter(row => inTab(row, tab)),
@@ -169,12 +188,8 @@ export default function LibraryPanel({
         referenceDate,
       )
     : null;
-  const update = (ids: Iterable<string>, change: Partial<LibraryRow>) => {
-    const targets = new Set(ids);
-    setRows(current =>
-      current.map(row => (targets.has(row.id) ? { ...row, ...change } : row)),
-    );
-  };
+  const refs = (ids: string[]): ItemRef[] =>
+    ids.map(id => ({ type: KIND[view], id }));
 
   const tabs: {
     value: Tab;
@@ -297,15 +312,45 @@ export default function LibraryPanel({
             }
             onClearAll={() => setFilters(emptyFilters())}
           />
+        ) : tab === "saved" ? (
+          <SavedGroups
+            view={view}
+            rows={visibleRows}
+            groups={groups}
+            actions={actions}
+            emptyMessage={
+              search.trim()
+                ? `No saved ${noun.many} match “${search.trim()}”.`
+                : `Nothing saved yet. Use the bookmark on any ${noun.one} to save it.`
+            }
+          />
+        ) : tab === "archived" ? (
+          <ArchivedList
+            rows={pageRows}
+            actions={actions}
+            emptyMessage={
+              search.trim()
+                ? `Nothing archived matches “${search.trim()}”.`
+                : "Nothing is archived."
+            }
+          />
         ) : (
           <LibraryTable
             view={view}
             rows={pageRows}
             selected={selected}
             onSelectedChange={setSelected}
-            onToggleSaved={row => update([row.id], { saved: !row.saved })}
-            onMarkRead={ids => update(ids, { isNew: false })}
-            onArchive={ids => update(ids, { archived: true })}
+            onBookmark={(row, anchor) => {
+              const ref = { type: row.kind, id: row.id };
+              // Bookmarking saves right away; picking groups is optional.
+              if (!row.saved) actions.setSaved([ref], true);
+              setSaveTarget({ anchor, items: [ref], canUnsave: row.saved });
+            }}
+            onSaveToGroup={(ids, anchor) =>
+              setSaveTarget({ anchor, items: refs(ids), canUnsave: false })
+            }
+            onMarkRead={ids => actions.markRead(refs(ids))}
+            onArchive={ids => actions.archive(refs(ids))}
             emptyMessage={
               search.trim()
                 ? `No ${noun.many} match “${search.trim()}”.`
@@ -314,8 +359,16 @@ export default function LibraryPanel({
           />
         )}
       </Results>
+      {saveTarget && (
+        <SaveToGroupPopover
+          target={saveTarget}
+          groups={groups}
+          actions={actions}
+          onClose={() => setSaveTarget(null)}
+        />
+      )}
 
-      {visibleRows.length > 0 && (
+      {visibleRows.length > 0 && tab !== "saved" && (
         <Pagination aria-label="Pagination">
           <PageStatus>
             {first === 1 ? last : `${first}–${last}`} of {visibleRows.length}

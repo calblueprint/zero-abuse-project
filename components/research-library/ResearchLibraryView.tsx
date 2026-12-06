@@ -2,6 +2,7 @@
 
 import type { LibraryFilters } from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
+import type { SavedGroup } from "@/lib/research-library/saved";
 import { useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
@@ -13,11 +14,15 @@ import {
 import COLORS from "@/styles/colors";
 import { onest } from "@/styles/fonts";
 import LibraryPanel from "./LibraryPanel";
+import UndoToast from "./UndoToast";
+import { useLibraryState } from "./useLibraryState";
 
 type ResearchLibraryViewProps = {
   patterns: LibraryRow[];
   incidents: LibraryRow[];
   initialView?: LibraryView;
+  /** The signed-in user's saved groups. */
+  initialGroups: SavedGroup[];
   /** Filters from the URL, for the initial view. */
   initialFilters?: LibraryFilters;
   now: string;
@@ -39,11 +44,20 @@ export default function ResearchLibraryView({
   patterns,
   incidents,
   initialView = "patterns",
+  initialGroups,
   initialFilters,
   now,
 }: ResearchLibraryViewProps) {
   const [view, setView] = useState<LibraryView>(initialView);
-  const rowsByView = { patterns, incidents };
+  // Both views share one store, so saving, grouping and archiving stay in
+  // sync and the Archived tab can list patterns and incidents together.
+  const { rowsByView, groups, toast, dismissToast, actions } = useLibraryState(
+    { patterns, incidents },
+    initialGroups,
+  );
+  const archivedRows = [...rowsByView.patterns, ...rowsByView.incidents].filter(
+    row => row.archived,
+  );
   const current = VIEWS.find(option => option.value === view) ?? VIEWS[0];
 
   const selectView = (next: LibraryView) => {
@@ -89,7 +103,10 @@ export default function ResearchLibraryView({
       <LibraryPanel
         key={view}
         view={view}
-        initialRows={rowsByView[view]}
+        rows={rowsByView[view]}
+        archivedRows={archivedRows}
+        groups={groups}
+        actions={actions}
         initialFilters={
           view === initialView && initialFilters
             ? initialFilters
@@ -97,6 +114,7 @@ export default function ResearchLibraryView({
         }
         now={now}
       />
+      <UndoToast toast={toast} onDismiss={dismissToast} />
     </Root>
   );
 }

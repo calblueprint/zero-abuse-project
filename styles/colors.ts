@@ -86,6 +86,9 @@ const COLORS = {
   rdPanelActiveBorder: "#E9E9EC",
   rdTextQuiet: "#52525B",
   rdEmptyBorder: "#E7E7EA",
+  rdCardDivider: "#ECECEE",
+  rdDanger: "#D64B35",
+  rdDangerText: "#B3321F",
 };
 
 export default COLORS;

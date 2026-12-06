@@ -1,6 +1,7 @@
 import type { Accident } from "@/db/queries/library";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
 import type { ItemLocation, LocationNode } from "./locations.ts";
+import type { ItemType } from "./saved.ts";
 import {
   formatIntelType,
   parseClassificationLabels,
@@ -28,6 +29,7 @@ export type RowFacets = {
 /** One table row, already formatted, shared by the patterns and incidents views. */
 export type LibraryRow = {
   id: string;
+  kind: ItemType;
   title: string;
   /** Second line under the title. */
   meta: string;
@@ -43,6 +45,8 @@ export type LibraryRow = {
   isNew: boolean;
   saved: boolean;
   archived: boolean;
+  /** When it was archived; null if unknown or not archived. */
+  archivedAt: string | null;
   facets: RowFacets;
 };
 
@@ -112,6 +116,7 @@ const priorityTone: Record<EmergingPattern["priority"], TagTone> = {
 export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
   return {
     id: pattern.id,
+    kind: "pattern",
     title: pattern.title,
     meta: joinMeta([formatShortDate(pattern.surfacedAt), pattern.description]),
     // TODO: Link to the pattern page (Figma 4.1) once it exists.
@@ -127,8 +132,10 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
     // PLACEHOLDER: no per-user "last visit" yet; treat unreviewed patterns as new.
     // Priority is always "Unassessed" until the patterns table stores one.
     isNew: pattern.reviewStatus === "Needs review" && !pattern.archived,
+    // PLACEHOLDER: saving and archiving only last until reload (no tables yet).
     saved: pattern.saved,
     archived: pattern.archived,
+    archivedAt: null,
     facets: {
       topics: {
         exploitation: pattern.topic ? [pattern.topic] : [],
@@ -154,6 +161,7 @@ export function toIncidentRow(
   const updated = parseDate(item.updatedAt);
   return {
     id: item.itemId,
+    kind: "incident",
     title: item.title?.trim() || "Untitled incident",
     meta: joinMeta([
       capitalize(formatIntelType(item.intelType)),
@@ -174,9 +182,10 @@ export function toIncidentRow(
     isNew:
       updated !== null &&
       now.getTime() - updated.getTime() < NEW_INCIDENT_WINDOW_DAYS * DAY_MS,
-    // PLACEHOLDER: incidents can't be saved or archived in the database yet.
+    // PLACEHOLDER: saving and archiving only last until reload (no tables yet).
     saved: false,
     archived: false,
+    archivedAt: null,
     facets: {
       topics: {
         exploitation: parseClassificationLabels(item.exploitationType),

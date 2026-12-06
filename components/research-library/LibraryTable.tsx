@@ -24,9 +24,11 @@ type LibraryTableProps = {
   rows: LibraryRow[];
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
-  onToggleSaved: (row: LibraryRow) => void;
-  onMarkRead: (ids: Iterable<string>) => void;
-  onArchive: (ids: Iterable<string>) => void;
+  /** Bookmark click: saves the row and opens "Save to group" at `anchor`. */
+  onBookmark: (row: LibraryRow, anchor: HTMLElement) => void;
+  onSaveToGroup: (ids: string[], anchor: HTMLElement) => void;
+  onMarkRead: (ids: string[]) => void;
+  onArchive: (ids: string[]) => void;
   emptyMessage: string;
 };
 
@@ -35,7 +37,8 @@ export default function LibraryTable({
   rows,
   selected,
   onSelectedChange,
-  onToggleSaved,
+  onBookmark,
+  onSaveToGroup,
   onMarkRead,
   onArchive,
   emptyMessage,
@@ -50,8 +53,8 @@ export default function LibraryTable({
     onSelectedChange(next);
   };
   const clear = () => onSelectedChange(new Set());
-  const runBulk = (action: (ids: Iterable<string>) => void) => {
-    action(selected);
+  const runBulk = (action: (ids: string[]) => void) => {
+    action([...selected]);
     clear();
   };
 
@@ -80,11 +83,9 @@ export default function LibraryTable({
           <BookmarkSpace />
           <SelectedCount>{selected.size} selected</SelectedCount>
           <Separator />
-          {/* TODO: Save to a saved group once groups exist (shell sidebar). */}
           <BulkAction
             type="button"
-            disabled
-            title="Saved groups are coming soon"
+            onClick={event => onSaveToGroup([...selected], event.currentTarget)}
           >
             Save to group
           </BulkAction>
@@ -124,9 +125,12 @@ export default function LibraryTable({
                 />
                 <IconButton
                   type="button"
-                  aria-label={row.saved ? "Remove from saved" : "Save"}
+                  aria-label={
+                    row.saved ? `Saved: ${row.title}` : `Save ${row.title}`
+                  }
                   aria-pressed={row.saved}
-                  onClick={() => onToggleSaved(row)}
+                  aria-haspopup="dialog"
+                  onClick={event => onBookmark(row, event.currentTarget)}
                 >
                   <Image
                     src={row.saved ? BookmarkSavedIcon : BookmarkIcon}

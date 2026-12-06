@@ -38,6 +38,7 @@ const canada = locationPath({
 
 const row = (id, facets) => ({
   id,
+  kind: "incident",
   title: id,
   meta: "",
   detail: { primary: "", secondary: "" },
@@ -47,6 +48,7 @@ const row = (id, facets) => ({
   isNew: false,
   saved: false,
   archived: false,
+  archivedAt: null,
   facets: {
     topics: { exploitation: [], platforms: [], populations: [] },
     platforms: [],
