@@ -33,7 +33,7 @@ const routes: {
   admin?: boolean;
 }[] = [
   { href: "/", label: "Home", icon: "home" },
-  { href: "/library", label: "Research library", icon: "library" },
+  { href: "/research-library", label: "Research library", icon: "library" },
   { href: "/admin/users", label: "People", icon: "people", admin: true },
   { href: "/admin/sources", label: "Sources", icon: "sources", admin: true },
 ];
@@ -42,7 +42,7 @@ function routeIsActive(pathname: string, href: string) {
   return (
     pathname === href ||
     (href !== "/" && pathname.startsWith(`${href}/`)) ||
-    (href === "/library" &&
+    (href === "/research-library" &&
       (pathname === "/accidents" || pathname.startsWith("/accidents/")))
   );
 }
