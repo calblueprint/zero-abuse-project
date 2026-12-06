@@ -13,7 +13,7 @@ import Modal from "@/components/Modal";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import { getInitials } from "@/lib/utils";
 import COLORS from "@/styles/colors";
-import { dmSans } from "@/styles/fonts";
+import { dmSans, onest } from "@/styles/fonts";
 import styles from "./app-shell.module.css";
 import SidebarIcon from "./SidebarIcon";
 
@@ -143,7 +143,7 @@ export default function AppShell({
 
   return (
     <div
-      className={`${dmSans.className} ${styles.canvas}`}
+      className={`${dmSans.className} ${onest.variable} ${styles.canvas}`}
       data-desktop-open={desktopOpen}
       data-mobile-open={mobileOpen}
     >
