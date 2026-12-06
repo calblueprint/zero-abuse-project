@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import styled, { css } from "styled-components";
-import CheckSuccessIcon from "@/assets/icons/atlas/check-success.svg";
+import CheckSuccessIcon from "@/assets/icons/check-success.svg";
 import COLORS from "@/styles/colors";
 
 type ToastAction = { label: string; onClick: () => void };

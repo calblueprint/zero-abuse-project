@@ -6,11 +6,11 @@ import type { PeopleTab, PersonRecord } from "./view";
 import { Fragment, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
-import BanIcon from "@/assets/icons/atlas/ban.svg";
-import CheckSuccessIcon from "@/assets/icons/atlas/check-success.svg";
-import PersonIcon from "@/assets/icons/atlas/person.svg";
-import ShieldIcon from "@/assets/icons/atlas/shield.svg";
+import BanIcon from "@/assets/icons/ban.svg";
+import CheckSuccessIcon from "@/assets/icons/check-success.svg";
 import MoreIcon from "@/assets/icons/more.svg";
+import PersonIcon from "@/assets/icons/person.svg";
+import ShieldIcon from "@/assets/icons/shield.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import {

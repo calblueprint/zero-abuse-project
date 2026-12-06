@@ -7,8 +7,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
 import { onboardingFieldLimits } from "@/actions/onboarding/validation";
-import EditIcon from "@/assets/icons/atlas/edit.svg";
 import CloseIcon from "@/assets/icons/close.svg";
+import EditIcon from "@/assets/icons/edit.svg";
 import SelectMenu from "@/components/SelectMenu";
 import COLORS from "@/styles/colors";
 import {
