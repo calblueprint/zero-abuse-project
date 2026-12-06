@@ -3,7 +3,7 @@ import type { SourceRecord } from "@/app/(authenticated)/(approved)/admin/source
 import { and, asc, count, gte, lte, sql } from "drizzle-orm";
 import { getCrawlHealth } from "@/app/(authenticated)/(approved)/admin/sources/view";
 import { db } from "@/db";
-import { sourceCrawlRuns, sources } from "@/db/schema";
+import { accidents, sourceCrawlRuns, sources, users } from "@/db/schema";
 import { toIsoTimestamp } from "@/lib/utils";
 
 export async function getSources() {
@@ -21,8 +21,16 @@ export async function getSources() {
         boolean | null
       >`(to_jsonb(${sources}) ->> ${sources.lastCrawlSucceeded.name}::text)::boolean`,
       addedAt: sources.addedAt,
+      addedByName: sql<
+        string | null
+      >`nullif(concat_ws(' ', ${users.firstName}, ${users.lastName}), '')`,
+      usageCount:
+        sql<number>`(select count(*) from ${accidents} where ${accidents.sourceId} = ${sources.sourceId})`.mapWith(
+          Number,
+        ),
     })
     .from(sources)
+    .leftJoin(users, sql`${sources.addedBy} = ${users.userId}`)
     .orderBy(asc(sources.name));
 
   return rows.map(source => ({

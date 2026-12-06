@@ -1,13 +1,16 @@
 "use client";
 
 import type { SourceFormState } from "./validation";
+import type { SourceRecord } from "./view";
 import { startTransition, useActionState, useId, useRef } from "react";
 import styled from "styled-components";
 import SelectMenu, { fieldBox } from "@/components/SelectMenu";
 import COLORS from "@/styles/colors";
-import { PrimaryButton, SecondaryButton, TextButton } from "@/styles/controls";
-import { addSource } from "./actions";
+import { SecondaryButton } from "@/styles/controls";
+import { addSource, updateSource } from "./actions";
+import CredibilityPopover from "./CredibilityPopover";
 import {
+  CREDIBILITY_LABELS,
   parseSourceFormData,
   SOURCE_TIERS,
   SOURCE_TYPES,
@@ -15,6 +18,7 @@ import {
 } from "./validation";
 
 type AddSourceFormProps = {
+  source?: SourceRecord;
   onCancel: () => void;
   onSaved: (status: NonNullable<SourceFormState["status"]>) => void;
 };
@@ -23,13 +27,14 @@ const initialState: SourceFormState = {};
 
 const TIER_OPTIONS = SOURCE_TIERS.map(tier => ({
   value: tier,
-  label: `Tier ${tier}`,
+  label: CREDIBILITY_LABELS[tier],
   description: TIER_DESCRIPTIONS[tier],
 }));
 
 const TYPE_OPTIONS = SOURCE_TYPES.map(type => ({ value: type, label: type }));
 
 export default function AddSourceForm({
+  source,
   onCancel,
   onSaved,
 }: AddSourceFormProps) {
@@ -40,7 +45,9 @@ export default function AddSourceForm({
     ): Promise<SourceFormState> => {
       let result: SourceFormState;
       try {
-        result = await addSource(previousState, formData);
+        result = source
+          ? await updateSource(source.sourceId, previousState, formData)
+          : await addSource(previousState, formData);
       } catch {
         // The request itself failed. Keep what was typed, since React
         // resets the form after the action.
@@ -86,54 +93,78 @@ export default function AddSourceForm({
         }
       }}
     >
-      <Field>
-        <Label htmlFor={fieldId("name")}>Name</Label>
-        <Input
-          id={fieldId("name")}
-          name="name"
-          placeholder="Source name"
-          defaultValue={state.fields?.name}
-          maxLength={255}
-          autoComplete="off"
-          data-autofocus
-          aria-invalid={Boolean(state.errors?.name) || undefined}
-          aria-describedby={errorId("name")}
-          $invalid={Boolean(state.errors?.name)}
-        />
-        {state.errors?.name && (
-          <ErrorText id={errorId("name")}>{state.errors.name}</ErrorText>
-        )}
-      </Field>
-      <Field>
-        <Label htmlFor={fieldId("url")}>Website URL</Label>
-        <Input
-          id={fieldId("url")}
-          name="url"
-          placeholder="https://"
-          defaultValue={state.fields?.url}
-          inputMode="url"
-          autoComplete="off"
-          aria-invalid={Boolean(state.errors?.url) || undefined}
-          aria-describedby={errorId("url")}
-          $invalid={Boolean(state.errors?.url)}
-        />
-        {state.errors?.url && (
-          <ErrorText id={errorId("url")}>{state.errors.url}</ErrorText>
-        )}
-      </Field>
-      <Row>
+      <Fields>
         <Field>
-          <Label id={fieldId("tier-label")} htmlFor={fieldId("tier")}>
-            Tier
+          <Label htmlFor={fieldId("url")}>Website</Label>
+          <Input
+            id={fieldId("url")}
+            name="url"
+            placeholder="example.org"
+            defaultValue={state.fields?.url ?? source?.baseUrl ?? ""}
+            inputMode="url"
+            autoComplete="off"
+            data-autofocus
+            aria-invalid={Boolean(state.errors?.url) || undefined}
+            aria-describedby={errorId("url")}
+            $invalid={Boolean(state.errors?.url)}
+          />
+          {state.errors?.url && (
+            <ErrorText id={errorId("url")}>{state.errors.url}</ErrorText>
+          )}
+        </Field>
+        <Field>
+          <Label htmlFor={fieldId("name")}>Name</Label>
+          <Input
+            id={fieldId("name")}
+            name="name"
+            placeholder="Source name"
+            defaultValue={state.fields?.name ?? source?.name ?? ""}
+            maxLength={255}
+            autoComplete="off"
+            aria-invalid={Boolean(state.errors?.name) || undefined}
+            aria-describedby={errorId("name")}
+            $invalid={Boolean(state.errors?.name)}
+          />
+          {state.errors?.name && (
+            <ErrorText id={errorId("name")}>{state.errors.name}</ErrorText>
+          )}
+        </Field>
+        <Field>
+          <Label id={fieldId("type-label")} htmlFor={fieldId("type")}>
+            Type
           </Label>
           <SelectMenu
             // Remount so the submitted choice survives an error.
+            key={state.fields?.type}
+            id={fieldId("type")}
+            name="type"
+            variant="panel"
+            placeholder="Choose a type"
+            options={TYPE_OPTIONS}
+            defaultValue={state.fields?.type ?? source?.type ?? ""}
+            aria-labelledby={fieldId("type-label")}
+            aria-describedby={errorId("type")}
+            aria-invalid={Boolean(state.errors?.type)}
+          />
+          {state.errors?.type && (
+            <ErrorText id={errorId("type")}>{state.errors.type}</ErrorText>
+          )}
+        </Field>
+        <Field>
+          <LabelRow>
+            <Label id={fieldId("tier-label")} htmlFor={fieldId("tier")}>
+              Credibility
+            </Label>
+            <CredibilityPopover triggerLabel="How is this rated?" />
+          </LabelRow>
+          <SelectMenu
             key={state.fields?.tier}
             id={fieldId("tier")}
             name="tier"
-            placeholder="Choose a tier"
+            variant="panel"
+            placeholder="Choose a level"
             options={TIER_OPTIONS}
-            defaultValue={state.fields?.tier}
+            defaultValue={state.fields?.tier ?? source?.tier ?? ""}
             aria-labelledby={fieldId("tier-label")}
             aria-describedby={errorId("tier")}
             aria-invalid={Boolean(state.errors?.tier)}
@@ -143,54 +174,53 @@ export default function AddSourceForm({
           )}
         </Field>
         <Field>
-          <Label id={fieldId("type-label")} htmlFor={fieldId("type")}>
-            Type
+          <Label id={fieldId("frequency-label")} htmlFor={fieldId("frequency")}>
+            Check for new reports
           </Label>
           <SelectMenu
-            key={state.fields?.type}
-            id={fieldId("type")}
-            name="type"
-            placeholder="Choose a type"
-            options={TYPE_OPTIONS}
-            defaultValue={state.fields?.type}
-            aria-labelledby={fieldId("type-label")}
-            aria-describedby={errorId("type")}
-            aria-invalid={Boolean(state.errors?.type)}
+            id={fieldId("frequency")}
+            variant="panel"
+            options={[]}
+            placeholder="Schedule unavailable"
+            disabled
+            aria-labelledby={fieldId("frequency-label")}
+            aria-describedby={fieldId("frequency-help")}
           />
-          {state.errors?.type && (
-            <ErrorText id={errorId("type")}>{state.errors.type}</ErrorText>
-          )}
+          <Help id={fieldId("frequency-help")}>
+            Source-specific scheduling is not available yet.
+          </Help>
         </Field>
-      </Row>
-      <Help>
-        Tier sets how much ZAP trusts a source. Not sure? Start with Tier 2.
-      </Help>
-      {state.inactiveMatch && (
-        <Callout>
-          <CalloutText>
-            This URL belongs to &ldquo;{state.inactiveMatch.name}&rdquo;, which
-            is inactive.
-          </CalloutText>
-          <SecondaryButton
-            type="submit"
-            name="reactivateId"
-            value={state.inactiveMatch.sourceId}
-            disabled={isPending}
-            $compact
-          >
-            Reactivate it
-          </SecondaryButton>
-        </Callout>
-      )}
-      {state.message && <ErrorText role="alert">{state.message}</ErrorText>}
+        {!source && state.inactiveMatch && (
+          <Callout>
+            <CalloutText>
+              This URL belongs to &ldquo;{state.inactiveMatch.name}&rdquo;,
+              which is inactive.
+            </CalloutText>
+            <SecondaryButton
+              type="submit"
+              name="reactivateId"
+              value={state.inactiveMatch.sourceId}
+              disabled={isPending}
+              $compact
+            >
+              Reactivate it
+            </SecondaryButton>
+          </Callout>
+        )}
+        {state.message && <ErrorText role="alert">{state.message}</ErrorText>}
+      </Fields>
       <Actions>
-        <Hint>ZAP checks the source after you add it.</Hint>
-        <TextButton type="button" onClick={onCancel}>
+        <ActionButton type="button" onClick={onCancel}>
           Cancel
-        </TextButton>
-        <PrimaryButton ref={submitRef} type="submit" disabled={isPending}>
-          Add source
-        </PrimaryButton>
+        </ActionButton>
+        <ActionButton
+          $primary
+          ref={submitRef}
+          type="submit"
+          disabled={isPending}
+        >
+          {source ? "Save changes" : "Add source"}
+        </ActionButton>
       </Actions>
     </Form>
   );
@@ -198,23 +228,24 @@ export default function AddSourceForm({
 
 const Form = styled.form`
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 16px;
+  min-height: 0;
+  padding-top: 20px;
 `;
 
-const Row = styled.div`
+const Fields = styled.div`
   display: flex;
-  gap: 12px;
-
-  @media (max-width: 520px) {
-    flex-direction: column;
-    gap: 16px;
-  }
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 16px;
 `;
 
 const Field = styled.div`
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
@@ -222,9 +253,9 @@ const Field = styled.div`
 
 const Label = styled.label`
   color: ${COLORS.inkText};
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 17px;
 `;
 
 const Input = styled.input<{ $invalid?: boolean }>`
@@ -233,9 +264,20 @@ const Input = styled.input<{ $invalid?: boolean }>`
   color: ${COLORS.inkText};
   font: inherit;
   ${fieldBox}
+  height: 37px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 17px;
 
   &::placeholder {
     color: ${COLORS.mutedText};
+  }
+
+  &:disabled {
+    background: #f4f4f5;
+    color: #71717a;
+    cursor: not-allowed;
   }
 `;
 
@@ -269,13 +311,35 @@ const CalloutText = styled.p`
 
 const Actions = styled.div`
   display: flex;
+  flex-shrink: 0;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #eeeef0;
 `;
 
-const Hint = styled.p`
-  flex: 1;
-  color: ${COLORS.mutedText};
-  font-size: 13px;
-  line-height: 18px;
+const LabelRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+`;
+
+const ActionButton = styled.button<{ $primary?: boolean }>`
+  min-height: 24px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: ${({ $primary }) => ($primary ? "#e7eefc" : "#f4f4f5")};
+  color: ${({ $primary }) => ($primary ? "#1c4ab8" : "#18181b")};
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 `;

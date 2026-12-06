@@ -8,6 +8,10 @@ export default async function AdminSourcesPage() {
   await requireAdmin();
 
   return (
-    <SourcesView sources={await getSources()} now={new Date().toISOString()} />
+    <SourcesView
+      isAdmin
+      sources={await getSources()}
+      now={new Date().toISOString()}
+    />
   );
 }
