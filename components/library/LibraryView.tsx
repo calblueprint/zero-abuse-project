@@ -4,18 +4,14 @@ import type {
   IntelligenceFilters,
   LibraryFilters,
 } from "@/lib/library/filters";
-import type { EmergingPattern } from "@/lib/library/pattern-filters";
 import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
-import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
-import { recordPatternVisit } from "@/app/(authenticated)/(approved)/library/actions";
 import COLORS from "@/styles/colors";
 import { SoftButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
 import LibraryPanel from "./LibraryPanel";
-import PatternCard from "./PatternCard";
 
 const views = [
   { value: "patterns", label: "Patterns" },
@@ -33,7 +29,6 @@ export default function LibraryView({
   view,
   totals,
   rows,
-  openedPattern,
   newPatternsOnly,
   initialSearch,
   initialSort,
@@ -43,7 +38,6 @@ export default function LibraryView({
   view: LibrarySection;
   totals: Record<LibrarySection, number>;
   rows: LibraryRow[];
-  openedPattern?: EmergingPattern;
   newPatternsOnly?: boolean;
   initialSearch: string;
   initialSort: IntelligenceFilters["sort"];
@@ -51,14 +45,6 @@ export default function LibraryView({
   now: string;
 }) {
   const router = useRouter();
-  const openedPatternId = openedPattern?.id;
-  useEffect(() => {
-    if (openedPatternId) {
-      void recordPatternVisit(openedPatternId).catch(error =>
-        console.error("Unable to record pattern visit", error),
-      );
-    }
-  }, [openedPatternId]);
 
   return (
     <Root className={onest.className}>
@@ -84,29 +70,20 @@ export default function LibraryView({
           </CreateButton>
         </HeadingRow>
       </Header>
-      {(openedPattern || newPatternsOnly) && (
-        <Link href="/library">Back to all patterns</Link>
-      )}
-      {openedPattern ? (
-        <PatternCard pattern={openedPattern} />
-      ) : (
-        <LibraryPanel
-          view={view}
-          rows={rows}
-          initialFilters={initialFilters}
-          initialSearch={initialSearch}
-          initialSort={initialSort}
-          onSearchOtherView={query =>
-            router.push(
-              libraryHref(
-                view === "patterns" ? "incidents" : "patterns",
-                query,
-              ),
-            )
-          }
-          now={now}
-        />
-      )}
+      {newPatternsOnly && <Link href="/library">Back to all patterns</Link>}
+      <LibraryPanel
+        view={view}
+        rows={rows}
+        initialFilters={initialFilters}
+        initialSearch={initialSearch}
+        initialSort={initialSort}
+        onSearchOtherView={query =>
+          router.push(
+            libraryHref(view === "patterns" ? "incidents" : "patterns", query),
+          )
+        }
+        now={now}
+      />
     </Root>
   );
 }

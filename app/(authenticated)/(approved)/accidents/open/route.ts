@@ -13,6 +13,7 @@ export async function POST(request: Request) {
   await requireApprovedUser();
 
   let itemId: string;
+  let documentId: string | undefined;
   try {
     const formData = await request.formData();
     const values = formData.getAll("itemId");
@@ -20,13 +21,19 @@ export async function POST(request: Request) {
       return new Response("Invalid accident ID", { status: 400 });
     }
     itemId = values[0];
+
+    const documents = formData.getAll("documentId");
+    if (documents.length > 1 || (documents.length && !isUuid(documents[0]))) {
+      return new Response("Invalid source ID", { status: 400 });
+    }
+    documentId = documents[0] as string | undefined;
   } catch {
     return new Response("Invalid request body", { status: 400 });
   }
 
   let sourceUrl: string;
   try {
-    const url = await getAccidentSourceUrl(itemId);
+    const url = await getAccidentSourceUrl(itemId, documentId);
     if (url === null)
       return new Response("Accident not found", { status: 404 });
     sourceUrl = url;

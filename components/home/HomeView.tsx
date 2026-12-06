@@ -36,7 +36,7 @@ type HomeViewProps = {
   search: SearchResults | null;
 };
 
-const patternHref = (id: string) => `/library?pattern=${id}`;
+const patternHref = (id: string) => `/patterns/${id}`;
 const accidentHref = (id: string) => `/accidents/${id}`;
 
 function SearchBox({ query }: { query: string }) {

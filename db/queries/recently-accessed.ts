@@ -63,14 +63,18 @@ export async function recordRecentlyAccessed(
   return Boolean(updatedUser);
 }
 
-export async function getRecentlyAccessedItems(): Promise<RecentItem[]> {
+export async function getRecentVisits(): Promise<RecentVisit[]> {
   const user = await requireApprovedUser();
   const [profile] = await db
     .select({ recentlyAccessed: users.recentlyAccessed })
     .from(users)
     .where(eq(users.userId, user.userId))
     .limit(1);
-  const visits = parseRecentVisits(profile?.recentlyAccessed);
+  return parseRecentVisits(profile?.recentlyAccessed);
+}
+
+export async function getRecentlyAccessedItems(): Promise<RecentItem[]> {
+  const visits = await getRecentVisits();
   const accidentIds = visits
     .filter(visit => visit.kind === "accident")
     .map(visit => visit.id);

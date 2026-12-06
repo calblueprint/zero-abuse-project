@@ -30,7 +30,7 @@ const patternSelection = {
   // Read the new field when present while older Supabase schemas still serve the dashboard.
   priority: sql<PatternPriority | null>`to_jsonb(${patterns}) ->> ${patterns.priority.name}::text`,
 };
-const notArchived = sql`lower(trim(coalesce(${patterns.signalStatus}, ''))) <> 'archived'`;
+export const notArchived = sql`lower(trim(coalesce(${patterns.signalStatus}, ''))) <> 'archived'`;
 const storedEvidenceLabel = (value: string | null) =>
   evidenceOptions.find(
     option => option.toLowerCase() === value?.trim().toLowerCase(),
@@ -86,11 +86,9 @@ export const getLatestPatterns = async (
 };
 
 export async function getEmergingPatterns({
-  id,
   since,
   through,
 }: {
-  id?: string;
   since?: string;
   through?: string;
 } = {}): Promise<EmergingPattern[]> {
@@ -116,7 +114,6 @@ export async function getEmergingPatterns({
     .leftJoin(accidents, sql`${accidents.itemId} = any(${patterns.itemIds})`)
     .where(
       and(
-        id ? eq(patterns.patternId, id) : undefined,
         since ? gt(patterns.emergedAt, since) : undefined,
         through ? lte(patterns.emergedAt, through) : undefined,
         through ? notArchived : undefined,
@@ -152,4 +149,47 @@ export async function getEmergingPatterns({
       ],
     };
   });
+}
+
+export type PatternDetail = {
+  id: string;
+  title: string;
+  summary: string;
+  whatChanged: string;
+  priority: PatternPriority;
+  archived: boolean;
+  emergedAt: string | null;
+  updatedAt: string | null;
+  itemIds: string[];
+};
+
+export async function getPattern(id: string): Promise<PatternDetail | null> {
+  const [row] = await db
+    .select({
+      id: patterns.patternId,
+      title: patterns.title,
+      summary: patterns.description,
+      whatChanged: patterns.whySurfaced,
+      priority: patterns.priority,
+      signal: patterns.signalStatus,
+      emergedAt: patterns.emergedAt,
+      updatedAt: patterns.updatedAt,
+      itemIds: patterns.itemIds,
+    })
+    .from(patterns)
+    .where(eq(patterns.patternId, id))
+    .limit(1);
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    title: row.title,
+    summary: row.summary ?? "",
+    whatChanged: row.whatChanged ?? "",
+    priority: row.priority ?? "Unassessed",
+    archived: row.signal?.trim().toLowerCase() === "archived",
+    emergedAt: toIsoTimestamp(row.emergedAt),
+    updatedAt: toIsoTimestamp(row.updatedAt),
+    itemIds: [...new Set(row.itemIds ?? [])],
+  };
 }

@@ -89,6 +89,14 @@ class PostgresRepository:
                  intelligence["title"], intelligence["summary"], *classifications),
             ).fetchone()
             item_id = str(row[0])
+            self.connection.execute(
+                """INSERT INTO item_sources (
+                    item_id, source_id, url, title, published_at
+                ) VALUES (%s, %s, %s, %s, %s)""",
+                (item_id, source_id, url,
+                 result.article.title or intelligence["title"],
+                 result.article.published_at),
+            )
             self.save_locations(item_id, intelligence["geography"])
         return item_id
 

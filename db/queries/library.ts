@@ -18,7 +18,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { accidents, itemLocations, sources } from "@/db/schema";
+import { accidents, itemLocations, itemSources, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
@@ -205,7 +205,19 @@ export async function getItemLocations(
 
 export async function getAccidentSourceUrl(
   itemId: string,
+  documentId?: string,
 ): Promise<string | null> {
+  if (documentId) {
+    const [document] = await db
+      .select({ url: itemSources.url })
+      .from(itemSources)
+      .where(
+        and(eq(itemSources.id, documentId), eq(itemSources.itemId, itemId)),
+      )
+      .limit(1);
+    return document?.url ?? null;
+  }
+
   const [item] = await db
     .select({ sourceUrl: accidents.sourceUrl })
     .from(accidents)

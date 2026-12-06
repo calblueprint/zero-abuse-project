@@ -1,6 +1,6 @@
 import type { ItemLocation } from "@/lib/library/locations";
 import type { SearchParams } from "@/lib/validation/search-params";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import LibraryView from "@/components/library/LibraryView";
 import {
   getAccidents,
@@ -28,11 +28,12 @@ export default async function LibraryPage({
 }) {
   await requireApprovedUser();
   const params = await searchParams;
-  const openedPatternId = isUuid(params.pattern)
-    ? params.pattern.toLowerCase()
-    : undefined;
+  // Patterns used to open here; keep old links working.
+  if (isUuid(params.pattern)) {
+    redirect(`/patterns/${params.pattern.toLowerCase()}`);
+  }
   const view =
-    !openedPatternId && (params.view === "items" || params.view === "incidents")
+    params.view === "items" || params.view === "incidents"
       ? "incidents"
       : "patterns";
   const filters = parseIntelligenceFilters(params);
@@ -85,11 +86,9 @@ export default async function LibraryPage({
   }
 
   const [patterns, totals] = await Promise.all([
-    getEmergingPatterns({ id: openedPatternId, since, through }),
+    getEmergingPatterns({ since, through }),
     libraryTotals,
   ]);
-  const openedPattern = openedPatternId ? patterns[0] : undefined;
-  if (openedPatternId && !openedPattern) notFound();
 
   return (
     <LibraryView
@@ -97,7 +96,6 @@ export default async function LibraryPage({
       view={view}
       totals={totals}
       rows={patterns.map(pattern => toPatternRow(pattern, now))}
-      openedPattern={openedPattern}
       newPatternsOnly={Boolean(through)}
       initialSearch={filters.search}
       initialSort={filters.sort}
