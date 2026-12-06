@@ -23,12 +23,10 @@ type TopBarProps = {
 export const TABS = [
   { href: "/", label: "Home" },
   { href: "/library", label: "Library" },
+  { href: "/admin/sources", label: "Sources" },
 ];
 
-export const ADMIN_TABS = [
-  { href: "/admin/sources", label: "Sources" },
-  { href: "/admin/users", label: "People" },
-];
+export const ADMIN_TABS = [{ href: "/admin/users", label: "People" }];
 
 export const isActive = (pathname: string, href: string) =>
   href === "/"
