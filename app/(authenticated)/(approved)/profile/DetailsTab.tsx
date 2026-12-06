@@ -2,12 +2,11 @@
 
 import type { ProfileState } from "@/actions/profile/actions";
 import type { ProfileDetails } from "./ProfileView";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import styled from "styled-components";
 import { resendEmailChange } from "@/actions/profile/actions";
 import Modal from "@/components/Modal";
-import COLORS from "@/styles/colors";
 import { SoftButton, TextButton } from "@/styles/controls";
 import DetailsForm from "./DetailsForm";
 import {
@@ -18,17 +17,22 @@ import {
   InfoRow,
   InfoValue,
   Section,
-  SectionHead,
   SectionTitle,
 } from "./styles";
 
 type DetailsTabProps = {
   profile: ProfileDetails;
+  editing: boolean;
+  onFinishEditing: () => void;
   onNotice: (message: string) => void;
 };
 
-export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
-  const [editing, setEditing] = useState(false);
+export default function DetailsTab({
+  profile,
+  editing,
+  onFinishEditing,
+  onNotice,
+}: DetailsTabProps) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isResending, startResend] = useTransition();
 
@@ -45,18 +49,8 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
       startResend(() => onNotice(message));
     });
 
-  const editButtonRef = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(false);
-
-  useEffect(() => {
-    if (wasEditing.current && !editing) {
-      editButtonRef.current?.focus();
-    }
-    wasEditing.current = editing;
-  }, [editing]);
-
   const handleSaved = (result: ProfileState) => {
-    setEditing(false);
+    onFinishEditing();
 
     if (result.status === "email-change-sent" && result.pendingEmail) {
       setSentTo(result.pendingEmail);
@@ -67,7 +61,6 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
 
   const closeEmailDialog = () => {
     setSentTo(null);
-    editButtonRef.current?.focus();
   };
 
   const resendButton = (
@@ -78,22 +71,11 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
 
   return (
     <Section>
-      <SectionHead>
-        <SectionTitle>Personal info</SectionTitle>
-        {!editing && (
-          <EditButton
-            ref={editButtonRef}
-            type="button"
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </EditButton>
-        )}
-      </SectionHead>
+      <SectionTitle>Details</SectionTitle>
       {editing ? (
         <DetailsForm
           profile={profile}
-          onCancel={() => setEditing(false)}
+          onCancel={onFinishEditing}
           onSaved={handleSaved}
         />
       ) : (
@@ -122,14 +104,14 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
           </InfoRow>
           <InfoRow>
             <InfoLabel>Phone</InfoLabel>
-            <InfoValue>{profile.phone || "—"}</InfoValue>
+            <InfoValue>{formatPhone(profile.phone)}</InfoValue>
           </InfoRow>
           <InfoRow>
             <InfoLabel>Organization</InfoLabel>
             <InfoValue>{profile.organization || "—"}</InfoValue>
           </InfoRow>
           <InfoRow>
-            <InfoLabel>Role in organization</InfoLabel>
+            <InfoLabel>Role</InfoLabel>
             <InfoValue>{profile.role || "—"}</InfoValue>
           </InfoRow>
         </InfoList>
@@ -140,8 +122,9 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
         title="Check your emails"
         description={
           <>
-            We sent links to <b>{sentTo}</b> and <b>{profile.email}</b>. Your
-            email changes after you open both.
+            We sent links to <EmailAddress>{sentTo}</EmailAddress> and{" "}
+            <EmailAddress>{profile.email}</EmailAddress>. Your email changes
+            after you open both.
           </>
         }
         width={480}
@@ -157,23 +140,17 @@ export default function DetailsTab({ profile, onNotice }: DetailsTabProps) {
   );
 }
 
-const EditButton = styled.button`
-  padding: 5px 12px;
-  border: none;
-  border-radius: 10px;
-  background: ${COLORS.fieldFill};
-  color: ${COLORS.inkText};
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  cursor: pointer;
-
-  &:hover {
-    background: ${COLORS.borderDefault};
-  }
-`;
+function formatPhone(value: string) {
+  const digits = value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return /^\d{10}$/.test(digits)
+    ? `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)} ${digits.slice(6)}`
+    : value || "—";
+}
 
 const PendingNote = styled(Hint)`
   margin-top: 4px;
+`;
+
+const EmailAddress = styled.b`
+  overflow-wrap: anywhere;
 `;
