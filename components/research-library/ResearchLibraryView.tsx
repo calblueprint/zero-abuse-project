@@ -11,6 +11,7 @@ import styled from "styled-components";
 import { recordPatternVisit } from "@/app/(authenticated)/(approved)/library/actions";
 import PatternCard from "@/components/library/PatternCard";
 import COLORS from "@/styles/colors";
+import { SoftButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
 import LibraryPanel from "./LibraryPanel";
 
@@ -61,19 +62,25 @@ export default function ResearchLibraryView({
     <Root className={onest.className}>
       <Header>
         <Eyebrow>Research library</Eyebrow>
-        <ViewSwitch as="nav" aria-label="Library view">
-          {views.map(option => (
-            <ViewButton
-              key={option.value}
-              href={libraryHref(option.value)}
-              aria-current={option.value === view ? "page" : undefined}
-              $active={option.value === view}
-            >
-              <ViewLabel>{option.label}</ViewLabel>
-              <ViewCount>{totals[option.value]}</ViewCount>
-            </ViewButton>
-          ))}
-        </ViewSwitch>
+        <HeadingRow>
+          <ViewSwitch as="nav" aria-label="Library view">
+            {views.map(option => (
+              <ViewButton
+                key={option.value}
+                href={libraryHref(option.value)}
+                aria-current={option.value === view ? "page" : undefined}
+                $active={option.value === view}
+              >
+                <ViewLabel>{option.label}</ViewLabel>
+                <ViewCount>{totals[option.value]}</ViewCount>
+              </ViewButton>
+            ))}
+          </ViewSwitch>
+          <CreateButton type="button" disabled>
+            <span aria-hidden="true">+</span>
+            {view === "incidents" ? "New incident" : "New pattern"}
+          </CreateButton>
+        </HeadingRow>
       </Header>
       {(openedPattern || newPatternsOnly) && (
         <Link href="/library">Back to all patterns</Link>
@@ -128,6 +135,27 @@ const Eyebrow = styled.h1`
   font-size: 14px;
   font-weight: 500;
   line-height: normal;
+`;
+
+const HeadingRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 28px;
+`;
+
+const CreateButton = styled(SoftButton)`
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: ${COLORS.rdActionTint};
+  color: ${COLORS.rdActionText};
+  font-size: 12.5px;
+
+  > span {
+    font-size: 16px;
+  }
 `;
 
 const ViewSwitch = styled.div`
