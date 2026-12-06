@@ -22,7 +22,7 @@ type TopBarProps = {
 
 export const TABS = [
   { href: "/", label: "Home" },
-  { href: "/intelligence-library", label: "Intelligence library" },
+  { href: "/library", label: "Library" },
 ];
 
 export const ADMIN_TABS = [

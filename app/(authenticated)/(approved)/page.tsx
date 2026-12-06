@@ -1,14 +1,14 @@
 import HomeView from "@/components/home/HomeView";
+import { getLatestPatterns } from "@/db/queries/patterns";
 import { getRecentlyAccessedItems } from "@/db/queries/recently-accessed";
-import { getLatestTrends } from "@/db/queries/trends";
 import { requireApprovedUser } from "@/lib/auth/access";
 
 export const metadata = { title: "Home" };
 
 export default async function Home() {
   const user = await requireApprovedUser();
-  const [{ trends, total }, recentlyAccessedItems] = await Promise.all([
-    getLatestTrends(3),
+  const [{ patterns, total }, recentlyAccessedItems] = await Promise.all([
+    getLatestPatterns(3),
     getRecentlyAccessedItems(),
   ]);
 
@@ -19,8 +19,8 @@ export default async function Home() {
       email={user.email}
       isAdmin={user.isAdmin}
       today={new Date().toISOString()}
-      trends={trends}
-      totalTrends={total}
+      patterns={patterns}
+      totalPatterns={total}
       recentlyAccessedItems={recentlyAccessedItems}
     />
   );

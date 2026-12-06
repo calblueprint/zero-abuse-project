@@ -1,5 +1,5 @@
-import type { IntelligenceLibraryItem } from "@/db/queries/intelligence-library";
-import type { LatestTrend } from "@/db/queries/trends";
+import type { Accident } from "@/db/queries/library";
+import type { LatestPattern } from "@/db/queries/patterns";
 import Image from "next/image";
 import styled from "styled-components";
 import HomeGlow from "@/assets/images/home-glow.svg";
@@ -17,9 +17,9 @@ type HomeViewProps = {
   email: string;
   isAdmin: boolean;
   today: string;
-  trends: LatestTrend[];
-  totalTrends: number;
-  recentlyAccessedItems: IntelligenceLibraryItem[];
+  patterns: LatestPattern[];
+  totalPatterns: number;
+  recentlyAccessedItems: Accident[];
 };
 
 export default function HomeView({
@@ -28,8 +28,8 @@ export default function HomeView({
   email,
   isAdmin,
   today,
-  trends,
-  totalTrends,
+  patterns,
+  totalPatterns,
   recentlyAccessedItems,
 }: HomeViewProps) {
   return (
@@ -56,7 +56,7 @@ export default function HomeView({
         <Lists>
           <RecentlyAccessed items={recentlyAccessedItems} />
           <Divider />
-          <NeedsAttention trends={trends} total={totalTrends} />
+          <NeedsAttention patterns={patterns} total={totalPatterns} />
         </Lists>
       </HomeCard>
     </AppShell>

@@ -1,21 +1,21 @@
 import "server-only";
-import type { IntelligenceLibraryItem } from "@/db/queries/intelligence-library";
+import type { Accident } from "@/db/queries/library";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { intelligenceLibraryItemSelection } from "@/db/queries/intelligence-library";
-import { itelItems, sources, users } from "@/db/schema";
+import { accidentSelection } from "@/db/queries/library";
+import { accidents, sources, users } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
 import {
   orderExistingItems,
   parseRecentlyAccessedItemIds,
-} from "@/lib/intelligence-library/recently-accessed-history";
+} from "@/lib/library/recently-accessed-history";
 import { isUuid, UUID_PATTERN } from "@/lib/validation/uuid";
 
 export async function recordRecentlyAccessed(itemId: string): Promise<boolean> {
   const user = await requireApprovedUser();
 
   if (!isUuid(itemId)) {
-    throw new Error("Invalid intelligence item ID");
+    throw new Error("Invalid accident ID");
   }
 
   const id = itemId.toLowerCase();
@@ -52,8 +52,8 @@ export async function recordRecentlyAccessed(itemId: string): Promise<boolean> {
       and(
         eq(users.userId, user.userId),
         sql`exists (
-          select 1 from ${itelItems}
-          where ${itelItems.itemId} = ${id}::uuid
+          select 1 from ${accidents}
+          where ${accidents.itemId} = ${id}::uuid
         )`,
       ),
     )
@@ -62,9 +62,7 @@ export async function recordRecentlyAccessed(itemId: string): Promise<boolean> {
   return Boolean(updatedUser);
 }
 
-export async function getRecentlyAccessedItems(): Promise<
-  IntelligenceLibraryItem[]
-> {
+export async function getRecentlyAccessedItems(): Promise<Accident[]> {
   const user = await requireApprovedUser();
   const [profile] = await db
     .select({ recentlyAccessed: users.recentlyAccessed })
@@ -76,10 +74,10 @@ export async function getRecentlyAccessedItems(): Promise<
   if (ids.length === 0) return [];
 
   const items = await db
-    .select(intelligenceLibraryItemSelection)
-    .from(itelItems)
-    .innerJoin(sources, eq(itelItems.sourceId, sources.sourceId))
-    .where(inArray(itelItems.itemId, ids));
+    .select(accidentSelection)
+    .from(accidents)
+    .innerJoin(sources, eq(accidents.sourceId, sources.sourceId))
+    .where(inArray(accidents.itemId, ids));
 
   return orderExistingItems(ids, items);
 }
