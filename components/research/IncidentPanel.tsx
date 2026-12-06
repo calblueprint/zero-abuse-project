@@ -30,13 +30,13 @@ type Confirm = "remove-incident" | null;
 
 // "Report, ncmec.org, published 12 Oct"
 function documentLine(document: SourceDocument, nowIso: string) {
-  const date = document.publishedAt ?? document.addedAt;
   return [
     document.docType,
     document.format === "pdf"
       ? "PDF"
       : sourceDomain(document.url, document.url),
-    `${document.publishedAt ? "published" : "added"} ${formatShortDate(date, nowIso)}`,
+    document.publishedAt &&
+      `published ${formatShortDate(document.publishedAt, nowIso)}`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -61,7 +61,6 @@ export default function IncidentPanel({
   error,
   onClose,
   onRemoveFromPattern,
-  onRemoveSource,
 }: {
   incident: IncidentDetail;
   // Where this incident sits in the list behind the panel.
@@ -81,7 +80,6 @@ export default function IncidentPanel({
   error: string | null;
   onClose: () => void;
   onRemoveFromPattern?: () => void;
-  onRemoveSource: (document: SourceDocument) => void;
 }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   // A confirm belongs to what was on screen when it was asked.
@@ -104,17 +102,12 @@ export default function IncidentPanel({
   if (document) {
     return (
       <SourcePanel
-        busy={busy}
         document={document}
-        error={error}
         evidenceUses={evidenceUses}
         incident={incident}
-        isAdmin={isAdmin}
         nowIso={nowIso}
         onBack={() => onOpenDocument(null)}
         onClose={onClose}
-        onOpenDocument={onOpenDocument}
-        onRemoveSource={onRemoveSource}
       />
     );
   }
@@ -255,33 +248,18 @@ export default function IncidentPanel({
 export function SourcePanel({
   incident,
   document,
-  onOpenDocument,
   onBack,
   evidenceUses,
   nowIso,
-  isAdmin,
-  busy,
-  error,
   onClose,
-  onRemoveSource,
 }: {
   incident: IncidentDetail;
   document: SourceDocument;
-  onOpenDocument: (id: string | null) => void;
   onBack?: () => void;
   evidenceUses: Record<string, IncidentRef[]>;
   nowIso: string;
-  isAdmin: boolean;
-  busy: boolean;
-  error: string | null;
   onClose: () => void;
-  onRemoveSource: (document: SourceDocument) => void;
 }) {
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const index = incident.sources.findIndex(source => source.id === document.id);
-  const total = incident.sources.length;
-  const canRemove = isAdmin && total > 1;
-
   return (
     <Panel
       title={`Source: ${document.title ?? sourceDomain(document.url, document.url)}`}
@@ -295,46 +273,13 @@ export function SourcePanel({
           "Source"
         )
       }
-      actions={
-        <>
-          <Counter>
-            Source {index + 1} of {total}
-          </Counter>
-          <StepButtons
-            index={index}
-            total={total}
-            noun="source"
-            onStep={delta =>
-              onOpenDocument(incident.sources[index + delta]?.id ?? null)
-            }
-          />
-        </>
-      }
       footer={
-        confirming === document.id ? (
-          <ConfirmRow
-            question="Remove this source?"
-            detail={`Evidence goes from ${plural(total, "source")} to ${total - 1}.`}
-            busy={busy}
-            onCancel={() => setConfirming(null)}
-            onConfirm={() => onRemoveSource(document)}
-          />
-        ) : (
-          <>
-            {canRemove && (
-              <DangerText
-                onClick={() => setConfirming(document.id)}
-                type="button"
-              >
-                Remove from this incident
-              </DangerText>
-            )}
-            <Grow />
-            <OpenSourceForm itemId={incident.id} documentId={document.id}>
-              <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
-            </OpenSourceForm>
-          </>
-        )
+        <>
+          <Grow />
+          <OpenSourceForm itemId={incident.id}>
+            <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
+          </OpenSourceForm>
+        </>
       }
       onClose={onClose}
     >
@@ -344,7 +289,6 @@ export function SourcePanel({
         nowIso={nowIso}
         uses={evidenceUses[document.url] ?? []}
       />
-      {error && <PanelError role="alert">{error}</PanelError>}
     </Panel>
   );
 }

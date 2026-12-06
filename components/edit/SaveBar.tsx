@@ -50,6 +50,7 @@ export default function SaveBar({
           <Text>
             <strong>Save your changes before leaving?</strong>
             <small>{leaveMessage}</small>
+            {error && <ErrorText role="alert">{error}</ErrorText>}
           </Text>
           <DiscardButton onClick={() => onLeave(true)} type="button">
             Discard

@@ -102,7 +102,11 @@ export default function useLeaveGuard({
 
   useEffect(() => {
     if (!warnOnUnload || !hasEdits) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers only ask when this is set.
+      event.returnValue = "";
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [warnOnUnload, hasEdits]);

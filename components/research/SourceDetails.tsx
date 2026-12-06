@@ -44,7 +44,6 @@ export default function SourceDetails({
       document.publishedAt ? formatLongDate(document.publishedAt) : "—",
     ],
     ["Credibility", document.credibility ?? "Not rated"],
-    ["Added by", document.addedBy ?? "Crawler"],
     ["Format", SOURCE_FORMAT_LABELS[document.format]],
   ];
   // This incident first, then the newest.
@@ -63,9 +62,6 @@ export default function SourceDetails({
         <SourceIcon domain={domain} name={document.publisher} />
         {domain}
       </Pill>
-      {document.description && (
-        <Description>{document.description}</Description>
-      )}
       <DetailsCard>
         {facts.map(([label, value]) => (
           <div key={label}>
@@ -120,13 +116,6 @@ const Pill = styled.span`
   background: ${COLORS.rdTintNeutral};
   color: ${COLORS.rdTextBody};
   font-size: 13px;
-`;
-
-const Description = styled.p`
-  margin-top: 10px;
-  color: ${COLORS.rdTextQuiet};
-  font-size: 14px;
-  line-height: 22px;
 `;
 
 const DetailsCard = styled.dl`

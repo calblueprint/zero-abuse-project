@@ -1,11 +1,7 @@
 "use client";
 
 import type { PatternDetail } from "@/db/queries/patterns";
-import type {
-  IncidentDetail,
-  IncidentRef,
-  SourceDocument,
-} from "@/lib/library/incidents";
+import type { IncidentDetail, IncidentRef } from "@/lib/library/incidents";
 import type { PatternPriority } from "@/lib/library/pattern-filters";
 import type { IncidentTab } from "./IncidentPanel";
 import type { MoreMenuItem } from "./MoreMenu";
@@ -14,10 +10,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import styled from "styled-components";
-import {
-  recordAccidentVisit,
-  removeIncidentSource,
-} from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
+import { recordAccidentVisit } from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
 import { formatTimeAgo } from "@/app/(authenticated)/(approved)/admin/sources/view";
 import { formatShortDate } from "@/app/(authenticated)/(approved)/admin/users/view";
 import {
@@ -107,6 +100,8 @@ export default function PatternView({
   const searchParams = useSearchParams();
   const { toast, showToast, holdToast } = useToast();
   const [isPending, startTransition] = useTransition();
+  // Archived patterns are read-only until restored.
+  const canEdit = isAdmin && !pattern.archived;
   const edit = useEditMode({
     initial: {
       title: pattern.title,
@@ -275,18 +270,6 @@ export default function PatternView({
     });
   };
 
-  const removeSource = (document: SourceDocument) =>
-    startTransition(async () => {
-      setPanelError(null);
-      const result = await removeIncidentSource(document.id);
-      if (!result.ok) {
-        setPanelError(result.message);
-        return;
-      }
-      setTab("sources");
-      setPanelParams({ incident: document.itemId });
-    });
-
   const restore = (previousStatus: string | null) =>
     startTransition(async () => {
       const result = await restorePattern(pattern.id, previousStatus);
@@ -333,7 +316,7 @@ export default function PatternView({
     },
   ];
   // Restoring belongs in the library's Archived view; here only Undo.
-  if (isAdmin && !pattern.archived) {
+  if (canEdit) {
     menuItems.push({
       label: "Archive pattern",
       danger: true,
@@ -390,7 +373,7 @@ export default function PatternView({
             <Title id="pattern-title">{pattern.title}</Title>
           )}
           <Meta>
-            {isAdmin && !pattern.archived ? (
+            {canEdit ? (
               <PriorityMenu
                 busy={isPending}
                 onChange={changePriority}
@@ -412,12 +395,12 @@ export default function PatternView({
             <BookmarkIcon filled={false} />
             <span>Save to group</span>
           </HeaderButton>
-          {isAdmin && (
+          {canEdit && (
             <EditButton
               $active={edit.editing}
               aria-label="Edit"
               aria-pressed={edit.editing}
-              onClick={edit.editing ? edit.cancel : edit.start}
+              onClick={edit.toggle}
               type="button"
             >
               <Image src={EditIcon} alt="" width={16} height={16} />
@@ -583,7 +566,7 @@ export default function PatternView({
             No incidents in this pattern yet.
           </Muted>
         )}
-        {isAdmin && (
+        {canEdit && (
           <ChecklistPopover
             busy={isPending}
             checkedIds={incidents.map(incident => incident.id)}
@@ -622,8 +605,7 @@ export default function PatternView({
             if (!id) setTab("sources");
             setPanelParams({ incident: selected.id, source: id ?? undefined });
           }}
-          onRemoveFromPattern={removeFromPattern}
-          onRemoveSource={removeSource}
+          onRemoveFromPattern={canEdit ? removeFromPattern : undefined}
           onStep={step}
           onTabChange={setTab}
           patternId={pattern.id}

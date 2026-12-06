@@ -6,17 +6,14 @@ import type {
   IncidentRef,
   SourceDocument,
 } from "@/lib/library/incidents";
-import type { SubmitEvent } from "react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import styled, { css } from "styled-components";
 import {
-  addIncidentSource,
   findPatterns,
   recordAccidentVisit,
-  removeIncidentSource,
   setIncidentPatterns,
   updateIncident,
 } from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
@@ -59,12 +56,8 @@ import {
 import { sourceDomain } from "@/lib/library/rows";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import COLORS from "@/styles/colors";
-import { atlasFieldBox } from "@/styles/controls";
 
 const COMING_SOON = "Coming soon";
-// Past this many sources, the rest fold into a "N more" card.
-const MAX_CARDS = 6;
-const SHOWN_WHEN_FOLDED = 5;
 
 const ago = (iso: string | null, nowIso: string) => {
   if (!iso) return null;
@@ -119,23 +112,12 @@ export default function AccidentView({
       ...(incident.typeValue ? [incident.typeValue] : []),
     ]),
   ].map(value => ({ value, label: formatIncidentType(value) ?? value }));
-  const [panelError, setPanelError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [link, setLink] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-  // The link being read, shown as a card until the page refreshes.
-  const [reading, setReading] = useState<string | null>(null);
-  const linkRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void recordAccidentVisit(incident.id).catch(error =>
       console.error("Unable to record incident visit", error),
     );
   }, [incident.id]);
-
-  useEffect(() => {
-    if (adding) linkRef.current?.focus();
-  }, [adding]);
 
   const documentId = searchParams.get("source");
   const document =
@@ -153,7 +135,6 @@ export default function AccidentView({
   };
 
   const openSource = (id: string) => {
-    setPanelError(null);
     setSourceParam(id);
   };
 
@@ -180,40 +161,6 @@ export default function AccidentView({
     );
   }, [documentId, document, isPending]);
 
-  const addSource = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const value = link.trim();
-    if (!value) return;
-    setAddError(null);
-    setReading(value);
-    startTransition(async () => {
-      const result = await addIncidentSource(incident.id, value);
-      setReading(null);
-      if (!result.ok) {
-        setAddError(result.message);
-        return;
-      }
-      setLink("");
-      setAdding(false);
-      showToast("Source added");
-    });
-  };
-
-  const removeSource = (source: SourceDocument) =>
-    startTransition(async () => {
-      setPanelError(null);
-      const result = await removeIncidentSource(source.id);
-      if (!result.ok) {
-        setPanelError(result.message);
-        return;
-      }
-      const index = incident.sources.findIndex(item => item.id === source.id);
-      const next =
-        incident.sources[index + 1] ?? incident.sources[index - 1] ?? null;
-      setSourceParam(next?.id ?? null);
-      showToast("Source removed");
-    });
-
   const changePatterns = (add: string[], remove: string[]) =>
     startTransition(async () => {
       const result = await setIncidentPatterns(incident.id, add, remove);
@@ -221,10 +168,17 @@ export default function AccidentView({
         showToast(result.message);
         return;
       }
+      const { added, removed } = result;
+      const parts = [
+        added && `added to ${added === 1 ? "1 pattern" : `${added} patterns`}`,
+        removed &&
+          `removed from ${removed === 1 ? "1 pattern" : `${removed} patterns`}`,
+      ].filter(Boolean);
+      const message = parts.join(", ");
       showToast(
-        add.length && !remove.length
-          ? `Added to ${add.length === 1 ? "1 pattern" : `${add.length} patterns`}`
-          : "Patterns updated",
+        message
+          ? message.charAt(0).toUpperCase() + message.slice(1)
+          : "Nothing changed. A pattern may have been archived.",
       );
     });
 
@@ -248,10 +202,6 @@ export default function AccidentView({
   ];
 
   const sources = incident.sources;
-  const folded = sources.length > MAX_CARDS;
-  const shown = folded ? sources.slice(0, SHOWN_WHEN_FOLDED) : sources;
-  const hidden = folded ? sources.slice(SHOWN_WHEN_FOLDED) : [];
-  const compact = shown.length + (folded ? 1 : 0) > 3;
 
   const facts: [string, string][] = [
     ["Type", incident.type ?? "—"],
@@ -301,7 +251,7 @@ export default function AccidentView({
               $active={edit.editing}
               aria-label="Edit"
               aria-pressed={edit.editing}
-              onClick={edit.editing ? edit.cancel : edit.start}
+              onClick={edit.toggle}
               type="button"
             >
               <Image src={EditIcon} alt="" width={16} height={16} />
@@ -318,10 +268,9 @@ export default function AccidentView({
       <Space $height={28} />
       <section aria-label="Sources">
         <Cards>
-          {shown.map(source => (
+          {sources.map(source => (
             <SourceCard
               key={source.id}
-              $compact={compact}
               $selected={source.id === documentId}
               aria-current={source.id === documentId || undefined}
               data-source-id={source.id}
@@ -337,87 +286,18 @@ export default function AccidentView({
                   ? "PDF"
                   : sourceDomain(source.url, source.url)}
               </Site>
-              <CardTitle $compact={compact}>
+              <CardTitle>
                 {source.title?.trim() || sourceDomain(source.url, source.url)}
               </CardTitle>
               <CardMeta>{cardLine(source, now) || "Source"}</CardMeta>
             </SourceCard>
           ))}
-          {reading && (
-            <SourceCard as="div" $compact={compact} aria-live="polite">
-              <Site>
-                <SourceIcon domain={sourceDomain(reading, reading)} />
-                <Truncate>{reading}</Truncate>
-              </Site>
-              <CardTitle $compact={compact} $reading>
-                Adding…
-              </CardTitle>
-            </SourceCard>
-          )}
-          {folded && (
-            <MoreCard
-              aria-label={`${hidden.length} more sources`}
-              onClick={() => openSource(hidden[0].id)}
-              type="button"
-            >
-              <Stack aria-hidden="true">
-                {hidden.slice(0, 3).map(source => (
-                  <SourceIcon
-                    key={source.id}
-                    domain={sourceDomain(source.url, source.url)}
-                    name={source.publisher}
-                  />
-                ))}
-              </Stack>
-              {hidden.length} more
-            </MoreCard>
-          )}
           {isAdmin && (
-            <AddCard
-              aria-expanded={adding}
-              onClick={() => {
-                setAdding(current => !current);
-                setAddError(null);
-              }}
-              type="button"
-            >
+            <AddCard title={COMING_SOON} type="button">
               + Add source
             </AddCard>
           )}
-          {!sources.length && !reading && (
-            <NoSources>No sources yet.</NoSources>
-          )}
         </Cards>
-        {adding && (
-          <AddForm noValidate onSubmit={addSource}>
-            <LinkField
-              ref={linkRef}
-              aria-describedby={addError ? "add-source-error" : undefined}
-              aria-invalid={Boolean(addError)}
-              aria-label="Source link"
-              disabled={isPending && Boolean(reading)}
-              inputMode="url"
-              onChange={event => setLink(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === "Escape") {
-                  setAdding(false);
-                  setAddError(null);
-                }
-              }}
-              placeholder="Paste a link"
-              type="url"
-              value={link}
-            />
-            <UploadButton title={COMING_SOON} type="button">
-              Upload PDF
-            </UploadButton>
-            {addError && (
-              <AddError id="add-source-error" role="alert">
-                {addError}
-              </AddError>
-            )}
-          </AddForm>
-        )}
       </section>
       <Space $height={24} />
       {edit.editing ? (
@@ -530,16 +410,11 @@ export default function AccidentView({
       </section>
       {document && (
         <SourcePanel
-          busy={isPending}
           document={document}
-          error={panelError}
           evidenceUses={evidenceUses}
           incident={incident}
-          isAdmin={isAdmin}
           nowIso={now}
           onClose={closePanel}
-          onOpenDocument={id => (id ? openSource(id) : closePanel())}
-          onRemoveSource={removeSource}
         />
       )}
       {edit.editing && (
@@ -583,12 +458,12 @@ const cardBase = css`
   text-align: left;
 `;
 
-const SourceCard = styled.button<{ $compact: boolean; $selected?: boolean }>`
+const SourceCard = styled.button<{ $selected?: boolean }>`
   ${cardBase}
   display: flex;
-  flex: ${({ $compact }) => ($compact ? "1 1 120px" : "1 1 200px")};
+  flex: 1 1 200px;
   flex-direction: column;
-  max-width: ${({ $compact }) => ($compact ? "none" : "340px")};
+  max-width: 340px;
   gap: 8px;
   min-width: 0;
   padding: 14px;
@@ -620,61 +495,17 @@ const Site = styled.span`
   white-space: nowrap;
 `;
 
-const Truncate = styled.span`
-  overflow: hidden;
-  text-overflow: ellipsis;
-`;
-
-const CardTitle = styled.span<{ $compact: boolean; $reading?: boolean }>`
+const CardTitle = styled.span`
   max-width: 100%;
-  color: ${({ $reading }) =>
-    $reading ? COLORS.rdActionText : COLORS.rdTextInk};
+  color: ${COLORS.rdTextInk};
   font-size: 14px;
   font-weight: 500;
-  ${({ $compact }) =>
-    $compact
-      ? css`
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        `
-      : css`
-          overflow-wrap: anywhere;
-        `}
+  overflow-wrap: anywhere;
 `;
 
 const CardMeta = styled.span`
   color: ${COLORS.rdTextSubtle};
   font-size: 12.5px;
-`;
-
-const MoreCard = styled.button`
-  ${cardBase}
-  display: flex;
-  flex: 0 0 110px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 94px;
-  border: 0;
-  background: ${COLORS.atlasPanel};
-  color: ${COLORS.rdTextBody};
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-
-  &:hover {
-    background: ${COLORS.rdTintNeutral};
-  }
-`;
-
-const Stack = styled.span`
-  display: flex;
-
-  & > span + span {
-    margin-left: -5px;
-  }
 `;
 
 const AddCard = styled.button`
@@ -691,8 +522,7 @@ const AddCard = styled.button`
   font-weight: 500;
   cursor: pointer;
 
-  &:hover,
-  &[aria-expanded="true"] {
+  &:hover {
     background: ${COLORS.rdPanelRail};
   }
 
@@ -700,46 +530,6 @@ const AddCard = styled.button`
     outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
-`;
-
-const NoSources = styled.p`
-  align-self: center;
-  color: ${COLORS.rdTextSubtle};
-  font-size: 13.5px;
-`;
-
-const AddForm = styled.form`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-`;
-
-const LinkField = styled.input`
-  ${atlasFieldBox}
-  flex: 1;
-  min-width: 200px;
-  padding: 7px 12px;
-  border-radius: 999px;
-`;
-
-const UploadButton = styled.button`
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: ${COLORS.rdTintNeutral};
-  color: ${COLORS.rdTextBody};
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: default;
-`;
-
-const AddError = styled.p`
-  flex-basis: 100%;
-  color: ${COLORS.atlasDangerText};
-  font-size: 13px;
 `;
 
 const Summary = styled.p`

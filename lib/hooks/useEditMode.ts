@@ -55,6 +55,12 @@ export default function useEditMode<T extends Record<string, string>>({
     setEditing(false);
   };
 
+  // The Edit button again: with changes, ask first, like leaving does.
+  const toggle = () => {
+    if (!editing) start();
+    else guard.guard(stop);
+  };
+
   const save = (afterSave?: () => void) =>
     startSaving(async () => {
       setError(null);
@@ -91,7 +97,7 @@ export default function useEditMode<T extends Record<string, string>>({
     error,
     leaving: guard.leaving,
     leaveMessage: leaveMessage(changed.map(key => labels[key])),
-    start,
+    toggle,
     cancel: stop,
     save: () => save(),
     saveAndLeave: () => save(() => guard.leave(true)),

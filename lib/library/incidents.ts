@@ -14,12 +14,10 @@ export type SourceDocument = {
   itemId: string;
   url: string;
   title: string | null;
-  description: string | null;
   docType: string | null;
   format: "web" | "pdf";
   publishedAt: string | null;
-  addedAt: string;
-  addedBy: string | null;
+  addedAt: string | null;
   publisher: string | null;
   credibility: Credibility | null;
 };

@@ -169,45 +169,6 @@ export const accidents = pgTable(
   ],
 ).enableRLS();
 
-export const sourceFormats = ["web", "pdf"] as const;
-
-// Every document backing an incident. The incident's own source_id and
-// source_url stay as its lead source, which ingestion still writes.
-export const itemSources = pgTable(
-  "item_sources",
-  {
-    id: uuid().defaultRandom().primaryKey(),
-    itemId: uuid("item_id")
-      .notNull()
-      .references(() => accidents.itemId, { onDelete: "cascade" }),
-    // The site this document came from, when it's one we track.
-    sourceId: uuid("source_id").references(() => sources.sourceId, {
-      onDelete: "set null",
-    }),
-    url: varchar().notNull(),
-    title: varchar(),
-    description: text(),
-    docType: varchar("doc_type"),
-    format: varchar({ enum: sourceFormats }).default("web").notNull(),
-    publishedAt: timestamp("published_at", {
-      withTimezone: true,
-      mode: "string",
-    }),
-    addedAt: timestamp("added_at", { withTimezone: true, mode: "string" })
-      .defaultNow()
-      .notNull(),
-    // Null when the crawler added it.
-    addedBy: uuid("added_by").references(() => users.userId, {
-      onDelete: "set null",
-    }),
-  },
-  table => [
-    uniqueIndex("item_sources_item_url_unique").on(table.itemId, table.url),
-    index("item_sources_url_idx").on(table.url),
-    check("item_sources_format_check", sql`${table.format} IN ('web', 'pdf')`),
-  ],
-).enableRLS();
-
 export const sources = pgTable(
   "sources",
   {

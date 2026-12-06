@@ -4,6 +4,7 @@ import type { PatternPriority } from "@/lib/library/pattern-filters";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { notArchived } from "@/db/queries/patterns";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
 import { accidents, patterns } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
@@ -15,7 +16,8 @@ import { isUuid } from "@/lib/validation/uuid";
 export type PatternActionResult = { ok: true } | { ok: false; message: string };
 
 const failed = (message: string) => ({ ok: false as const, message });
-const NOT_FOUND = failed("This pattern no longer exists.");
+// Also the answer for archived patterns, which can't be changed.
+const NOT_FOUND = failed("This pattern no longer exists or is archived.");
 
 const uuidArray = (ids: string[]) =>
   sql`array[${sql.join(
@@ -51,7 +53,7 @@ export async function setPatternPriority(
     const [updated] = await db
       .update(patterns)
       .set({ priority, updatedAt: sql`now()` })
-      .where(eq(patterns.patternId, patternId))
+      .where(and(eq(patterns.patternId, patternId), notArchived))
       .returning({ id: patterns.patternId });
     if (!updated) return NOT_FOUND;
   } catch (error) {
@@ -102,7 +104,7 @@ export async function updatePatternIncidents(
         )`,
         updatedAt: sql`now()`,
       })
-      .where(eq(patterns.patternId, patternId))
+      .where(and(eq(patterns.patternId, patternId), notArchived))
       .returning({ id: patterns.patternId });
     if (!updated) return NOT_FOUND;
   } catch (error) {
@@ -159,7 +161,7 @@ export async function updatePattern(
     const [updated] = await db
       .update(patterns)
       .set({ ...values, updatedAt: sql`now()` })
-      .where(eq(patterns.patternId, patternId))
+      .where(and(eq(patterns.patternId, patternId), notArchived))
       .returning({ id: patterns.patternId });
     if (!updated) return NOT_FOUND;
   } catch (error) {

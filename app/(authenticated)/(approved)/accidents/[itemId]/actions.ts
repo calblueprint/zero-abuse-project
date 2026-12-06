@@ -2,30 +2,15 @@
 
 import type { PatternPriority } from "@/lib/library/pattern-filters";
 import { revalidatePath } from "next/cache";
-import { and, asc, count, desc, eq, ilike, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { notArchived } from "@/db/queries/patterns";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
-import { accidents, itemSources, patterns, sources } from "@/db/schema";
+import { accidents, patterns } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
-import { linkTitle, normalizeSourceUrl } from "@/lib/library/source-links";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import { isUuid } from "@/lib/validation/uuid";
-
-// The tracked site a link comes from, matched by host ("www." ignored).
-async function siteForUrl(url: string, client: Pick<typeof db, "select"> = db) {
-  const host = new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
-  const [site] = await client
-    .select({ id: sources.sourceId })
-    .from(sources)
-    .where(
-      sql`lower(regexp_replace(${sources.baseUrl}, '^https?://(www[.])?([^/:?#]+).*$', '\\2', 'i')) = ${host}`,
-    )
-    .orderBy(asc(sources.tier))
-    .limit(1);
-  return site?.id ?? null;
-}
 
 export type IncidentChanges = {
   title?: string;
@@ -90,7 +75,11 @@ export async function updateIncident(
     const time = /^\d{4}-\d{2}-\d{2}$/.test(date)
       ? Date.parse(`${date}T00:00:00Z`)
       : NaN;
-    if (!Number.isFinite(time)) {
+    // Date.parse rolls 31 Feb over into March; refuse instead.
+    if (
+      !Number.isFinite(time) ||
+      new Date(time).toISOString().slice(0, 10) !== date
+    ) {
       return { ok: false, message: "Enter a valid date." };
     }
     values.publishedAt = new Date(time).toISOString();
@@ -123,162 +112,11 @@ export async function recordAccidentVisit(itemId: string): Promise<void> {
   }
 }
 
-export type SourceRemovalResult = { ok: true } | { ok: false; message: string };
-
 function revalidateIncident(itemId: string) {
   revalidatePath(`/accidents/${itemId}`);
   revalidatePath("/patterns/[patternId]", "page");
   revalidatePath("/library");
-}
-
-// An incident keeps at least one source. Removing its lead source hands that
-// role to the most credible one left.
-export async function removeIncidentSource(
-  itemSourceId: string,
-): Promise<SourceRemovalResult> {
-  await requireAdmin();
-  if (!isUuid(itemSourceId)) {
-    return { ok: false, message: "This source no longer exists." };
-  }
-
-  try {
-    const outcome = await db.transaction(async tx => {
-      const [document] = await tx
-        .select({ itemId: itemSources.itemId, url: itemSources.url })
-        .from(itemSources)
-        .where(eq(itemSources.id, itemSourceId))
-        .for("update");
-      if (!document) return "missing";
-
-      // Locks the incident, so two removals can't both pass the count.
-      const [incident] = await tx
-        .select({ sourceUrl: accidents.sourceUrl })
-        .from(accidents)
-        .where(eq(accidents.itemId, document.itemId))
-        .for("update");
-      const [{ total }] = await tx
-        .select({ total: count() })
-        .from(itemSources)
-        .where(eq(itemSources.itemId, document.itemId));
-      if (!incident) return "missing";
-      if (total <= 1) return "last";
-
-      await tx.delete(itemSources).where(eq(itemSources.id, itemSourceId));
-
-      const changes: Partial<typeof accidents.$inferInsert> = {
-        editedAt: new Date().toISOString(),
-      };
-      if (incident.sourceUrl === document.url) {
-        const [next] = await tx
-          .select({ url: itemSources.url, sourceId: itemSources.sourceId })
-          .from(itemSources)
-          .leftJoin(sources, eq(itemSources.sourceId, sources.sourceId))
-          .where(
-            and(
-              eq(itemSources.itemId, document.itemId),
-              ne(itemSources.id, itemSourceId),
-            ),
-          )
-          .orderBy(asc(sources.tier), asc(itemSources.addedAt))
-          .limit(1);
-        changes.sourceUrl = next.url;
-        // source_id can't be empty: keep the old site if the new link's
-        // site isn't one we track.
-        const siteId = next.sourceId ?? (await siteForUrl(next.url, tx));
-        if (siteId) changes.sourceId = siteId;
-      }
-      await tx
-        .update(accidents)
-        .set(changes)
-        .where(eq(accidents.itemId, document.itemId));
-      return document.itemId;
-    });
-
-    if (outcome === "missing") {
-      return { ok: false, message: "This source no longer exists." };
-    }
-    if (outcome === "last") {
-      return {
-        ok: false,
-        message: "An incident needs at least one source. Add another first.",
-      };
-    }
-    revalidateIncident(outcome);
-    return { ok: true };
-  } catch (error) {
-    console.error("Unable to remove incident source:", error);
-    return { ok: false, message: "Couldn't remove the source. Try again." };
-  }
-}
-
-export type AddSourceResult =
-  { ok: true; id: string } | { ok: false; message: string };
-
-// Paste a link to add it as evidence, titled by its address. The page itself
-// isn't fetched.
-export async function addIncidentSource(
-  itemId: string,
-  link: string,
-): Promise<AddSourceResult> {
-  const user = await requireAdmin();
-  const url = typeof link === "string" ? normalizeSourceUrl(link) : null;
-  if (!isUuid(itemId)) {
-    return { ok: false, message: "This incident no longer exists." };
-  }
-  if (!url) {
-    return {
-      ok: false,
-      message: "Paste a full link, starting with http:// or https://.",
-    };
-  }
-
-  try {
-    const [existing] = await db
-      .select({ id: itemSources.id })
-      .from(itemSources)
-      .where(and(eq(itemSources.itemId, itemId), eq(itemSources.url, url)));
-    if (existing) {
-      return { ok: false, message: "That link is already a source here." };
-    }
-
-    const siteId = await siteForUrl(url);
-
-    const inserted = await db.transaction(async tx => {
-      const [row] = await tx
-        .insert(itemSources)
-        .values({
-          itemId,
-          url,
-          sourceId: siteId,
-          title: linkTitle(url),
-          format: /\.pdf$/i.test(new URL(url).pathname) ? "pdf" : "web",
-          addedBy: user.userId,
-        })
-        .onConflictDoNothing()
-        .returning({ id: itemSources.id });
-      if (!row) return null;
-
-      const [incident] = await tx
-        .update(accidents)
-        .set({ editedAt: new Date().toISOString() })
-        .where(eq(accidents.itemId, itemId))
-        .returning({ id: accidents.itemId });
-      if (!incident) tx.rollback();
-      return row;
-    });
-    if (!inserted) {
-      return { ok: false, message: "That link is already a source here." };
-    }
-
-    revalidateIncident(itemId);
-    return { ok: true, id: inserted.id };
-  } catch (error) {
-    if ((error as Error)?.message?.includes("Rollback")) {
-      return { ok: false, message: "This incident no longer exists." };
-    }
-    console.error("Unable to add incident source:", error);
-    return { ok: false, message: "Couldn't add the source. Try again." };
-  }
+  revalidatePath("/accidents");
 }
 
 export type PatternOption = {
@@ -321,7 +159,7 @@ export async function findPatterns(query: string): Promise<PatternOption[]> {
 }
 
 export type PatternMembershipResult =
-  { ok: true } | { ok: false; message: string };
+  { ok: true; added: number; removed: number } | { ok: false; message: string };
 
 // Adds this incident to some patterns and takes it out of others, without
 // touching anyone else's changes to those patterns.
@@ -339,7 +177,7 @@ export async function setIncidentPatterns(
   ) {
     return { ok: false, message: "Choose patterns to change." };
   }
-  if (!add.length && !remove.length) return { ok: true };
+  if (!add.length && !remove.length) return { ok: true, added: 0, removed: 0 };
 
   const ids = (list: string[]) =>
     sql`array[${sql.join(
@@ -347,10 +185,13 @@ export async function setIncidentPatterns(
       sql`, `,
     )}]::uuid[]`;
 
+  // Archived or deleted patterns are skipped, so count what really changed.
+  let added = 0;
+  let removed = 0;
   try {
     await db.transaction(async tx => {
       if (add.length) {
-        await tx
+        const rows = await tx
           .update(patterns)
           .set({
             itemIds: sql`array_append(coalesce(${patterns.itemIds}, '{}'::uuid[]), ${itemId}::uuid)`,
@@ -363,10 +204,12 @@ export async function setIncidentPatterns(
               sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${itemId}::uuid)`,
               notArchived,
             ),
-          );
+          )
+          .returning({ id: patterns.patternId });
+        added = rows.length;
       }
       if (remove.length) {
-        await tx
+        const rows = await tx
           .update(patterns)
           .set({
             itemIds: sql`array_remove(${patterns.itemIds}, ${itemId}::uuid)`,
@@ -378,7 +221,9 @@ export async function setIncidentPatterns(
               sql`${itemId}::uuid = any(${patterns.itemIds})`,
               notArchived,
             ),
-          );
+          )
+          .returning({ id: patterns.patternId });
+        removed = rows.length;
       }
     });
   } catch (error) {
@@ -388,5 +233,5 @@ export async function setIncidentPatterns(
 
   revalidateIncident(itemId);
   revalidatePath("/");
-  return { ok: true };
+  return { ok: true, added, removed };
 }
