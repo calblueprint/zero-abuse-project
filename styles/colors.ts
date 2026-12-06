@@ -82,6 +82,21 @@ const COLORS = {
   rdTextQuiet: "#52525B",
   rdEmptyBorder: "#E7E7EA",
   rdFocusBorder: "#99B5ED",
+
+  atlasMenuDivider: "#EEEEF0",
+  atlasPanel: "#F7F7F8",
+  atlasFocus: "#2F66D6",
+  atlasSelected: "#EEF2FB",
+  atlasDanger: "#D64B35",
+  atlasDangerText: "#B42318",
+  atlasWarningTint: "#FFF7E6",
+  atlasWarningText: "#A15C00",
+
+  tagBlueTint: "#D3E5EF",
+  tagBlueText: "#183347",
+  tagYellowText: "#402C1B",
+  tagRedTint: "#FFE2DD",
+  tagRedText: "#5D1715",
 };
 
 export default COLORS;
