@@ -166,6 +166,18 @@ export function useLibraryState(
     if (announce) showToast(`Restored ${countLabel(refs)}`);
   };
 
+  /** Adds a newly created pattern or incident to the top of its list. */
+  const addRow = (row: LibraryRow) => {
+    const view = VIEW_OF[row.kind];
+    setRowsByView(current => ({ ...current, [view]: [row, ...current[view]] }));
+    showToast(`Created ${row.title}`, () =>
+      setRowsByView(current => ({
+        ...current,
+        [view]: current[view].filter(existing => existing.id !== row.id),
+      })),
+    );
+  };
+
   /** Removes items from the page. TODO(backend): delete them for everyone. */
   const deleteForever = (refs: ItemRef[]) => {
     const keys = new Set(refs.map(itemKey));
@@ -184,6 +196,7 @@ export function useLibraryState(
     toast,
     dismissToast,
     actions: {
+      addRow,
       markRead,
       setSaved,
       updateGroups,

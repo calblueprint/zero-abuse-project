@@ -7,12 +7,15 @@ import { useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
 import PlusIcon from "@/assets/icons/research-library/plus.svg";
+import { newIncidentRow, newPatternRow } from "@/lib/research-library/create";
 import {
   emptyFilters,
   writeFilterParams,
 } from "@/lib/research-library/filters";
 import COLORS from "@/styles/colors";
 import { onest } from "@/styles/fonts";
+import AddIncidentDialog from "./AddIncidentDialog";
+import CreatePatternDialog from "./CreatePatternDialog";
 import LibraryPanel from "./LibraryPanel";
 import UndoToast from "./UndoToast";
 import { useLibraryState } from "./useLibraryState";
@@ -51,6 +54,7 @@ export default function ResearchLibraryView({
   const [view, setView] = useState<LibraryView>(initialView);
   // A search carried over by "Search incidents for …" / "Search everywhere".
   const [carriedSearch, setCarriedSearch] = useState("");
+  const [creating, setCreating] = useState<LibraryView | null>(null);
   // Both views share one store, so saving, grouping and archiving stay in
   // sync and the Archived tab can list patterns and incidents together.
   const { rowsByView, groups, toast, dismissToast, actions } = useLibraryState(
@@ -95,8 +99,7 @@ export default function ResearchLibraryView({
               </ViewButton>
             ))}
           </ViewSwitch>
-          {/* TODO: Open the create flow (Figma "3.4 create") when it exists. */}
-          <PrimaryAction type="button">
+          <PrimaryAction type="button" onClick={() => setCreating(view)}>
             <Image src={PlusIcon} alt="" width={14} height={14} />
             {current.newLabel}
           </PrimaryAction>
@@ -120,6 +123,26 @@ export default function ResearchLibraryView({
           selectView(view === "patterns" ? "incidents" : "patterns", query)
         }
         now={now}
+      />
+      {/* TODO(backend): Save created patterns and incidents. */}
+      <CreatePatternDialog
+        open={creating === "patterns"}
+        incidents={rowsByView.incidents.filter(row => !row.archived)}
+        onClose={() => setCreating(null)}
+        onCreate={input =>
+          actions.addRow(
+            newPatternRow({ id: crypto.randomUUID(), ...input }, new Date()),
+          )
+        }
+      />
+      <AddIncidentDialog
+        open={creating === "incidents"}
+        onClose={() => setCreating(null)}
+        onCreate={input =>
+          actions.addRow(
+            newIncidentRow({ id: crypto.randomUUID(), ...input }, new Date()),
+          )
+        }
       />
       <UndoToast toast={toast} onDismiss={dismissToast} />
     </Root>
