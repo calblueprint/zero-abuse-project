@@ -1,6 +1,5 @@
 import type { ItemLocation } from "@/lib/research-library/locations";
 import type { SearchParams } from "@/lib/validation/search-params";
-import AppShell, { Card } from "@/components/AppShell";
 import ResearchLibraryView from "@/components/research-library/ResearchLibraryView";
 import { getAccidents } from "@/db/queries/library";
 import { getEmergingPatterns } from "@/db/queries/patterns";
@@ -17,7 +16,7 @@ export default async function ResearchLibraryPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const user = await requireApprovedUser();
+  await requireApprovedUser();
   const params = await searchParams;
   // Everything is loaded and filtered in the page, which also gives the
   // filter panel its counts.
@@ -36,7 +35,8 @@ export default async function ResearchLibraryPage({
   }
   const initialView = params.view === "incidents" ? "incidents" : "patterns";
 
-  const view = (
+  // The sidebar shell comes from app/(authenticated)/(approved)/layout.tsx.
+  return (
     <ResearchLibraryView
       patterns={patterns.map(pattern => toPatternRow(pattern, now))}
       incidents={items.map(item =>
@@ -49,19 +49,5 @@ export default async function ResearchLibraryPage({
       initialFilters={parseFilters(params, initialView)}
       now={now.toISOString()}
     />
-  );
-
-  // TODO(app shell): When the new sidebar shell wraps every page from
-  // app/(authenticated)/(approved)/layout.tsx, delete the AppShell and Card
-  // below and `return view;` — ResearchLibraryView has no shell dependencies.
-  return (
-    <AppShell
-      firstName={user.firstName}
-      lastName={user.lastName}
-      email={user.email}
-      isAdmin={user.isAdmin}
-    >
-      <Card aria-label="Research library">{view}</Card>
-    </AppShell>
   );
 }
