@@ -12,18 +12,10 @@ export type SidebarIconName =
 
 export default function SidebarIcon({
   name,
-  active = false,
   size,
 }: {
   name: SidebarIconName;
-  active?: boolean;
   size?: number;
 }) {
-  const assetName =
-    name === "home" && !active
-      ? "home-inactive"
-      : name === "library" && active
-        ? "library-active"
-        : name;
-  return <AtlasIcon name={assetName} size={size} />;
+  return <AtlasIcon name={name} size={size} />;
 }
