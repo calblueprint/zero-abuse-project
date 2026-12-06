@@ -10,28 +10,43 @@ export type SourceRecord = {
   type: string | null;
   baseUrl: string | null;
   isActive: boolean;
+  // Supplied only when a crawl-outcome read interface is available.
+  crawlOutcome?: "healthy" | "delayed" | "failing" | null;
   // ISO strings, so the server and browser parse them the same way.
   lastCrawledAt: string | null;
   addedAt: string | null;
+  addedByName: string | null;
+  usageCount: number;
 };
 
-export const SOURCE_TABS = [
-  "needs-attention",
-  "all",
-  "active",
-  "inactive",
+export const SOURCE_TABS = ["all", "crawl-health", "paused"] as const;
+export const SOURCE_STATUSES = [
+  "healthy",
+  "delayed",
+  "failing",
+  "paused",
+  "not-crawled",
 ] as const;
+export type SourceStatus = (typeof SOURCE_STATUSES)[number];
+export const PAGE_SIZE = 9;
 
 export type SourceTab = (typeof SOURCE_TABS)[number];
 
-export const SOURCE_SORTS = ["last-crawled", "name", "tier", "added"] as const;
+export const SOURCE_SORTS = [
+  "problems-first",
+  "last-crawled",
+  "name",
+  "tier",
+  "added",
+] as const;
 
 export type SourceSort = (typeof SOURCE_SORTS)[number];
 
 export const SORT_LABELS: Record<SourceSort, string> = {
+  "problems-first": "Problems first",
   "last-crawled": "Last crawled",
   name: "Name",
-  tier: "Tier",
+  tier: "Credibility",
   added: "Recently added",
 };
 
@@ -41,10 +56,12 @@ export type SourceView = {
   sort: SourceSort;
   tiers: SourceTier[];
   types: SourceType[];
+  statuses: SourceStatus[];
+  page: number;
 };
 
 const DEFAULT_TAB: SourceTab = "all";
-const DEFAULT_SORT: SourceSort = "last-crawled";
+const DEFAULT_SORT: SourceSort = "problems-first";
 
 export function parseSourceView(params: SearchParams): SourceView {
   return {
@@ -53,6 +70,11 @@ export function parseSourceView(params: SearchParams): SourceView {
     sort: getAllowedValues(params, "sort", SOURCE_SORTS)[0] ?? DEFAULT_SORT,
     tiers: getAllowedValues(params, "tier", SOURCE_TIERS),
     types: getAllowedValues(params, "type", SOURCE_TYPES),
+    statuses: getAllowedValues(params, "status", SOURCE_STATUSES),
+    page: Math.max(
+      1,
+      Number.parseInt(getValues(params, "page")[0] ?? "1", 10) || 1,
+    ),
   };
 }
 
@@ -70,6 +92,10 @@ export function toQueryString(view: SourceView): string {
   SOURCE_TYPES.filter(type => view.types.includes(type)).forEach(type =>
     params.append("type", type),
   );
+  SOURCE_STATUSES.filter(status => view.statuses.includes(status)).forEach(
+    status => params.append("status", status),
+  );
+  if (view.page > 1) params.set("page", String(view.page));
 
   const query = params.toString();
   return query ? `?${query}` : "";
@@ -88,26 +114,36 @@ const plural = (count: number, unit: string) =>
   `${count} ${unit}${count === 1 ? "" : "s"}`;
 
 export type CrawlHealth = {
-  status: "healthy" | "delayed" | "not-crawled" | "paused";
+  status:
+    "healthy" | "delayed" | "failing" | "paused" | "not-crawled" | "unknown";
   label: string;
 };
 
-// TODO: Use crawl outcomes for health; last_crawled_at includes failed attempts.
-// Derived from last_crawled_at until the scraper reports crawl errors.
-// Sources are checked daily, so a crawl older than a day is overdue.
+// Presentation accepts verified outcomes when a backend read interface supplies them.
+// lastCrawledAt alone is an attempt timestamp, so its fallback never says Healthy.
 export function getCrawlHealth(source: SourceRecord, now: number): CrawlHealth {
-  if (!source.isActive) {
-    return { status: "paused", label: "Paused" };
+  if (!source.isActive) return { status: "paused", label: "Paused" };
+  if (source.crawlOutcome) {
+    const labels = {
+      healthy: "Healthy",
+      delayed: "Delayed",
+      failing: "Failing",
+    };
+    return { status: source.crawlOutcome, label: labels[source.crawlOutcome] };
   }
 
   if (!source.lastCrawledAt) {
     return { status: "not-crawled", label: "Not crawled yet" };
   }
 
-  const days = Math.floor((now - Date.parse(source.lastCrawledAt)) / DAY);
+  const lastAttempt = Date.parse(source.lastCrawledAt);
+  if (!Number.isFinite(lastAttempt)) {
+    return { status: "unknown", label: "Crawl outcome unavailable" };
+  }
+  const days = Math.floor((now - lastAttempt) / DAY);
 
   return days < 1
-    ? { status: "healthy", label: "Healthy" }
+    ? { status: "unknown", label: "Crawl outcome unavailable" }
     : { status: "delayed", label: `Delayed ${plural(days, "day")}` };
 }
 
@@ -128,11 +164,13 @@ const matchesTab: Record<
   SourceTab,
   (source: SourceRecord, now: number) => boolean
 > = {
-  "needs-attention": (source, now) =>
-    getCrawlHealth(source, now).status === "delayed",
   all: () => true,
-  active: source => source.isActive,
-  inactive: source => !source.isActive,
+  "crawl-health": (source, now) =>
+    source.isActive &&
+    ["failing", "delayed", "not-crawled"].includes(
+      getCrawlHealth(source, now).status,
+    ),
+  paused: source => !source.isActive,
 };
 
 // A fixed locale, so the server render and the browser agree on the order.
@@ -154,7 +192,7 @@ const tierRank = (source: SourceRecord) => {
 };
 
 const comparators: Record<
-  SourceSort,
+  Exclude<SourceSort, "problems-first">,
   (a: SourceRecord, b: SourceRecord) => number
 > = {
   "last-crawled": byDateDesc("lastCrawledAt"),
@@ -164,7 +202,7 @@ const comparators: Record<
 };
 
 // Search (name or URL; a pasted URL matches too) plus the Tier/Type filters.
-function matchSources(sources: SourceRecord[], view: SourceView) {
+function matchSources(sources: SourceRecord[], view: SourceView, now: number) {
   const query = view.q.trim().toLowerCase();
   // "https://www.fbi.gov/news/" → "fbi.gov/news", like displayUrl.
   const urlQuery = query
@@ -186,7 +224,11 @@ function matchSources(sources: SourceRecord[], view: SourceView) {
       (view.tiers.length === 0 ||
         view.tiers.some(tier => tier === source.tier)) &&
       (view.types.length === 0 ||
-        view.types.some(type => type === source.type)),
+        view.types.some(type => type === source.type)) &&
+      (view.statuses.length === 0 ||
+        view.statuses.includes(
+          getCrawlHealth(source, now).status as SourceStatus,
+        )),
   );
 }
 
@@ -199,7 +241,7 @@ export function applySourceView(
   view: SourceView,
   now: number,
 ) {
-  const matched = matchSources(sources, view);
+  const matched = matchSources(sources, view, now);
   const counts = Object.fromEntries(
     SOURCE_TABS.map(tab => [
       tab,
@@ -208,9 +250,36 @@ export function applySourceView(
   ) as Record<SourceTab, number>;
   const rows = matched
     .filter(source => matchesTab[view.tab](source, now))
-    .sort(comparators[view.sort]);
+    .sort(
+      view.sort === "problems-first"
+        ? (a, b) => {
+            const rank = (source: SourceRecord) => {
+              const status = getCrawlHealth(source, now).status;
+              return status === "failing"
+                ? 0
+                : status === "delayed"
+                  ? 1
+                  : status === "not-crawled"
+                    ? 2
+                    : status === "paused"
+                      ? 4
+                      : 3;
+            };
+            return rank(a) - rank(b) || byName(a, b);
+          }
+        : comparators[view.sort],
+    );
 
-  return { rows, counts };
+  const total = rows.length;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(view.page, pageCount);
+  return {
+    rows: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    counts,
+    total,
+    page,
+    pageCount,
+  };
 }
 
 // How many rows the view's tab would show, without sorting or tab counts.
@@ -219,7 +288,7 @@ export function countSourceView(
   view: SourceView,
   now: number,
 ) {
-  return matchSources(sources, view).filter(source =>
+  return matchSources(sources, view, now).filter(source =>
     matchesTab[view.tab](source, now),
   ).length;
 }

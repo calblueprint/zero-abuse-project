@@ -27,13 +27,14 @@ type SelectMenuProps = {
   name?: string;
   placeholder?: string;
   // "field" matches the form inputs; "pill" is the toolbar's "Sort ⌄" control.
-  variant?: "field" | "pill";
+  variant?: "field" | "pill" | "panel";
   // Visible prefix inside the pill, e.g. "Sort".
   pillLabel?: string;
   id?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
+  disabled?: boolean;
 };
 
 export default function SelectMenu({
@@ -49,11 +50,12 @@ export default function SelectMenu({
   "aria-labelledby": labelledBy,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
+  disabled = false,
 }: SelectMenuProps) {
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const selectedValue = value ?? uncontrolledValue;
   const selected = options.find(option => option.value === selectedValue);
-  const isField = variant === "field";
+  const isField = variant !== "pill";
   const popover = useAnchoredPopover({
     align: isField ? "start" : "end",
     matchWidth: isField,
@@ -117,18 +119,25 @@ export default function SelectMenu({
         {...popover.anchorProps}
         id={id}
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-labelledby={labelledBy && id ? `${labelledBy} ${id}` : undefined}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         $invalid={invalid}
+        $panel={variant === "panel"}
       >
         {isField ? (
           <>
             <FieldValue $placeholder={!selected}>
               {selected?.label ?? placeholder}
             </FieldValue>
-            <Image src={ChevronDownSmallIcon} alt="" width={12} height={12} />
+            <Image
+              src={ChevronDownSmallIcon}
+              alt=""
+              width={variant === "panel" ? 16 : 12}
+              height={variant === "panel" ? 16 : 12}
+            />
           </>
         ) : (
           <>
@@ -144,6 +153,7 @@ export default function SelectMenu({
         role="listbox"
         aria-labelledby={labelledBy}
         $minWidth={isField ? undefined : 200}
+        $panel={variant === "panel"}
         onKeyDown={handleListKeyDown}
       >
         {options.map((option, index) => {
@@ -158,6 +168,7 @@ export default function SelectMenu({
               role="option"
               tabIndex={-1}
               aria-selected={isSelected}
+              $panel={variant === "panel"}
               onClick={() => choose(option.value)}
             >
               <OptionText>
@@ -204,11 +215,26 @@ export const fieldBox = css<{ $invalid?: boolean }>`
   }
 `;
 
-const FieldTrigger = styled.button<{ $invalid?: boolean }>`
+const FieldTrigger = styled.button<{ $invalid?: boolean; $panel?: boolean }>`
   ${triggerReset}
   ${fieldBox}
   gap: 8px;
   width: 100%;
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      height: 37px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 17px;
+    `}
+
+  &:disabled {
+    background: #f4f4f5;
+    color: #71717a;
+    cursor: not-allowed;
+  }
 `;
 
 const FieldValue = styled.span<{ $placeholder: boolean }>`
@@ -244,21 +270,31 @@ const PillValue = styled.span`
   font-weight: 500;
 `;
 
-const Menu = styled.div<{ $minWidth?: number }>`
+const Menu = styled.div<{ $minWidth?: number; $panel?: boolean }>`
   ${popoverSurface}
   min-width: ${({ $minWidth }) => ($minWidth ? `${$minWidth}px` : "0")};
   padding: 8px;
   border-radius: 14px;
   box-shadow: 0 24px 32px rgba(0, 0, 0, 0.16);
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      padding: 6px;
+      border: 1px solid #e4e4e7;
+      border-radius: 10px;
+      box-shadow:
+        0 1px 1.5px rgba(0, 0, 0, 0.04),
+        0 8px 12px rgba(0, 0, 0, 0.08);
+    `}
 
   &:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: ${({ $panel }) => ($panel ? "1px" : "2px")};
   }
 `;
 
-const Option = styled.div`
+const Option = styled.div<{ $panel?: boolean }>`
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -266,6 +302,24 @@ const Option = styled.div`
   border-radius: 10px;
   cursor: pointer;
   outline: none;
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      min-height: 51px;
+      padding: 8px 10px;
+      border-radius: 8px;
+
+      & > div > span:first-child {
+        font-size: 13.5px;
+        line-height: 17px;
+      }
+
+      & > div > span:last-child:not(:first-child) {
+        color: #71717a;
+        font-size: 12.5px;
+        line-height: 16px;
+      }
+    `}
 
   &:hover,
   &:focus-visible,
