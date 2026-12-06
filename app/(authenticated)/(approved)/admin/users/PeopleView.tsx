@@ -515,6 +515,8 @@ export default function PeopleView({
 const Page = styled(Card)`
   gap: 20px;
   padding: 72px 60px 48px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   color: ${COLORS.atlasInk};
 
   @media (max-width: 760px) {
