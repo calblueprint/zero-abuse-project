@@ -2,12 +2,19 @@ import "server-only";
 import type { OnboardingFields } from "@/actions/onboarding/validation";
 import type { InitialUserAccess } from "@/lib/auth/access";
 import type { VerifiedAuthUser } from "@/lib/auth/user";
-import { eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { authUsers } from "drizzle-orm/supabase/rls";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 
 const approver = alias(users, "approver");
+const authAccountAlias = "auth_accounts";
+export const authAccounts = alias(authUsers, authAccountAlias);
+// Supabase owns this column; the Drizzle auth table omits it.
+export const authInvitedAt = sql<
+  string | null
+>`${sql.identifier(authAccountAlias)}."invited_at"::text`;
 
 export async function getUserProfile(userId: string) {
   const [row] = await db
@@ -31,6 +38,16 @@ export async function getUserProfile(userId: string) {
         ? null
         : `${approverFirstName} ${approverLastName}`,
   };
+}
+
+export async function isPendingInvite(userId: string) {
+  const [profile] = await db
+    .select({ invitedAt: authInvitedAt })
+    .from(users)
+    .innerJoin(authAccounts, eq(authAccounts.id, users.userId))
+    .where(and(eq(users.userId, userId), eq(users.onboardingComplete, false)))
+    .limit(1);
+  return Boolean(profile?.invitedAt);
 }
 
 export async function completeOnboarding(

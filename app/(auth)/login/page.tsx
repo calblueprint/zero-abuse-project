@@ -42,6 +42,17 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     );
   }
 
+  if (error === "invalid-invite-link") {
+    return (
+      <StatusBlock
+        title="Invite link expired"
+        description="This invite was used, cancelled or has expired. Ask an admin to send a new one."
+        primaryHref="/login"
+        primaryLabel="Back to log in"
+      />
+    );
+  }
+
   if (error === "invalid-auth-link") {
     return <VerificationExpired />;
   }

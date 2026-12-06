@@ -11,6 +11,7 @@ import CheckSuccessIcon from "@/assets/icons/check-success.svg";
 import MoreIcon from "@/assets/icons/more.svg";
 import PersonIcon from "@/assets/icons/person.svg";
 import ShieldIcon from "@/assets/icons/shield.svg";
+import CrawlIcon from "@/assets/icons/source-crawl.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import {
@@ -25,7 +26,16 @@ import PersonAvatar from "./PersonAvatar";
 import { accessStatus, displayName, formatShortDate, rowDate } from "./view";
 
 export type RowAction =
-  "approve" | "decline" | "restore" | "make-admin" | "remove-admin" | "revoke";
+  | "approve"
+  | "decline"
+  | "restore"
+  | "make-admin"
+  | "remove-admin"
+  | "revoke"
+  | "resend-invite"
+  | "cancel-invite";
+
+type RowConfirm = "decline" | "cancel-invite";
 
 type PersonRowProps = {
   person: PersonRecord;
@@ -48,7 +58,9 @@ export default function PersonRow({
   onOpen,
   onAction,
 }: PersonRowProps) {
-  const [confirm, setConfirm] = useState(false);
+  // Declining and cancelling an invite confirm in the row; revoking confirms
+  // in the panel (Figma).
+  const [confirm, setConfirm] = useState<RowConfirm | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(false);
@@ -66,7 +78,7 @@ export default function PersonRow({
 
   const cancel = () => {
     returnFocus.current = true;
-    setConfirm(false);
+    setConfirm(null);
   };
 
   const handleConfirmKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -98,7 +110,7 @@ export default function PersonRow({
             label: "Decline",
             icon: BanIcon,
             danger: true,
-            onSelect: () => setConfirm(true),
+            onSelect: () => setConfirm("decline"),
           },
         ];
       case "admin":
@@ -127,6 +139,21 @@ export default function PersonRow({
             onSelect: () => onOpen(person, "revoke"),
           },
         ];
+      case "invited":
+        return [
+          viewProfile,
+          {
+            label: "Resend invite",
+            icon: CrawlIcon,
+            onSelect: () => onAction("resend-invite", person),
+          },
+          {
+            label: "Cancel invite",
+            icon: BanIcon,
+            danger: true,
+            onSelect: () => setConfirm("cancel-invite"),
+          },
+        ];
       default:
         return [viewProfile];
     }
@@ -150,7 +177,7 @@ export default function PersonRow({
         <RequestActions>
           <AtlasTextButton
             aria-disabled={busy}
-            onClick={() => setConfirm(true)}
+            onClick={() => setConfirm("decline")}
             type="button"
           >
             Decline
@@ -187,7 +214,7 @@ export default function PersonRow({
             {name}
             {isSelf && " (you)"}
           </Name>
-          {person.email && <Sub>{person.email}</Sub>}
+          {person.email && name !== person.email && <Sub>{person.email}</Sub>}
         </Lines>
       </NameCell>
       <Lines>
@@ -205,7 +232,9 @@ export default function PersonRow({
             $span={tab === "requests" ? 2 : 3}
             onKeyDown={handleConfirmKeyDown}
           >
-            <Question>Decline?</Question>
+            <Question>
+              {confirm === "decline" ? "Decline?" : "Cancel this invite?"}
+            </Question>
             <CancelButton ref={cancelRef} onClick={cancel} type="button">
               Cancel
             </CancelButton>
@@ -213,12 +242,12 @@ export default function PersonRow({
               aria-disabled={busy}
               onClick={() => {
                 if (busy) return;
-                setConfirm(false);
-                onAction("decline", person);
+                setConfirm(null);
+                onAction(confirm, person);
               }}
               type="button"
             >
-              Decline
+              {confirm === "decline" ? "Decline" : "Cancel invite"}
             </AtlasDangerButton>
           </ConfirmCell>
         </>
