@@ -1,5 +1,6 @@
 import "server-only";
 import type { IntelligenceFilters } from "@/lib/library/filters";
+import type { ItemLocation } from "@/lib/library/locations";
 import {
   and,
   asc,
@@ -19,6 +20,7 @@ import {
 import { db } from "@/db";
 import { accidents, itemLocations, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
+import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 
 export type Accident = {
@@ -79,6 +81,10 @@ const beginningOfFollowingUtcDay = (date: Date) => {
   return followingDay;
 };
 
+export function getIncidentCount() {
+  return db.$count(accidents);
+}
+
 export const getAccidents = async (
   filters: IntelligenceFilters,
 ): Promise<Accident[]> => {
@@ -86,19 +92,9 @@ export const getAccidents = async (
   const conditions = [
     filters.search
       ? or(
-          ...[
-            accidents.title,
-            accidents.tldr,
-            sources.name,
-            accidents.exploitationType,
-            accidents.platform,
-            accidents.technology,
-            accidents.affectedPopulation,
-            accidents.offenderTactic,
-            accidents.geography,
-            accidents.intelType,
-            accidents.zapRelevance,
-          ].map(column => ilike(column, searchPattern)),
+          ...incidentSearchFields.map(field =>
+            ilike(accidentSelection[field], searchPattern),
+          ),
         )
       : undefined,
     filters.hasInvalidSourceIds ? sql`false` : undefined,
@@ -188,6 +184,24 @@ export const getAccidents = async (
     ),
   );
 };
+
+export async function getItemLocations(
+  itemIds: string[],
+): Promise<ItemLocation[]> {
+  if (!itemIds.length) return [];
+  return db
+    .select({
+      itemId: itemLocations.itemId,
+      countryCode: itemLocations.countryCode,
+      stateCode: itemLocations.stateCode,
+      countyName: itemLocations.countyName,
+      city: itemLocations.city,
+      regions: itemLocations.regions,
+      rawCountry: sql<string | null>`${itemLocations.rawExtracted}->>'country'`,
+    })
+    .from(itemLocations)
+    .where(sql`${itemLocations.itemId} = any(${sql.param(itemIds)}::uuid[])`);
+}
 
 export async function getAccidentSourceUrl(
   itemId: string,

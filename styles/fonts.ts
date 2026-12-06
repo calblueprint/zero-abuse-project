@@ -1,4 +1,4 @@
-import { DM_Sans, Raleway } from "next/font/google";
+import { DM_Sans, Onest, Raleway } from "next/font/google";
 
 export const raleway = Raleway({
   subsets: ["latin"],
@@ -8,4 +8,9 @@ export const raleway = Raleway({
 export const dmSans = DM_Sans({
   subsets: ["latin"],
   axes: ["opsz"],
+});
+
+export const onest = Onest({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });

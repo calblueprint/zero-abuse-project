@@ -31,9 +31,9 @@ export const PrimaryButton = styled(BaseButton)`
   }
 `;
 
-export const IconBox = styled.svg`
-  width: 20px;
-  height: 20px;
+const IconBox = styled.svg<{ $size: number }>`
+  width: ${p => p.$size}px;
+  height: ${p => p.$size}px;
   flex: none;
   fill: none;
   stroke: ${COLORS.secondaryText};
@@ -42,9 +42,9 @@ export const IconBox = styled.svg`
   stroke-linejoin: round;
 `;
 
-export const SmallIcon = styled.svg<{ $filled?: boolean }>`
-  width: 16px;
-  height: 16px;
+export const SmallIcon = styled.svg<{ $filled?: boolean; $size?: number }>`
+  width: ${p => p.$size ?? 16}px;
+  height: ${p => p.$size ?? 16}px;
   fill: ${p => (p.$filled ? COLORS.actionNavy : "none")};
   stroke: ${COLORS.secondaryText};
   stroke-width: 1.35;
@@ -76,10 +76,16 @@ export const Description = styled.p`
   line-height: 20px;
 `;
 
-export function ChevronIcon() {
+export function ChevronIcon({
+  size,
+  direction = "down",
+}: { size?: number; direction?: "down" | "right" } = {}) {
   return (
-    <SmallIcon viewBox="0 0 16 16">
-      <path d="m4 6 4 4 4-4" />
+    <SmallIcon $size={size} viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="m4 6 4 4 4-4"
+        transform={direction === "right" ? "rotate(-90 8 8)" : undefined}
+      />
     </SmallIcon>
   );
 }
@@ -123,9 +129,9 @@ export const SearchField = styled.label`
   }
 `;
 
-export function SearchIcon() {
+export function SearchIcon({ size = 20 }: { size?: number } = {}) {
   return (
-    <IconBox viewBox="0 0 24 24">
+    <IconBox $size={size} viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="10.8" cy="10.8" r="5.8" />
       <path d="m15.2 15.2 4.2 4.2" />
     </IconBox>
@@ -177,9 +183,9 @@ export const FilterFooter = styled.div`
   }
 `;
 
-export function SlidersIcon() {
+export function SlidersIcon({ size = 20 }: { size?: number } = {}) {
   return (
-    <IconBox viewBox="0 0 24 24">
+    <IconBox $size={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 7h16M4 17h16M9 4v6M15 14v6" />
     </IconBox>
   );

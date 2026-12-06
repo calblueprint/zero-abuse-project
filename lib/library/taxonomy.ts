@@ -1,4 +1,4 @@
-import taxonomy from "@/scripts/intelligence/taxonomy.json";
+import taxonomy from "../../scripts/intelligence/taxonomy.json" with { type: "json" };
 
 const INTELLIGENCE_TAXONOMY = {
   exploitationTypes: Object.values(taxonomy.exploitationTypes),

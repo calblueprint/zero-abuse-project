@@ -1,85 +1,57 @@
 "use client";
 
-import type { Accident, LibraryFilterOptions } from "@/db/queries/library";
-import type { IntelligenceFilters } from "@/lib/library/filters";
 import type {
-  EmergingPattern,
-  PatternFilters,
-} from "@/lib/library/pattern-filters";
-import { useEffect, useMemo, useState } from "react";
+  IntelligenceFilters,
+  LibraryFilters,
+} from "@/lib/library/filters";
+import type { EmergingPattern } from "@/lib/library/pattern-filters";
+import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import { recordPatternVisit } from "@/app/(authenticated)/(approved)/library/actions";
-import { Card } from "@/components/AppShell";
-import {
-  emptyPatternFilters,
-  matchesPatternFilters,
-  matchesPatternSearch,
-} from "@/lib/library/pattern-filters";
 import COLORS from "@/styles/colors";
-import AccidentsView from "./AccidentsView";
-import LibraryStatusTabs from "./LibraryStatusTabs";
+import { SoftButton } from "@/styles/controls";
+import { onest } from "@/styles/fonts";
+import LibraryPanel from "./LibraryPanel";
 import PatternCard from "./PatternCard";
-import PatternToolbar from "./PatternToolbar";
-import {
-  BaseButton,
-  CONTROL_BORDER,
-  PATTERN_COLUMNS,
-  PrimaryButton,
-} from "./styles";
 
-type Status =
-  "All patterns" | "Needs your review" | "Saved" | "Confirmed" | "Archived";
-const PAGE_SIZE = 4;
-const statusMatches = {
-  "All patterns": () => true,
-  "Needs your review": (pattern: EmergingPattern) =>
-    pattern.reviewStatus === "Needs review" && !pattern.archived,
-  Saved: (pattern: EmergingPattern) => pattern.saved && !pattern.archived,
-  Confirmed: (pattern: EmergingPattern) =>
-    pattern.reviewStatus === "Confirmed" && !pattern.archived,
-  Archived: (pattern: EmergingPattern) => pattern.archived,
-};
-const statusLabels = Object.keys(statusMatches) as Status[];
+const views = [
+  { value: "patterns", label: "Patterns" },
+  { value: "incidents", label: "Incidents" },
+] as const;
+
+function libraryHref(view: LibrarySection, search = "") {
+  const params = new URLSearchParams();
+  if (view === "incidents") params.set("view", "items");
+  if (search) params.set("q", search);
+  return params.size ? `/library?${params}` : "/library";
+}
 
 export default function LibraryView({
-  initialPatterns,
-  accidents,
-  itemFilters,
-  itemFilterOptions,
-  initialView = "patterns",
-  initialSearch = "",
-  openedPatternId,
-  newPatternsOnly = false,
-  referenceDate = new Date(),
+  view,
+  totals,
+  rows,
+  openedPattern,
+  newPatternsOnly,
+  initialSearch,
+  initialSort,
+  initialFilters,
+  now,
 }: {
-  initialPatterns: EmergingPattern[];
-  accidents: Accident[];
-  itemFilters: IntelligenceFilters;
-  itemFilterOptions: LibraryFilterOptions;
-  initialView?: "patterns" | "items";
-  initialSearch?: string;
-  openedPatternId?: string;
+  view: LibrarySection;
+  totals: Record<LibrarySection, number>;
+  rows: LibraryRow[];
+  openedPattern?: EmergingPattern;
   newPatternsOnly?: boolean;
-  referenceDate?: Date;
+  initialSearch: string;
+  initialSort: IntelligenceFilters["sort"];
+  initialFilters: LibraryFilters;
+  now: string;
 }) {
-  const [view, setView] = useState<"patterns" | "items">(initialView);
-  const [hasViewedItems, setHasViewedItems] = useState(initialView === "items");
-  function selectView(nextView: typeof view) {
-    const url = new URL(window.location.href);
-    if (nextView === "items") {
-      url.searchParams.set("view", "items");
-      setHasViewedItems(true);
-    } else {
-      url.searchParams.delete("view");
-    }
-    window.history.replaceState(null, "", url);
-    setView(nextView);
-  }
-
-  const [status, setStatus] = useState<Status>("All patterns");
-  const [sort, setSort] = useState<string>("Most recent");
-  const [search, setSearch] = useState(initialSearch);
+  const router = useRouter();
+  const openedPatternId = openedPattern?.id;
   useEffect(() => {
     if (openedPatternId) {
       void recordPatternVisit(openedPatternId).catch(error =>
@@ -87,291 +59,144 @@ export default function LibraryView({
       );
     }
   }, [openedPatternId]);
-  const [patterns, setPatterns] = useState(initialPatterns);
-  const [page, setPage] = useState(0);
-  const [appliedFilters, setAppliedFilters] =
-    useState<PatternFilters>(emptyPatternFilters);
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        statusLabels.map(label => [
-          label,
-          patterns.filter(statusMatches[label]).length,
-        ]),
-      ),
-    [patterns],
-  );
-  const searchedPatterns = useMemo(
-    () => patterns.filter(pattern => matchesPatternSearch(pattern, search)),
-    [patterns, search],
-  );
-  const filtered = useMemo(
-    () =>
-      searchedPatterns.filter(
-        pattern =>
-          statusMatches[status](pattern) &&
-          matchesPatternFilters(pattern, appliedFilters, referenceDate),
-      ),
-    [searchedPatterns, status, appliedFilters, referenceDate],
-  );
-  const sorted = useMemo(
-    () =>
-      [...filtered].sort((a, b) =>
-        sort === "Oldest"
-          ? (a.surfacedAt ?? "").localeCompare(b.surfacedAt ?? "")
-          : sort === "Most supporting accidents"
-            ? b.supportingItemCount - a.supportingItemCount
-            : (b.surfacedAt ?? "").localeCompare(a.surfacedAt ?? ""),
-      ),
-    [filtered, sort],
-  );
-  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const activePage = Math.min(page, totalPages - 1);
-  const visible = sorted.slice(
-    activePage * PAGE_SIZE,
-    (activePage + 1) * PAGE_SIZE,
-  );
-  const first = sorted.length ? activePage * PAGE_SIZE + 1 : 0;
-  const last = Math.min((activePage + 1) * PAGE_SIZE, sorted.length);
-  const setActiveStatus = (next: Status) => {
-    setStatus(next);
-    setPage(0);
-  };
-  const selectSort = (next: string) => {
-    setSort(next);
-    setPage(0);
-  };
-  // TODO: Persist saved patterns per user; local changes currently reset on reload.
-  const toggleSaved = (id: string) =>
-    setPatterns(current =>
-      current.map(p => (p.id === id ? { ...p, saved: !p.saved } : p)),
-    );
-  const applyFilters = (filters: PatternFilters) => {
-    setAppliedFilters(filters);
-    setStatus("All patterns");
-    setPage(0);
-  };
 
   return (
-    <Panel aria-labelledby="library-title">
-      <PageHeader>
-        <Title id="library-title">Library</Title>
-        <LibrarySwitch aria-label="Library view">
-          <SwitchOption
-            $active={view === "patterns"}
-            onClick={() => selectView("patterns")}
-            type="button"
-          >
-            Emerging patterns <MutedCount>{patterns.length}</MutedCount>
-          </SwitchOption>
-          <SwitchOption
-            $active={view === "items"}
-            onClick={() => selectView("items")}
-            type="button"
-          >
-            Accidents <MutedCount>{accidents.length}</MutedCount>
-          </SwitchOption>
-        </LibrarySwitch>
-        <HeaderSpacer />
-        {/* TODO: Open the pattern creation flow when it is implemented. */}
-        <PrimaryButton type="button">New pattern</PrimaryButton>
-      </PageHeader>
-      <div hidden={view !== "items"}>
-        {hasViewedItems && (
-          <AccidentsView
-            items={accidents}
-            filters={itemFilters}
-            options={itemFilterOptions}
-            action="/library"
-            showTitle={false}
-          />
-        )}
-      </div>
-      {view === "patterns" && (
-        <>
-          {(openedPatternId || newPatternsOnly) && (
-            <Link href="/library">Back to all patterns</Link>
-          )}
-          <PatternToolbar
-            patterns={searchedPatterns}
-            appliedFilters={appliedFilters}
-            onApply={applyFilters}
-            referenceDate={referenceDate}
-            searchInput={{
-              "aria-label": "Search emerging patterns",
-              placeholder: "Search emerging patterns",
-              value: search,
-              onChange: event => {
-                setSearch(event.target.value);
-                setPage(0);
-              },
-            }}
-            sort={sort}
-            onSortChange={selectSort}
-          />
-          <LibraryStatusTabs
-            label="Pattern status"
-            statuses={statusLabels}
-            status={status}
-            counts={counts}
-            onChange={setActiveStatus}
-          />
-          <Results aria-label="Emerging patterns">
-            <TableHeader>
-              <span>Emerging pattern</span>
-              <span>Supporting accidents</span>
-              <span>Priority</span>
-              <span>Review status</span>
-            </TableHeader>
-            {visible.map(pattern => (
-              <PatternCard
-                key={pattern.id}
-                isOpen={openedPatternId === pattern.id}
-                onToggleSaved={toggleSaved}
-                pattern={pattern}
-              />
+    <Root className={onest.className}>
+      <Header>
+        <Eyebrow>Research library</Eyebrow>
+        <HeadingRow>
+          <ViewSwitch as="nav" aria-label="Library view">
+            {views.map(option => (
+              <ViewButton
+                key={option.value}
+                href={libraryHref(option.value)}
+                aria-current={option.value === view ? "page" : undefined}
+                $active={option.value === view}
+              >
+                <ViewLabel>{option.label}</ViewLabel>
+                <ViewCount>{totals[option.value]}</ViewCount>
+              </ViewButton>
             ))}
-            {!visible.length && (
-              <EmptyState>No patterns in this view.</EmptyState>
-            )}
-          </Results>
-          <Pagination>
-            <PaginationText>
-              Showing {first} to {last} of {sorted.length}
-            </PaginationText>
-            <SecondaryButton
-              disabled={activePage === 0}
-              onClick={() => setPage(Math.max(0, activePage - 1))}
-              type="button"
-            >
-              Previous
-            </SecondaryButton>
-            <SecondaryButton
-              disabled={activePage >= totalPages - 1}
-              onClick={() => setPage(Math.min(totalPages - 1, activePage + 1))}
-              type="button"
-            >
-              Next
-            </SecondaryButton>
-          </Pagination>
-        </>
+          </ViewSwitch>
+          <CreateButton type="button" disabled>
+            <span aria-hidden="true">+</span>
+            {view === "incidents" ? "New incident" : "New pattern"}
+          </CreateButton>
+        </HeadingRow>
+      </Header>
+      {(openedPattern || newPatternsOnly) && (
+        <Link href="/library">Back to all patterns</Link>
       )}
-    </Panel>
+      {openedPattern ? (
+        <PatternCard pattern={openedPattern} />
+      ) : (
+        <LibraryPanel
+          view={view}
+          rows={rows}
+          initialFilters={initialFilters}
+          initialSearch={initialSearch}
+          initialSort={initialSort}
+          onSearchOtherView={query =>
+            router.push(
+              libraryHref(
+                view === "patterns" ? "incidents" : "patterns",
+                query,
+              ),
+            )
+          }
+          now={now}
+        />
+      )}
+    </Root>
   );
 }
 
-const Panel = styled(Card)`
-  gap: 24px;
-
-  button:focus-visible,
-  input:focus-visible {
-    outline: 2px solid ${COLORS.actionNavy};
-    outline-offset: 2px;
-  }
-
-  padding: 36px 48px 24px;
-  @media (max-width: 720px) {
-    padding: 28px 20px 20px;
-  }
-`;
-const PageHeader = styled.header`
+const Root = styled.div`
   display: flex;
-  align-items: center;
-  gap: 28px;
-  min-width: 0;
-  @media (max-width: 800px) {
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-`;
-const Title = styled.h1`
-  margin: 0;
-  color: ${COLORS.inkText};
-  font-size: 34px;
-  font-weight: 400;
-  letter-spacing: -0.4px;
-  line-height: 42px;
-  white-space: nowrap;
-`;
-const LibrarySwitch = styled.div`
-  display: flex;
-  gap: 2px;
-  border-radius: 999px;
-  background: #f3f5fa;
-  padding: 3px;
-  white-space: nowrap;
-  overflow: auto;
-`;
-const SwitchOption = styled.button<{ $active: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: ${p => (p.$active ? `1px solid ${COLORS.borderDefault}` : "1px solid transparent")};
-  border-radius: 999px;
-  background: ${p => (p.$active ? COLORS.surface : "transparent")};
-  box-shadow: ${p => (p.$active ? "0 1px 3px rgba(15,27,45,.06)" : "none")};
-  padding: 7px 14px;
-  color: ${p => (p.$active ? COLORS.inkText : COLORS.secondaryText)};
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 20px;
-  cursor: pointer;
-`;
-const MutedCount = styled.span`
-  color: ${COLORS.mutedText};
-  font-size: 13px;
-  line-height: 18px;
-`;
-const HeaderSpacer = styled.div`
-  flex: 1 1 0;
-  min-width: 12px;
-  @media (max-width: 800px) {
-    display: none;
-  }
-`;
-const Results = styled.section`
-  display: grid;
-  gap: 14px;
-`;
-const TableHeader = styled.div`
-  display: grid;
-  grid-template-columns: ${PATTERN_COLUMNS};
-  gap: 24px;
-  height: 40px;
-  align-items: center;
-  padding: 0 20px;
-  color: ${COLORS.mutedText};
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-  @media (max-width: 920px) {
-    display: none;
-  }
-`;
-const EmptyState = styled.p`
-  margin: 0;
-  border-radius: 14px;
-  background: #f0f3f7;
-  padding: 32px 20px;
-  color: ${COLORS.secondaryText};
-  font-size: 14px;
-  text-align: center;
-`;
-const Pagination = styled.footer`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-`;
-const PaginationText = styled.p`
   flex: 1;
-  margin: 0;
-  color: ${COLORS.secondaryText};
-  font-size: 13px;
-  line-height: 18px;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 72px 60px 48px;
+  color: ${COLORS.rdTextInk};
+
+  @media (max-width: 900px) {
+    padding: 40px 20px 32px;
+  }
 `;
-const SecondaryButton = styled(BaseButton)`
-  border: 1px solid ${CONTROL_BORDER};
-  background: ${COLORS.surface};
-  color: ${COLORS.inkText};
+
+const Header = styled.header`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+`;
+
+const Eyebrow = styled.h1`
+  margin: 0;
+  color: ${COLORS.rdTextSubtle};
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+`;
+
+const HeadingRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 28px;
+`;
+
+const CreateButton = styled(SoftButton)`
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: ${COLORS.rdActionTint};
+  color: ${COLORS.rdActionText};
+  font-size: 12.5px;
+
+  > span {
+    font-size: 16px;
+  }
+`;
+
+const ViewSwitch = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 28px;
+`;
+
+const ViewButton = styled(Link)<{ $active: boolean }>`
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: ${({ $active }) => ($active ? COLORS.rdTextInk : COLORS.rdTextFaint)};
+  font: inherit;
+  font-weight: 500;
+  line-height: normal;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+
+  > span:last-child {
+    color: ${({ $active }) =>
+      $active ? COLORS.rdTextSubtle : COLORS.rdTextDisabled};
+  }
+
+  &:hover:not([aria-current="page"]) {
+    color: ${COLORS.rdTextSubtle};
+  }
+`;
+
+const ViewLabel = styled.span`
+  font-size: 34px;
+  letter-spacing: -0.51px;
+`;
+
+const ViewCount = styled.span`
+  font-size: 15px;
 `;
