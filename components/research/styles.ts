@@ -7,6 +7,8 @@ import COLORS from "@/styles/colors";
 
 export const Page = styled(Card)`
   padding: 36px 60px 48px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   color: ${COLORS.rdTextInk};
 
   @media (max-width: 760px) {
