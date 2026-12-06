@@ -100,7 +100,7 @@ def ingest_source(
     """Finish a bounded crawl, then process each article independently.
 
     Invalid crawl options raise before requests start. After a crawl returns,
-    last_crawled_at records completion of the attempt, including partial failures.
+    the timestamp and outcome are recorded together, including partial failures.
     Caller-supplied database and extraction clients remain open.
     """
     with _resources(source_id, repository, client, model) as (source, repository, client):
@@ -121,8 +121,9 @@ def ingest_source(
                 article, source_id, repository=repository, client=client, model=model,
             ))
         try:
-            repository.update_last_crawled_at(source_id, datetime.now(timezone.utc))
-            summary.last_crawled_at_updated = True
+            summary.last_crawled_at_updated = repository.record_crawl_outcome(
+                source_id, datetime.now(timezone.utc), succeeded=summary.failed == 0,
+            )
         except Exception as exc:
-            summary.run_errors.append(f"last_crawled_at update failed ({type(exc).__name__}).")
+            summary.run_errors.append(f"Crawl outcome update failed ({type(exc).__name__}).")
         return summary

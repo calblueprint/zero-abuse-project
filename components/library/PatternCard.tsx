@@ -2,6 +2,7 @@ import type {
   EmergingPattern,
   PatternPriority,
 } from "@/lib/library/pattern-filters";
+import Link from "next/link";
 import styled from "styled-components";
 import COLORS from "@/styles/colors";
 import {
@@ -14,14 +15,24 @@ import {
 export default function PatternCard({
   pattern,
   onToggleSaved,
+  isOpen,
 }: {
   pattern: EmergingPattern;
+  isOpen: boolean;
   onToggleSaved: (id: string) => void;
 }) {
   return (
     <PatternArticle>
       <PatternSummary>
-        <PatternTitle>{pattern.title}</PatternTitle>
+        <PatternTitle>
+          {isOpen ? (
+            pattern.title
+          ) : (
+            <PatternLink href={`/library?pattern=${pattern.id}`}>
+              {pattern.title}
+            </PatternLink>
+          )}
+        </PatternTitle>
         <Description>{pattern.description}</Description>
         {pattern.surfacedAt && (
           <Meta>
@@ -103,6 +114,13 @@ const PatternTitle = styled.h2`
   line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
+`;
+const PatternLink = styled(Link)`
+  color: inherit;
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 const Meta = styled.p`
   margin: 0;

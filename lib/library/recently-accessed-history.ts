@@ -1,30 +1,45 @@
 import { isUuid } from "../validation/uuid.ts";
 
-export function parseRecentlyAccessedItemIds(value: unknown): string[] {
+export const RECENT_HISTORY_LIMIT = 30;
+
+export type RecentVisit = {
+  id: string;
+  kind: "accident" | "pattern";
+  openedAt: string | null;
+};
+
+export function parseRecentVisits(value: unknown): RecentVisit[] {
   if (!Array.isArray(value)) return [];
 
   const seen = new Set<string>();
-  const ids: string[] = [];
+  const visits: RecentVisit[] = [];
 
   for (const entry of value) {
-    if (!isUuid(entry)) continue;
-    const id = entry.toLowerCase();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    ids.push(id);
-    if (ids.length === 3) break;
+    // Older profiles stored accident IDs as plain strings.
+    const visit =
+      typeof entry === "string" ? { id: entry, kind: "accident" } : entry;
+    if (
+      !visit ||
+      !isUuid(visit.id) ||
+      (visit.kind !== "accident" && visit.kind !== "pattern")
+    )
+      continue;
+
+    const id = visit.id.toLowerCase();
+    const key = `${visit.kind}:${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    visits.push({
+      id,
+      kind: visit.kind,
+      openedAt:
+        typeof visit.openedAt === "string" &&
+        Number.isFinite(Date.parse(visit.openedAt))
+          ? visit.openedAt
+          : null,
+    });
+    if (visits.length === RECENT_HISTORY_LIMIT) break;
   }
 
-  return ids;
-}
-
-export function orderExistingItems<T extends { itemId: string }>(
-  ids: string[],
-  items: T[],
-): T[] {
-  const itemsById = new Map(items.map(item => [item.itemId, item]));
-  return ids.flatMap(id => {
-    const item = itemsById.get(id);
-    return item ? [item] : [];
-  });
+  return visits;
 }

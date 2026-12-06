@@ -3,7 +3,7 @@ import type { AccessCategory } from "./AccessFilters";
 import type { PeopleSort } from "./PeopleSortDropdown";
 import Link from "next/link";
 import styled from "styled-components";
-import AppShell, { Card } from "@/components/AppShell";
+import { Card } from "@/components/AppShell";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
@@ -257,110 +257,99 @@ export default async function AdminUsersPage({ searchParams }: Props) {
     return `/admin/users${params.size ? `?${params}` : ""}`;
   };
   return (
-    <AppShell
-      firstName={admin.firstName}
-      email={admin.email}
-      isAdmin={admin.isAdmin}
-      lastName={admin.lastName}
-    >
-      <Page>
-        <Content>
-          <Heading>
-            <h1>People</h1>
-            <InvitePerson />
-          </Heading>
-          {notice && Object.hasOwn(notices, notice) && (
-            <Notice role="status">
-              {notices[notice as keyof typeof notices]}
-            </Notice>
-          )}
-          <Toolbar as="form" aria-label="People list controls" method="get">
-            <Search>
-              <Icon viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="6.5" />
-                <path d="m16 16 4 4" />
-              </Icon>
-              <SearchInput
-                aria-label="Search people"
-                key={q ?? ""}
-                defaultValue={q}
-                name="q"
-                placeholder="Search by name, email, or organization"
+    <Page>
+      <Content>
+        <Heading>
+          <h1>People</h1>
+          <InvitePerson />
+        </Heading>
+        {notice && Object.hasOwn(notices, notice) && (
+          <Notice role="status">
+            {notices[notice as keyof typeof notices]}
+          </Notice>
+        )}
+        <Toolbar as="form" aria-label="People list controls" method="get">
+          <Search>
+            <Icon viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4 4" />
+            </Icon>
+            <SearchInput
+              aria-label="Search people"
+              key={q ?? ""}
+              defaultValue={q}
+              name="q"
+              placeholder="Search by name, email, or organization"
+            />
+          </Search>
+          <AccessFilters applied={accessFilters} counts={accessCounts} />
+          <i />
+          <PeopleSortDropdown value={sortKey} />
+          <input name="access" type="hidden" value={accessFilters.join(",")} />
+          <input name="sort" type="hidden" value={sortKey} />
+          <input
+            name="tab"
+            type="hidden"
+            value={activeTab === "requests" ? "" : activeTab}
+          />
+        </Toolbar>
+        <Tabs aria-label="People categories">
+          <Tab
+            $active={activeTab === "requests"}
+            aria-current={activeTab === "requests" ? "page" : undefined}
+            as={Link}
+            href={tabHref("requests")}
+          >
+            Access requests <Count $requests>{pending.length}</Count>
+          </Tab>
+          <Tab
+            $active={activeTab === "all"}
+            aria-current={activeTab === "all" ? "page" : undefined}
+            as={Link}
+            href={tabHref("all")}
+          >
+            All <Count>{people.length}</Count>
+          </Tab>
+          <Tab
+            $active={activeTab === "admins"}
+            aria-current={activeTab === "admins" ? "page" : undefined}
+            as={Link}
+            href={tabHref("admins")}
+          >
+            Admins <Count>{admins.length}</Count>
+          </Tab>
+          <Tab
+            $active={activeTab === "revoked"}
+            aria-current={activeTab === "revoked" ? "page" : undefined}
+            as={Link}
+            href={tabHref("revoked")}
+          >
+            Revoked <Count>{revoked.length}</Count>
+          </Tab>
+        </Tabs>
+        <Results aria-label={`${activeTab} people`}>
+          <Header aria-hidden="true">
+            <span>Person</span>
+            <span>Organization and role</span>
+            <span>Access</span>
+            <span>{dateColumnLabel}</span>
+            <span />
+          </Header>
+          {filteredUsers.length ? (
+            filteredUsers.map(user => (
+              <PersonRow
+                adminId={admin.userId}
+                date={toIsoTimestamp(dateForUser(user))}
+                key={user.userId}
+                user={user}
               />
-            </Search>
-            <AccessFilters applied={accessFilters} counts={accessCounts} />
-            <i />
-            <PeopleSortDropdown value={sortKey} />
-            <input
-              name="access"
-              type="hidden"
-              value={accessFilters.join(",")}
-            />
-            <input name="sort" type="hidden" value={sortKey} />
-            <input
-              name="tab"
-              type="hidden"
-              value={activeTab === "requests" ? "" : activeTab}
-            />
-          </Toolbar>
-          <Tabs aria-label="People categories">
-            <Tab
-              $active={activeTab === "requests"}
-              aria-current={activeTab === "requests" ? "page" : undefined}
-              as={Link}
-              href={tabHref("requests")}
-            >
-              Access requests <Count $requests>{pending.length}</Count>
-            </Tab>
-            <Tab
-              $active={activeTab === "all"}
-              aria-current={activeTab === "all" ? "page" : undefined}
-              as={Link}
-              href={tabHref("all")}
-            >
-              All <Count>{people.length}</Count>
-            </Tab>
-            <Tab
-              $active={activeTab === "admins"}
-              aria-current={activeTab === "admins" ? "page" : undefined}
-              as={Link}
-              href={tabHref("admins")}
-            >
-              Admins <Count>{admins.length}</Count>
-            </Tab>
-            <Tab
-              $active={activeTab === "revoked"}
-              aria-current={activeTab === "revoked" ? "page" : undefined}
-              as={Link}
-              href={tabHref("revoked")}
-            >
-              Revoked <Count>{revoked.length}</Count>
-            </Tab>
-          </Tabs>
-          <Results aria-label={`${activeTab} people`}>
-            <Header aria-hidden="true">
-              <span>Person</span>
-              <span>Organization and role</span>
-              <span>Access</span>
-              <span>{dateColumnLabel}</span>
-              <span />
-            </Header>
-            {filteredUsers.length ? (
-              filteredUsers.map(user => (
-                <PersonRow
-                  adminId={admin.userId}
-                  date={toIsoTimestamp(dateForUser(user))}
-                  key={user.userId}
-                  user={user}
-                />
-              ))
-            ) : (
-              <Empty>No people match the current view.</Empty>
-            )}
-          </Results>
-        </Content>
-      </Page>
-    </AppShell>
+            ))
+          ) : (
+            <Empty>No people match the current view.</Empty>
+          )}
+        </Results>
+      </Content>
+    </Page>
   );
 }
 

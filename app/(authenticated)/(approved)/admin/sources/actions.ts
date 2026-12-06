@@ -102,6 +102,7 @@ export async function addSource(
   }
 
   revalidatePath("/admin/sources");
+  revalidatePath("/");
   return { status: reactivateId === null ? "added" : "reactivated" };
 }
 
@@ -122,6 +123,7 @@ async function updateSourceStatus(
 
     // Refresh either way: a stale row means the list is out of date.
     revalidatePath("/admin/sources");
+    revalidatePath("/");
 
     if (!updated) {
       return {
