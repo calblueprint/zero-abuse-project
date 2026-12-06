@@ -22,8 +22,8 @@ const pattern = {
   review: "Awaiting review",
   evidence: "Corroborated",
   topic: "Sextortion",
-  platform: "Social media",
-  population: "Teen boys",
+  platforms: ["Social media"],
+  populations: ["Teen boys"],
   saved: true,
   archived: false,
 };
@@ -84,7 +84,7 @@ test("maps a pattern to a row", () => {
 test("maps an intelligence item to an incident row", () => {
   const row = toIncidentRow(item, now);
   assert.equal(row.meta, "Event · Harris County, Texas");
-  assert.equal(row.href, `/intelligence/items/${item.itemId}`);
+  assert.equal(row.href, `/accidents/${item.itemId}`);
   assert.equal(row.detail.primary, "ncmec.org");
   assert.equal(row.date, "18 Oct");
   assert.equal(row.isNew, true);

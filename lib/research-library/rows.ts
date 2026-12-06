@@ -1,6 +1,6 @@
-import type { IntelligenceLibraryItem } from "@/db/queries/intelligence-library";
-import type { EmergingPattern } from "@/lib/intelligence-library/emerging-patterns";
-import { formatIntelType } from "../intelligence-library/format-intel-type.ts";
+import type { Accident } from "@/db/queries/library";
+import type { EmergingPattern } from "@/lib/library/pattern-filters";
+import { formatIntelType } from "../library/format-intel-type.ts";
 
 export type LibraryView = "patterns" | "incidents";
 export type TagTone = "high" | "moderate" | "neutral";
@@ -99,20 +99,19 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
       secondary: plural(pattern.sourceCount, "source"),
     },
     tag: { label: pattern.priority, tone: priorityTone[pattern.priority] },
-    // PLACEHOLDER: patterns have no "updated" timestamp yet, so use surfacedAt.
+    // PLACEHOLDER: patterns have no "updated" timestamp yet, so use when they
+    // emerged.
     date: formatRelativeDate(pattern.surfacedAt, now),
     sortDate: pattern.surfacedAt,
     // PLACEHOLDER: no per-user "last visit" yet; treat unreviewed patterns as new.
+    // Priority is always "Unassessed" until the patterns table stores one.
     isNew: pattern.reviewStatus === "Needs review" && !pattern.archived,
     saved: pattern.saved,
     archived: pattern.archived,
   };
 }
 
-export function toIncidentRow(
-  item: IntelligenceLibraryItem,
-  now: Date,
-): LibraryRow {
+export function toIncidentRow(item: Accident, now: Date): LibraryRow {
   const updated = parseDate(item.updatedAt);
   return {
     id: item.itemId,
@@ -121,7 +120,7 @@ export function toIncidentRow(
       capitalize(formatIntelType(item.intelType)),
       formatIntelType(item.geography),
     ]),
-    href: `/intelligence/items/${item.itemId}`,
+    href: `/accidents/${item.itemId}`,
     detail: {
       primary: sourceDomain(item.sourceUrl, item.sourceName),
       // PLACEHOLDER: sources have no credibility rating yet.

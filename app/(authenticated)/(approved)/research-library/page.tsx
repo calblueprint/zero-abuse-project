@@ -1,10 +1,10 @@
 import type { SearchParams } from "@/lib/validation/search-params";
 import AppShell, { Card } from "@/components/AppShell";
 import ResearchLibraryView from "@/components/research-library/ResearchLibraryView";
-import { getIntelligenceLibraryItems } from "@/db/queries/intelligence-library";
+import { getAccidents } from "@/db/queries/library";
+import { getEmergingPatterns } from "@/db/queries/patterns";
 import { requireApprovedUser } from "@/lib/auth/access";
-import { getEmergingPatterns } from "@/lib/intelligence-library/emerging-patterns";
-import { parseIntelligenceFilters } from "@/lib/intelligence-library/filters";
+import { parseIntelligenceFilters } from "@/lib/library/filters";
 import { toIncidentRow, toPatternRow } from "@/lib/research-library/rows";
 
 export const metadata = { title: "Research library" };
@@ -19,7 +19,7 @@ export default async function ResearchLibraryPage({
   const [patterns, items] = await Promise.all([
     getEmergingPatterns(),
     // No filters yet (Figma "3.2 library filters"): load everything.
-    getIntelligenceLibraryItems(parseIntelligenceFilters({})),
+    getAccidents(parseIntelligenceFilters({})),
   ]);
   const now = new Date();
 
