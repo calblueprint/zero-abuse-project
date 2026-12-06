@@ -1,8 +1,10 @@
 "use client";
 
-import type { IntelligenceFilters } from "@/lib/library/filters";
+import type {
+  IntelligenceFilters,
+  LibraryFilters,
+} from "@/lib/library/filters";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
-import type { LibraryFilters } from "@/lib/research-library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
 import { useEffect } from "react";
 import Link from "next/link";

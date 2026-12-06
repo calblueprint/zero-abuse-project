@@ -13,8 +13,7 @@ import {
 } from "@/db/queries/patterns";
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
-import { parseIntelligenceFilters } from "@/lib/library/filters";
-import { parseFilters } from "@/lib/research-library/filters";
+import { parseFilters, parseIntelligenceFilters } from "@/lib/library/filters";
 import { toIncidentRow, toPatternRow } from "@/lib/research-library/rows";
 import { toIsoTimestamp } from "@/lib/utils";
 import { getValues } from "@/lib/validation/search-params";

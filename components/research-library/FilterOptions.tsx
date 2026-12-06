@@ -5,7 +5,7 @@ import type {
   DateRange,
   FilterCategory,
   LibraryFilters,
-} from "@/lib/research-library/filters";
+} from "@/lib/library/filters";
 import type { LocationTreeNode } from "@/lib/research-library/locations";
 import type {
   DateField,
@@ -18,11 +18,6 @@ import { useMemo, useState } from "react";
 import styled, { css } from "styled-components";
 import { ChevronIcon } from "@/components/library/styles";
 import {
-  evidenceOptions,
-  priorityOptions,
-} from "@/lib/library/pattern-filters";
-import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
-import {
   capitalize,
   DATE_FIELD_LABELS,
   DATE_FIELDS,
@@ -32,7 +27,12 @@ import {
   TOPIC_GROUP_LABELS,
   TOPIC_GROUPS,
   topicKey,
-} from "@/lib/research-library/filters";
+} from "@/lib/library/filters";
+import {
+  evidenceOptions,
+  priorityOptions,
+} from "@/lib/library/pattern-filters";
+import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import { US_KEY } from "@/lib/research-library/locations";
 import COLORS from "@/styles/colors";
 

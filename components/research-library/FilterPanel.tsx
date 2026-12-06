@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  FilterCategory,
-  LibraryFilters,
-} from "@/lib/research-library/filters";
+import type { FilterCategory, LibraryFilters } from "@/lib/library/filters";
 import type { LocationTreeNode } from "@/lib/research-library/locations";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
 import type { CountFor } from "./FilterOptions";
@@ -17,7 +14,7 @@ import {
   CATEGORY_LABELS,
   clearCategory,
   isCategoryActive,
-} from "@/lib/research-library/filters";
+} from "@/lib/library/filters";
 import COLORS from "@/styles/colors";
 import { popoverSurface } from "@/styles/popover";
 import {

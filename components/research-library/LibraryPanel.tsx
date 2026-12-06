@@ -1,15 +1,11 @@
 "use client";
 
-import type {
-  FilterCategory,
-  LibraryFilters,
-} from "@/lib/research-library/filters";
+import type { FilterCategory, LibraryFilters } from "@/lib/library/filters";
 import type { LibraryRow, LibraryView } from "@/lib/research-library/rows";
 import { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import SelectMenu from "@/components/SelectMenu";
 import { TabButton, TabRow } from "@/components/Tabs";
-import { intelligenceSortOptions } from "@/lib/library/filters";
 import {
   activeCategories,
   CATEGORY_LABELS,
@@ -17,10 +13,11 @@ import {
   describeNoResults,
   emptyFilters,
   filterChips,
+  intelligenceSortOptions,
   matchesFilters,
   mostLimitingCategory,
   writeFilterParams,
-} from "@/lib/research-library/filters";
+} from "@/lib/library/filters";
 import { buildLocationTree } from "@/lib/research-library/locations";
 import { matchesSearch } from "@/lib/research-library/rows";
 import COLORS from "@/styles/colors";

@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  FilterCategory,
-  FilterChip,
-} from "@/lib/research-library/filters";
+import type { FilterCategory, FilterChip } from "@/lib/library/filters";
 import styled from "styled-components";
 import CloseIcon from "@/assets/icons/close.svg";
 import COLORS from "@/styles/colors";
