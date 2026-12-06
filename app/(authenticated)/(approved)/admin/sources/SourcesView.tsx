@@ -423,6 +423,8 @@ export default function SourcesView({
 }
 
 const SourcesCard = styled(Card)`
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   gap: 20px;
   padding: 72px 60px 48px;
 
