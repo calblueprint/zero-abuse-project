@@ -1,11 +1,15 @@
 import styled, { css } from "styled-components";
 import COLORS from "@/styles/colors";
 
-const buttonBase = css`
+const buttonLayout = css`
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+`;
+
+const buttonBase = css`
+  ${buttonLayout}
   border: 1px solid transparent;
   border-radius: 13px;
   font: inherit;
@@ -86,12 +90,8 @@ export const Tag = styled.span<{ $tint: string; $text: string }>`
   white-space: nowrap;
 `;
 
-// Atlas 2.0 buttons: small, 8px radius, quiet unless the action is permanent.
 const atlasButtonBase = css`
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+  ${buttonLayout}
   gap: 6px;
   padding: 4px 10px;
   border: 0;
@@ -104,7 +104,7 @@ const atlasButtonBase = css`
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 
@@ -122,8 +122,8 @@ const atlasButtonBase = css`
 
 export const AtlasPrimaryButton = styled.button`
   ${atlasButtonBase}
-  background: ${COLORS.atlasPrimaryFill};
-  color: ${COLORS.atlasPrimaryText};
+  background: ${COLORS.rdActionTint};
+  color: ${COLORS.rdActionText};
 
   &:hover:not(:disabled) {
     background: #dbe6fb;
@@ -132,11 +132,11 @@ export const AtlasPrimaryButton = styled.button`
 
 export const AtlasQuietButton = styled.button`
   ${atlasButtonBase}
-  background: ${COLORS.atlasNeutral};
-  color: ${COLORS.atlasInk};
+  background: ${COLORS.rdTintNeutral};
+  color: ${COLORS.rdTextInk};
 
   &:hover:not(:disabled) {
-    background: ${COLORS.atlasBorder};
+    background: ${COLORS.rdBorder};
   }
 `;
 
@@ -144,14 +144,13 @@ export const AtlasTextButton = styled.button`
   ${atlasButtonBase}
   padding: 4px 8px;
   background: none;
-  color: ${COLORS.atlasQuietText};
+  color: ${COLORS.rdTextQuiet};
 
   &:hover:not(:disabled) {
-    background: ${COLORS.atlasNeutral};
+    background: ${COLORS.rdTintNeutral};
   }
 `;
 
-// Only for permanent actions (revoke, decline, remove).
 export const AtlasDangerButton = styled.button`
   ${atlasButtonBase}
   background: ${COLORS.atlasDanger};
@@ -163,21 +162,19 @@ export const AtlasDangerButton = styled.button`
   }
 `;
 
-// Atlas 2.0 input: gray border at rest, darker with a faint fill on hover,
-// blue while typing.
 export const atlasFieldBox = css`
   padding: 6px 10px;
-  border: 1px solid ${COLORS.atlasBorderInput};
+  border: 1px solid ${COLORS.rdBorderStrong};
   border-radius: 8px;
   background: ${COLORS.surface};
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font: inherit;
   font-size: 13.5px;
   line-height: normal;
 
   &:hover {
-    border-color: ${COLORS.atlasTertiary};
-    background: ${COLORS.atlasHover};
+    border-color: ${COLORS.rdTextFaint};
+    background: ${COLORS.rdPanelRail};
   }
 
   &:focus,

@@ -4,13 +4,11 @@ import { getInitials } from "@/lib/utils";
 import COLORS from "@/styles/colors";
 import { avatarTint } from "./view";
 
-// Figma's initials size for each avatar size.
 const FONT_SIZES = { 24: 9.5, 32: 11.5, 44: 15 } as const;
 
 type PersonAvatarProps = {
   person: PersonRecord;
   size: keyof typeof FONT_SIZES;
-  // Overlapping avatars get a ring in the background color.
   ring?: string;
 };
 
@@ -49,7 +47,7 @@ const Circle = styled.span<{
   border: ${({ $ring }) => ($ring ? `2px solid ${$ring}` : "0")};
   border-radius: 999px;
   background: ${({ $tint }) => $tint};
-  color: ${COLORS.atlasInkSoft};
+  color: ${COLORS.rdTextBody};
   font-size: ${({ $size }) => FONT_SIZES[$size]}px;
   font-weight: 600;
   line-height: 1;

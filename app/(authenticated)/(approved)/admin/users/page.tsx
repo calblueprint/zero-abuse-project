@@ -1,7 +1,8 @@
 import type { SearchParams } from "@/lib/validation/search-params";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { authUsers } from "drizzle-orm/supabase/rls";
 import { db } from "@/db";
-import { authAccounts } from "@/db/auth";
 import { users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
 import { toIsoTimestamp } from "@/lib/utils";
@@ -11,6 +12,8 @@ import { applyPeopleView, parsePeopleView } from "./view";
 export const metadata = { title: "People" };
 
 type Props = { searchParams: Promise<SearchParams> };
+
+const authAccounts = alias(authUsers, "auth_accounts");
 
 export default async function AdminUsersPage({ searchParams }: Props) {
   const admin = await requireAdmin();
@@ -25,7 +28,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       role: users.role,
       isAdmin: users.isAdmin,
       approvalStatus: users.approvalStatus,
-      joinedAt: authAccounts.createdAt,
+      joinedAt: sql<string | null>`${authAccounts.createdAt}`,
       decidedAt: users.approvalDecidedAt,
     })
     .from(users)

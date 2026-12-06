@@ -6,8 +6,8 @@ import { ACCESS_LABELS } from "./view";
 
 const TONES: Record<AccessStatus, { tint: string; text: string }> = {
   admin: { tint: COLORS.tagBlueTint, text: COLORS.tagBlueText },
-  member: { tint: COLORS.tagGrayTint, text: COLORS.tagGrayText },
-  pending: { tint: COLORS.tagYellowTint, text: COLORS.tagYellowText },
+  member: { tint: COLORS.rdTagNeutralTint, text: COLORS.rdTagNeutralText },
+  pending: { tint: COLORS.rdTagModerateTint, text: COLORS.tagYellowText },
   revoked: { tint: COLORS.tagRedTint, text: COLORS.tagRedText },
 };
 
@@ -21,7 +21,6 @@ export default function AccessTag({ status }: { status: AccessStatus }) {
   );
 }
 
-// Notion-style: smaller radius and regular weight.
 const NotionTag = styled(Tag)`
   height: auto;
   padding: 2px 7px;

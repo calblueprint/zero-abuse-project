@@ -2,14 +2,16 @@
 
 import type { KeyboardEvent } from "react";
 import type { PanelConfirm } from "./PersonPanel";
-import type { RowMenuItem } from "./RowMenu";
 import type { PeopleTab, PersonRecord } from "./view";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import styled from "styled-components";
 import BanIcon from "@/assets/icons/atlas/ban.svg";
 import CheckSuccessIcon from "@/assets/icons/atlas/check-success.svg";
 import PersonIcon from "@/assets/icons/atlas/person.svg";
 import ShieldIcon from "@/assets/icons/atlas/shield.svg";
+import MoreIcon from "@/assets/icons/more.svg";
+import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import {
   AtlasDangerButton,
@@ -17,9 +19,9 @@ import {
   AtlasQuietButton,
   AtlasTextButton,
 } from "@/styles/controls";
+import { popoverSurface } from "@/styles/popover";
 import AccessTag from "./AccessTag";
 import PersonAvatar from "./PersonAvatar";
-import RowMenu from "./RowMenu";
 import { accessStatus, displayName, formatShortDate, rowDate } from "./view";
 
 export type RowAction =
@@ -29,7 +31,6 @@ type PersonRowProps = {
   person: PersonRecord;
   tab: PeopleTab;
   isSelf: boolean;
-  // Open in the side panel.
   selected: boolean;
   now: string;
   busy: boolean;
@@ -47,7 +48,6 @@ export default function PersonRow({
   onOpen,
   onAction,
 }: PersonRowProps) {
-  // Declining confirms in the row; revoking confirms in the panel (Figma).
   const [confirm, setConfirm] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -133,7 +133,6 @@ export default function PersonRow({
   };
 
   const actions = () => {
-    // Your own access can't be changed here.
     if (status === "revoked" && !isSelf) {
       return (
         <AtlasQuietButton
@@ -238,14 +237,14 @@ export default function PersonRow({
   );
 }
 
-export const Row = styled.div<{ $selected: boolean }>`
+const Row = styled.div<{ $selected: boolean }>`
   position: relative;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
   padding: 12px 8px;
-  border-bottom: 1px solid ${COLORS.atlasDivider};
+  border-bottom: 1px solid ${COLORS.rdRowDivider};
   background: ${({ $selected }) =>
     $selected ? COLORS.atlasSelected : "transparent"};
 
@@ -282,7 +281,7 @@ const Name = styled.button`
   padding: 0;
   border: 0;
   background: none;
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -300,21 +299,21 @@ const Name = styled.button`
   }
 
   &:focus-visible::after {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: -2px;
   }
 `;
 
 const Sub = styled.span`
   ${ellipsis}
-  color: ${COLORS.atlasSecondary};
+  color: ${COLORS.rdTextSubtle};
   font-size: 12.5px;
 `;
 
 const Org = styled.span<{ $missing: boolean }>`
   ${ellipsis}
   color: ${({ $missing }) =>
-    $missing ? COLORS.atlasTertiary : COLORS.atlasInkSoft};
+    $missing ? COLORS.rdTextFaint : COLORS.rdTextBody};
   font-size: 13.5px;
 `;
 
@@ -325,7 +324,7 @@ const Cell = styled.div`
 `;
 
 const DateCell = styled(Cell)`
-  color: ${COLORS.atlasSecondary};
+  color: ${COLORS.rdTextSubtle};
   font-size: 13px;
   white-space: nowrap;
 `;
@@ -353,7 +352,7 @@ const ConfirmCell = styled.div<{ $span: number }>`
 `;
 
 const Question = styled.span`
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
@@ -361,4 +360,194 @@ const Question = styled.span`
 
 const CancelButton = styled(AtlasTextButton)`
   font-size: 13.5px;
+`;
+
+type RowMenuItem = {
+  label: string;
+  icon: string;
+  onSelect: () => void;
+  shortcut?: string;
+  danger?: boolean;
+};
+
+type RowMenuProps = {
+  label: string;
+  items: RowMenuItem[];
+  busy?: boolean;
+};
+
+function RowMenu({ label, items, busy }: RowMenuProps) {
+  const menu = useAnchoredPopover({ align: "end" });
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    if (menu.isOpen) itemRefs.current[0]?.focus({ preventScroll: true });
+  }, [menu.isOpen]);
+
+  const select = (item: RowMenuItem) => {
+    menu.close();
+    // Back on the trigger, unless the item moves focus somewhere else.
+    menu.anchorRef.current?.focus();
+    item.onSelect();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = itemRefs.current.findIndex(
+      item => item === document.activeElement,
+    );
+    const focusAt = (index: number) => {
+      event.preventDefault();
+      itemRefs.current[index]?.focus({ preventScroll: true });
+    };
+
+    switch (event.key) {
+      case "ArrowDown":
+        return focusAt((current + 1) % items.length);
+      case "ArrowUp":
+        return focusAt((current - 1 + items.length) % items.length);
+      case "Home":
+        return focusAt(0);
+      case "End":
+        return focusAt(items.length - 1);
+      case "Escape":
+        menu.anchorRef.current?.focus();
+        return;
+      case "Tab":
+        menu.close();
+        return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    const shortcut = items.find(
+      item => item.shortcut?.toLowerCase() === event.key.toLowerCase(),
+    );
+    if (shortcut) {
+      event.preventDefault();
+      select(shortcut);
+    }
+  };
+
+  return (
+    <>
+      <Trigger
+        {...menu.anchorProps}
+        aria-expanded={menu.isOpen}
+        aria-haspopup="menu"
+        aria-label={label}
+        aria-disabled={busy}
+        type="button"
+      >
+        <Image src={MoreIcon} alt="" width={30} height={30} />
+      </Trigger>
+      <Menu
+        {...menu.popoverProps}
+        aria-label={label}
+        onKeyDown={handleKeyDown}
+        role="menu"
+      >
+        {items.map((item, index) => (
+          <Fragment key={item.label}>
+            {item.danger && index > 0 && <Divider role="separator" />}
+            <Item
+              ref={element => {
+                itemRefs.current[index] = element;
+              }}
+              $danger={item.danger}
+              aria-keyshortcuts={item.shortcut}
+              onClick={() => select(item)}
+              role="menuitem"
+              tabIndex={-1}
+              type="button"
+            >
+              <Image src={item.icon} alt="" width={16} height={16} />
+              {item.label}
+              {item.shortcut && <Shortcut>{item.shortcut}</Shortcut>}
+            </Item>
+          </Fragment>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+const Trigger = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background: ${COLORS.rdTintNeutral};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+    outline-offset: 0;
+  }
+
+  &[aria-disabled="true"] {
+    cursor: progress;
+    opacity: 0.5;
+  }
+`;
+
+const Menu = styled.div`
+  ${popoverSurface}
+  width: 230px;
+  padding: 6px 0;
+  border-color: ${COLORS.rdBorder};
+  border-radius: 10px;
+  box-shadow:
+    0 1px 1.5px rgba(0, 0, 0, 0.04),
+    0 8px 12px rgba(0, 0, 0, 0.08);
+  color: ${COLORS.rdTextInk};
+
+  &:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+`;
+
+const Item = styled.button<{ $danger?: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  background: none;
+  color: ${({ $danger }) =>
+    $danger ? COLORS.atlasDangerText : COLORS.rdTextInk};
+  font: inherit;
+  font-size: 14px;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+
+  &:hover,
+  &:focus-visible {
+    background: ${COLORS.rdTintNeutral};
+  }
+`;
+
+const Shortcut = styled.span`
+  margin-left: auto;
+  color: ${COLORS.rdTextFaint};
+  font-size: 13px;
+`;
+
+const Divider = styled.hr`
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid ${COLORS.atlasMenuDivider};
 `;

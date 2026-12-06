@@ -10,7 +10,6 @@ type ToastAction = { label: string; onClick: () => void };
 type ToastState = { id: number; message: string; action?: ToastAction };
 
 const TOAST_MS = 4000;
-// Long enough to read the message and reach Undo.
 const ACTION_TOAST_MS = 8000;
 
 export function useToast() {
@@ -42,7 +41,6 @@ export function useToast() {
 
 type ToastProps = {
   toast: ToastState | null;
-  // "atlas" is the 2.0 look: white, with a check and an optional action.
   variant?: "dark" | "atlas";
   onHold?: (held: boolean) => void;
 };
@@ -116,13 +114,13 @@ const Message = styled.p<{ $atlas: boolean; $interactive: boolean }>`
     $atlas &&
     css`
       padding: 8px 14px;
-      border: 1px solid ${COLORS.atlasBorder};
+      border: 1px solid ${COLORS.rdBorder};
       border-radius: 10px;
       background: ${COLORS.surface};
       box-shadow:
         0 1px 1.5px rgba(0, 0, 0, 0.04),
         0 8px 12px rgba(0, 0, 0, 0.08);
-      color: ${COLORS.atlasInk};
+      color: ${COLORS.rdTextInk};
       -webkit-font-smoothing: auto;
       font-weight: 500;
     `}
@@ -132,7 +130,7 @@ const Action = styled.button<{ $atlas: boolean }>`
   padding: 0;
   border: 0;
   background: none;
-  color: ${({ $atlas }) => ($atlas ? COLORS.atlasPrimaryText : COLORS.surface)};
+  color: ${({ $atlas }) => ($atlas ? COLORS.rdActionText : COLORS.surface)};
   font: inherit;
   font-weight: 500;
   text-decoration: ${({ $atlas }) => ($atlas ? "none" : "underline")};
@@ -141,7 +139,7 @@ const Action = styled.button<{ $atlas: boolean }>`
   pointer-events: auto;
 
   &:focus-visible {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 `;

@@ -189,7 +189,6 @@ export async function revokeUser(userId: string) {
   return updatedUser ? done() : fail("user-changed");
 }
 
-// Saves the panel's edits. Only the fields the admin changed are sent.
 export async function updatePersonDetails(
   userId: string,
   changes: DetailsChanges,

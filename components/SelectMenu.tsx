@@ -4,8 +4,6 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import styled, { css } from "styled-components";
-import AtlasChevronDownIcon from "@/assets/icons/atlas/chevron-down.svg";
-import AtlasSelectChevronIcon from "@/assets/icons/atlas/select-chevron.svg";
 import CheckIcon from "@/assets/icons/check.svg";
 import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
 import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
@@ -29,10 +27,7 @@ type SelectMenuProps = {
   // Posts the value with a surrounding form.
   name?: string;
   placeholder?: string;
-  // "field" matches the form inputs; "pill" is the toolbar's "Sort ⌄" control;
-  // "atlas-field" and "atlas-pill" are the same controls in the 2.0 style.
   variant?: "field" | "pill" | "atlas-field" | "atlas-pill";
-  // Custom rendering for the chosen value and each option, e.g. a tag.
   renderLabel?: (option: SelectOption) => ReactNode;
   // Visible prefix inside the pill, e.g. "Sort".
   pillLabel?: string;
@@ -144,16 +139,12 @@ export default function SelectMenu({
                 ? renderLabel(selected)
                 : (selected?.label ?? placeholder)}
             </FieldValue>
-            {isAtlas ? (
-              <Image
-                src={AtlasSelectChevronIcon}
-                alt=""
-                width={14}
-                height={14}
-              />
-            ) : (
-              <Image src={ChevronDownSmallIcon} alt="" width={12} height={12} />
-            )}
+            <Image
+              src={ChevronDownSmallIcon}
+              alt=""
+              width={isAtlas ? 14 : 12}
+              height={isAtlas ? 14 : 12}
+            />
           </>
         ) : (
           <>
@@ -161,12 +152,7 @@ export default function SelectMenu({
             <PillValue $atlas={isAtlas}>
               {selected?.label ?? placeholder}
             </PillValue>
-            <Image
-              src={isAtlas ? AtlasChevronDownIcon : ChevronDownIcon}
-              alt=""
-              width={14}
-              height={14}
-            />
+            <Image src={ChevronDownIcon} alt="" width={14} height={14} />
           </>
         )}
       </Trigger>
@@ -284,25 +270,25 @@ const PillTrigger = styled.button<{ $invalid?: boolean }>`
 const AtlasPillTrigger = styled(PillTrigger)`
   height: 40px;
   padding: 0 14px;
-  border-color: ${COLORS.atlasBorder};
+  border-color: ${COLORS.rdBorder};
 
   &:hover {
-    background: ${COLORS.atlasHover};
+    background: ${COLORS.rdPanelRail};
   }
 
   &:focus-visible {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 `;
 
 const PillLabel = styled.span<{ $atlas?: boolean }>`
   color: ${({ $atlas }) =>
-    $atlas ? COLORS.atlasSecondaryAlt : COLORS.secondaryText};
+    $atlas ? COLORS.rdTextSecondary : COLORS.secondaryText};
 `;
 
 const PillValue = styled.span<{ $atlas?: boolean }>`
-  color: ${({ $atlas }) => ($atlas ? COLORS.atlasInk : COLORS.inkText)};
+  color: ${({ $atlas }) => ($atlas ? COLORS.rdTextInk : COLORS.inkText)};
   font-weight: 500;
 `;
 
@@ -323,7 +309,7 @@ const Menu = styled.div<{ $minWidth?: number; $atlas?: boolean }>`
     $atlas &&
     css`
       padding: 6px;
-      border-color: ${COLORS.atlasBorder};
+      border-color: ${COLORS.rdBorder};
       border-radius: 10px;
       box-shadow:
         0 1px 1.5px rgba(0, 0, 0, 0.04),
@@ -343,7 +329,7 @@ const Option = styled.div<{ $atlas?: boolean }>`
   &:hover,
   &:focus-visible,
   &[aria-selected="true"] {
-    background: ${({ $atlas }) => ($atlas ? COLORS.atlasNeutral : COLORS.canvas)};
+    background: ${({ $atlas }) => ($atlas ? COLORS.rdTintNeutral : COLORS.canvas)};
   }
 `;
 

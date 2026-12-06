@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ref } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import type { RowAction } from "./PersonRow";
 import type { DetailsChanges, DetailsDraft, PersonRecord } from "./view";
 import { useEffect, useId, useRef, useState } from "react";
@@ -8,8 +8,8 @@ import Image from "next/image";
 import styled from "styled-components";
 import { onboardingFieldLimits } from "@/actions/onboarding/validation";
 import EditIcon from "@/assets/icons/atlas/edit.svg";
+import CloseIcon from "@/assets/icons/close.svg";
 import SelectMenu from "@/components/SelectMenu";
-import SidePanel from "@/components/SidePanel";
 import COLORS from "@/styles/colors";
 import {
   AtlasDangerButton,
@@ -40,9 +40,7 @@ type PersonPanelProps = {
   isSelf: boolean;
   busy: boolean;
   notice: string | null;
-  // Opened from a row menu's Revoke access: start on the confirm.
   initialConfirm?: PanelConfirm;
-  // The admin tried to leave with unsaved edits.
   leaving: boolean;
   onLeave: (proceed: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -70,6 +68,7 @@ export default function PersonPanel({
   const [confirm, setConfirm] = useState<PanelConfirm | null>(
     initialConfirm ?? null,
   );
+  const panelRef = useRef<HTMLElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const organizationRef = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -78,8 +77,21 @@ export default function PersonPanel({
   const firstName = person.firstName || name;
   const changes = editing ? detailsChanges(startDraft, draft) : {};
   const dirty = Object.keys(changes).length > 0;
-  // Access can only move between Member and Admin, and never your own.
   const canEditAccess = !isSelf && (status === "member" || status === "admin");
+
+  useEffect(() => {
+    panelRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (
+      event.key === "Escape" &&
+      !(event.target as HTMLElement).closest(":popover-open")
+    ) {
+      event.preventDefault();
+      onClose();
+    }
+  };
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -273,8 +285,15 @@ export default function PersonPanel({
   );
 
   return (
-    <SidePanel
-      actions={
+    <Panel
+      ref={panelRef}
+      aria-label={`Person: ${name}`}
+      onKeyDown={handleKeyDown}
+      role="dialog"
+      tabIndex={-1}
+    >
+      <Top>
+        <Label>Person</Label>
         <EditButton
           $pressed={editing}
           aria-pressed={editing}
@@ -284,79 +303,79 @@ export default function PersonPanel({
           <Image src={EditIcon} alt="" width={16} height={16} />
           Edit
         </EditButton>
-      }
-      footer={footer()}
-      label="Person"
-      onClose={onClose}
-      title={`Person: ${name}`}
-    >
-      <Head>
-        <PersonAvatar person={person} size={44} />
-        <div>
-          <Name>{name}</Name>
-          {person.email && <Email>{person.email}</Email>}
-        </div>
-      </Head>
-      <Details>
-        {textField("organization", "Organization", organizationRef)}
-        {textField("role", "Role")}
-        <Field>
-          <FieldLabel as="span" id={`${ids}-access`}>
-            Access
-          </FieldLabel>
-          {editing && canEditAccess ? (
-            <SelectMenu
-              aria-labelledby={`${ids}-access`}
-              id={`${ids}-access-select`}
-              onChange={access =>
-                setDraft(current => ({
-                  ...current,
-                  access: access as DetailsDraft["access"],
-                }))
-              }
-              options={ACCESS_OPTIONS}
-              renderLabel={option => (
-                <AccessTag status={option.value as DetailsDraft["access"]} />
-              )}
-              value={draft.access}
-              variant="atlas-field"
-            />
-          ) : (
-            <span>
-              <AccessTag status={status} />
-            </span>
-          )}
-        </Field>
-        <Field>
-          <FieldLabel as="span">
-            {status === "pending" ? "Asked" : "Joined"}
-          </FieldLabel>
-          <Value $missing={!person.joinedAt}>
-            {person.joinedAt ? formatLongDate(person.joinedAt) : "—"}
-          </Value>
-        </Field>
-        {status === "revoked" && person.decidedAt && (
+        <CloseButton aria-label="Close" onClick={onClose} type="button">
+          <Image src={CloseIcon} alt="" width={16} height={16} />
+        </CloseButton>
+      </Top>
+      <Body>
+        <Head>
+          <PersonAvatar person={person} size={44} />
+          <div>
+            <Name>{name}</Name>
+            {person.email && <Email>{person.email}</Email>}
+          </div>
+        </Head>
+        <Details>
+          {textField("organization", "Organization", organizationRef)}
+          {textField("role", "Role")}
           <Field>
-            <FieldLabel as="span">Revoked</FieldLabel>
-            <Value $missing={false}>{formatLongDate(person.decidedAt)}</Value>
+            <FieldLabel as="span" id={`${ids}-access`}>
+              Access
+            </FieldLabel>
+            {editing && canEditAccess ? (
+              <SelectMenu
+                aria-labelledby={`${ids}-access`}
+                id={`${ids}-access-select`}
+                onChange={access =>
+                  setDraft(current => ({
+                    ...current,
+                    access: access as DetailsDraft["access"],
+                  }))
+                }
+                options={ACCESS_OPTIONS}
+                renderLabel={option => (
+                  <AccessTag status={option.value as DetailsDraft["access"]} />
+                )}
+                value={draft.access}
+                variant="atlas-field"
+              />
+            ) : (
+              <span>
+                <AccessTag status={status} />
+              </span>
+            )}
           </Field>
-        )}
-      </Details>
-      {notice && <Notice role="alert">{notice}</Notice>}
-    </SidePanel>
+          <Field>
+            <FieldLabel as="span">
+              {status === "pending" ? "Asked" : "Joined"}
+            </FieldLabel>
+            <Value $missing={!person.joinedAt}>
+              {person.joinedAt ? formatLongDate(person.joinedAt) : "—"}
+            </Value>
+          </Field>
+          {status === "revoked" && person.decidedAt && (
+            <Field>
+              <FieldLabel as="span">Revoked</FieldLabel>
+              <Value $missing={false}>{formatLongDate(person.decidedAt)}</Value>
+            </Field>
+          )}
+        </Details>
+        {notice && <Notice role="alert">{notice}</Notice>}
+      </Body>
+      <Footer>{footer()}</Footer>
+    </Panel>
   );
 }
 
 const EditButton = styled(AtlasTextButton)<{ $pressed: boolean }>`
   gap: 6px;
   padding: 4px 8px;
-  background: ${({ $pressed }) =>
-    $pressed ? COLORS.atlasBorder : "transparent"};
-  color: ${COLORS.atlasInk};
+  background: ${({ $pressed }) => ($pressed ? COLORS.rdBorder : "transparent")};
+  color: ${COLORS.rdTextInk};
 
   &:hover:not(:disabled) {
     background: ${({ $pressed }) =>
-      $pressed ? COLORS.atlasBorder : COLORS.atlasNeutral};
+      $pressed ? COLORS.rdBorder : COLORS.rdTintNeutral};
   }
 `;
 
@@ -368,7 +387,7 @@ const Head = styled.div`
 `;
 
 const Name = styled.h2`
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font-size: 20px;
   font-weight: 500;
   line-height: normal;
@@ -377,7 +396,7 @@ const Name = styled.h2`
 
 const Email = styled.p`
   margin-top: 2px;
-  color: ${COLORS.atlasSecondary};
+  color: ${COLORS.rdTextSubtle};
   font-size: 13px;
   overflow-wrap: anywhere;
 `;
@@ -400,11 +419,11 @@ const Field = styled.div`
 `;
 
 const FieldLabel = styled.label`
-  color: ${COLORS.atlasSecondary};
+  color: ${COLORS.rdTextSubtle};
 `;
 
 const Value = styled.span<{ $missing: boolean }>`
-  color: ${({ $missing }) => ($missing ? COLORS.atlasTertiary : COLORS.atlasInk)};
+  color: ${({ $missing }) => ($missing ? COLORS.rdTextFaint : COLORS.rdTextInk)};
   overflow-wrap: anywhere;
 `;
 
@@ -429,12 +448,11 @@ const Spacer = styled.span`
 
 const Question = styled.p`
   flex: 1 1 160px;
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font-size: 13.5px;
   font-weight: 500;
 `;
 
-// Three buttons don't fit beside it, so the question gets its own line.
 const LeaveQuestion = styled(Question)`
   flex-basis: 100%;
 `;
@@ -452,4 +470,73 @@ const DangerText = styled(AtlasTextButton)`
     background: none;
     text-decoration: underline;
   }
+`;
+
+const Panel = styled.aside`
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100vw);
+  padding: 16px 24px 24px 32px;
+  border-left: 1px solid ${COLORS.rdBorder};
+  background: ${COLORS.surface};
+  box-shadow:
+    -1px 0 2px rgba(0, 0, 0, 0.03),
+    -8px 0 16px rgba(0, 0, 0, 0.06);
+  color: ${COLORS.rdTextInk};
+  outline: none;
+
+  @media (max-width: 760px) {
+    padding: 16px;
+  }
+`;
+
+const Top = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+`;
+
+const Label = styled.p`
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+`;
+
+const CloseButton = styled.button`
+  display: inline-flex;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+
+  &:hover {
+    background: ${COLORS.rdTintNeutral};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+  }
+`;
+
+const Body = styled.div`
+  flex: 1;
+  min-height: 0;
+  padding-top: 20px;
+  overflow-y: auto;
+`;
+
+const Footer = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid ${COLORS.atlasMenuDivider};
 `;

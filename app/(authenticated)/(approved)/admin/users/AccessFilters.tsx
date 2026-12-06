@@ -4,7 +4,8 @@ import type { AccessStatus, PeopleView } from "./view";
 import { useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
-import SlidersIcon from "@/assets/icons/atlas/sliders.svg";
+import SlidersIcon from "@/assets/icons/sliders.svg";
+import { PillButton } from "@/components/library/styles";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import { AtlasPrimaryButton, AtlasTextButton } from "@/styles/controls";
@@ -15,7 +16,6 @@ import { ACCESS_STATUSES, peopleQuery } from "./view";
 type Props = {
   view: PeopleView;
   counts: Record<AccessStatus, number>;
-  // Goes through the page, which asks first when the panel has unsaved edits.
   navigate: (href: string) => void;
 };
 
@@ -97,29 +97,23 @@ export default function AccessFilters({ view, counts, navigate }: Props) {
   );
 }
 
-const Trigger = styled.button`
+const Trigger = styled(PillButton)`
   display: flex;
   flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px 0 14px;
-  border: 1px solid ${COLORS.atlasBorder};
-  border-radius: 999px;
-  background: ${COLORS.surface};
-  color: ${COLORS.atlasInk};
+  padding-right: 12px;
+  border-color: ${COLORS.rdBorder};
+  color: ${COLORS.rdTextInk};
   font: inherit;
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  cursor: pointer;
 
   &:hover {
-    background: ${COLORS.atlasHover};
+    background: ${COLORS.rdPanelRail};
   }
 
   &:focus-visible {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 `;
@@ -127,8 +121,8 @@ const Trigger = styled.button`
 const Count = styled.span`
   padding: 1px 6px;
   border-radius: 999px;
-  background: ${COLORS.atlasAccentTint};
-  color: ${COLORS.atlasAccent};
+  background: ${COLORS.rdAccentTint};
+  color: ${COLORS.rdAccent};
   font-size: 12px;
   line-height: 16px;
 `;
@@ -137,17 +131,17 @@ const Popover = styled.div`
   ${popoverSurface}
   width: min(260px, calc(100vw - 24px));
   padding: 6px;
-  border-color: ${COLORS.atlasBorder};
+  border-color: ${COLORS.rdBorder};
   border-radius: 10px;
   box-shadow:
     0 1px 1.5px rgba(0, 0, 0, 0.04),
     0 8px 12px rgba(0, 0, 0, 0.08);
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
 `;
 
 const Heading = styled.h2`
   padding: 6px 8px;
-  color: ${COLORS.atlasSecondary};
+  color: ${COLORS.rdTextSubtle};
   font-size: 12.5px;
   font-weight: 500;
   line-height: normal;
@@ -168,7 +162,7 @@ const Option = styled.label`
   cursor: pointer;
 
   &:hover {
-    background: ${COLORS.atlasNeutral};
+    background: ${COLORS.rdTintNeutral};
   }
 
   input {
@@ -179,7 +173,7 @@ const Option = styled.label`
   }
 
   input:focus-visible + span {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 `;
@@ -191,11 +185,10 @@ const Check = styled.span<{ $checked: boolean }>`
   height: 16px;
   place-items: center;
   border: 1px solid
-    ${({ $checked }) =>
-      $checked ? COLORS.atlasAccent : COLORS.atlasBorderInput};
+    ${({ $checked }) => ($checked ? COLORS.rdAccent : COLORS.rdBorderStrong)};
   border-radius: 4px;
   background: ${({ $checked }) =>
-    $checked ? COLORS.atlasAccent : COLORS.surface};
+    $checked ? COLORS.rdAccent : COLORS.surface};
 
   svg {
     width: 10px;
@@ -210,7 +203,7 @@ const Check = styled.span<{ $checked: boolean }>`
 
 const OptionCount = styled.span`
   margin-left: auto;
-  color: ${COLORS.atlasTertiary};
+  color: ${COLORS.rdTextFaint};
   font-size: 13px;
 `;
 

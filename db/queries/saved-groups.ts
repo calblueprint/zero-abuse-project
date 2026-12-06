@@ -1,10 +1,11 @@
 import "server-only";
+import { cache } from "react";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accidents, savedGroups } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
 
-export async function getSavedGroups() {
+export const getSavedGroups = cache(async () => {
   const { userId } = await requireApprovedUser();
   const rows = await db
     .select({
@@ -25,6 +26,6 @@ export async function getSavedGroups() {
       ? { id: itemId, title: itemTitle?.trim() || "Untitled incident" }
       : null,
   }));
-}
+});
 
 export type SavedGroup = Awaited<ReturnType<typeof getSavedGroups>>[number];

@@ -1,12 +1,10 @@
-import Image from "next/image";
 import styled from "styled-components";
-import PlusIcon from "@/assets/icons/atlas/plus.svg";
 import { AtlasPrimaryButton } from "@/styles/controls";
 
 export default function InvitePerson() {
   return (
     <Button disabled type="button">
-      <Image src={PlusIcon} alt="" width={14} height={14} />
+      <span aria-hidden="true">+</span>
       Invite by email
     </Button>
   );
@@ -14,4 +12,8 @@ export default function InvitePerson() {
 
 const Button = styled(AtlasPrimaryButton)`
   line-height: 20px;
+
+  > span {
+    font-size: 16px;
+  }
 `;

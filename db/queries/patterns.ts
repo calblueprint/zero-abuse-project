@@ -37,6 +37,10 @@ const storedEvidenceLabel = (value: string | null) =>
   );
 const newestFirst = [desc(patterns.emergedAt), desc(patterns.patternId)];
 
+export function getActivePatternCount() {
+  return db.$count(patterns, notArchived);
+}
+
 export const getLatestPatterns = async (
   limit: number,
   since: string | null,

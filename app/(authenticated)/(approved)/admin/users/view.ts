@@ -12,7 +12,6 @@ export type PersonRecord = {
   approvalStatus: "pending" | "approved" | "rejected";
   // ISO string from auth.users.created_at: sign-up (or invite) time.
   joinedAt: string | null;
-  // ISO string: when access was last decided (approved, declined or revoked).
   decidedAt: string | null;
 };
 
@@ -54,7 +53,6 @@ export const DATE_LABELS: Record<PeopleTab, string> = {
   revoked: "Date revoked",
 };
 
-// The date a tab's date column shows for a person.
 export function rowDate(person: PersonRecord, tab: PeopleTab): string | null {
   return tab === "revoked" ? person.decidedAt : person.joinedAt;
 }
@@ -102,16 +100,14 @@ export function displayName(person: PersonRecord): string {
 
 export function parsePeopleView(params: SearchParams): PeopleView {
   const page = Number.parseInt(getValues(params, "page")[0] ?? "", 10);
+  const access = getValues(params, "access").flatMap(value =>
+    value.split(",").map(item => item.trim()),
+  );
 
   return {
     tab: getAllowedValues(params, "tab", PEOPLE_TABS)[0] ?? DEFAULT_TAB,
     q: getValues(params, "q")[0] ?? "",
-    // Accepts both ?access=admin,member and repeated ?access= params.
-    access: ACCESS_STATUSES.filter(status =>
-      getValues(params, "access")
-        .flatMap(value => value.split(",").map(item => item.trim()))
-        .includes(status),
-    ),
+    access: ACCESS_STATUSES.filter(status => access.includes(status)),
     sort: getAllowedValues(params, "sort", PEOPLE_SORTS)[0] ?? DEFAULT_SORT,
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };
@@ -146,12 +142,10 @@ const matchesTab: Record<PeopleTab, (status: AccessStatus) => boolean> = {
   revoked: status => status === "revoked",
 };
 
-// A fixed locale, so the server render and the browser agree on the order.
 const byName = (a: PersonRecord, b: PersonRecord) =>
   fullName(a).localeCompare(fullName(b), "en", { sensitivity: "base" }) ||
   (a.email ?? "").localeCompare(b.email ?? "", "en");
 
-// Newest first; missing dates last.
 const byJoinedDesc = (a: PersonRecord, b: PersonRecord) => {
   const aTime = a.joinedAt ? Date.parse(a.joinedAt) : -Infinity;
   const bTime = b.joinedAt ? Date.parse(b.joinedAt) : -Infinity;
@@ -176,10 +170,6 @@ function matchesQuery(person: PersonRecord, query: string) {
     .includes(query);
 }
 
-/**
- * Tab counts and the requests banner use everyone; the rows follow the tab,
- * search and access filters, then the sort and page.
- */
 export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
   const query = view.q.trim().toLocaleLowerCase();
   const tabCounts: Record<PeopleTab, number> = {
@@ -222,7 +212,6 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
   return {
     rows,
     total: sorted.length,
-    // "7 of 27": the last row shown on this page, of every match.
     shownThrough: start + rows.length,
     page,
     pageCount,
@@ -249,7 +238,6 @@ function dateParts(iso: string) {
   return { day: part("day"), month: part("month"), year: part("year") };
 }
 
-// "24 Oct", with the year when it isn't the current one.
 export function formatShortDate(iso: string, nowIso: string): string {
   const { day, month, year } = dateParts(iso);
   const sameYear = String(new Date(nowIso).getUTCFullYear()) === year;
@@ -257,7 +245,6 @@ export function formatShortDate(iso: string, nowIso: string): string {
   return `${day} ${month}${sameYear ? "" : ` ${year}`}`;
 }
 
-// "14 Aug 2026", for the person panel.
 export function formatLongDate(iso: string): string {
   const { day, month, year } = dateParts(iso);
   return `${day} ${month} ${year}`;
@@ -311,7 +298,6 @@ export const AVATAR_TINTS = [
   "#FDE68A",
 ] as const;
 
-// The same person always gets the same color.
 export function avatarTint(userId: string): string {
   let hash = 0;
 

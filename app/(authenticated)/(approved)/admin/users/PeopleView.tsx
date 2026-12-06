@@ -16,9 +16,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import styled from "styled-components";
-import RemoveIcon from "@/assets/icons/atlas/remove.svg";
-import SearchIcon from "@/assets/icons/atlas/search.svg";
+import CloseIcon from "@/assets/icons/close.svg";
+import SearchIcon from "@/assets/icons/search.svg";
 import { Card } from "@/components/AppShell";
+import { TabButton, TabRow } from "@/components/Tabs";
 import Toast, { useToast } from "@/components/Toast";
 import COLORS from "@/styles/colors";
 import { AtlasQuietButton } from "@/styles/controls";
@@ -63,7 +64,6 @@ const ACTIONS: Record<RowAction, (userId: string) => Promise<ActionResult>> = {
   revoke: revokeUser,
 };
 
-// Instant actions that show a toast with Undo instead of asking first.
 const UNDOABLE: Partial<
   Record<
     RowAction,
@@ -111,8 +111,6 @@ export default function PeopleView({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  // personId: the person the failed action was about, so the error shows in
-  // their panel and not someone else's.
   const [notice, setNotice] = useState<{
     text: string;
     personId: string | null;
@@ -121,7 +119,6 @@ export default function PeopleView({
   const activeTabRef = useRef<HTMLAnchorElement>(null);
   const busy = useRef(false);
   const wasPending = useRef(false);
-  // The row the last action changed, to put focus back on.
   const actedOn = useRef<string | null>(null);
   const href = (patch: Partial<PeopleViewState>) =>
     `/admin/users${peopleQuery(view, patch)}`;
@@ -129,7 +126,6 @@ export default function PeopleView({
   const viewKey = peopleQuery(view);
   const [noticeView, setNoticeView] = useState(viewKey);
 
-  // A notice is about the list it appeared on; drop it on navigation.
   if (noticeView !== viewKey) {
     setNoticeView(viewKey);
     setNotice(null);
@@ -219,8 +215,6 @@ export default function PeopleView({
     setHasEdits(value);
   }, []);
 
-  // A confirm from the row menu applies to that one open, not to a later
-  // Back/Forward into the same person.
   if (!selectedId && opened.confirm) setOpened({ key: opened.key });
 
   // Keep a panel with unsaved edits open even if its person leaves the list
@@ -229,7 +223,6 @@ export default function PeopleView({
   if (selected && selected !== held) setHeld(selected);
   const panelPerson = selected ?? (hasEdits ? held : null);
 
-  // Unsaved panel edits: ask in the panel footer before going anywhere.
   const guard = (next: () => void) => {
     if (dirty.current) setPendingLeave(() => next);
     else next();
@@ -246,7 +239,6 @@ export default function PeopleView({
 
   const navigate = (target: string) => guard(() => router.push(target));
 
-  // Plain links still work without JavaScript; with unsaved edits, ask first.
   const guardLink = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!dirty.current || event.metaKey || event.ctrlKey || event.shiftKey) {
       return;
@@ -359,7 +351,7 @@ export default function PeopleView({
               onClick={guardLink}
             >
               Access: <strong>{ACCESS_LABELS[status]}</strong>
-              <Image src={RemoveIcon} alt="" width={12} height={12} />
+              <RemoveMark aria-hidden="true" />
             </Chip>
           ))}
           <ClearAll href={href({ access: [] })} onClick={guardLink}>
@@ -367,15 +359,16 @@ export default function PeopleView({
           </ClearAll>
         </Chips>
       )}
-      <Tabs aria-label="People categories">
+      <Tabs as="nav" aria-label="People categories">
         {TABS.map(({ tab, label }) => {
           const active = view.tab === tab;
           const count = result.tabCounts[tab];
           return (
             <Tab
+              as={Link}
               key={tab}
               ref={active ? activeTabRef : undefined}
-              $active={active}
+              $selected={active}
               aria-current={active ? "page" : undefined}
               href={href({ tab })}
               onClick={guardLink}
@@ -432,7 +425,6 @@ export default function PeopleView({
                 <span>{DATE_LABELS[view.tab]}</span>
                 <span />
               </ColumnLabels>
-              {/* Keyed by view too, so an open confirm resets on navigation. */}
               {rows.map(person => (
                 <PersonRow
                   key={`${viewKey}|${person.userId}`}
@@ -517,7 +509,7 @@ const Page = styled(Card)`
   padding: 72px 60px 48px;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
 
   @media (max-width: 760px) {
     padding: 32px 16px 24px;
@@ -532,7 +524,7 @@ const Heading = styled.div`
   gap: 12px 28px;
 
   h1 {
-    color: ${COLORS.atlasInk};
+    color: ${COLORS.rdTextInk};
     font-size: 34px;
     font-weight: 500;
     line-height: normal;
@@ -553,13 +545,13 @@ const SearchForm = styled.form`
   gap: 10px;
   height: 40px;
   padding: 0 14px;
-  border: 1px solid ${COLORS.atlasBorderInput};
+  border: 1px solid ${COLORS.rdBorderStrong};
   border-radius: 999px;
   background: ${COLORS.surface};
   box-shadow: 0 1px 1px rgba(23, 23, 28, 0.05);
 
   &:focus-within {
-    border-color: ${COLORS.atlasAccent};
+    border-color: ${COLORS.rdAccent};
   }
 
   input {
@@ -567,7 +559,7 @@ const SearchForm = styled.form`
     min-width: 0;
     border: 0;
     background: none;
-    color: ${COLORS.atlasInk};
+    color: ${COLORS.rdTextInk};
     font: inherit;
     font-size: 14px;
     line-height: 20px;
@@ -575,7 +567,7 @@ const SearchForm = styled.form`
   }
 
   input::placeholder {
-    color: ${COLORS.atlasPlaceholder};
+    color: ${COLORS.rdTextMuted};
   }
 `;
 
@@ -592,8 +584,8 @@ const Chip = styled(Link)`
   gap: 6px;
   padding: 7px 10px 7px 14px;
   border-radius: 999px;
-  background: ${COLORS.atlasAccentTint};
-  color: ${COLORS.atlasAccent};
+  background: ${COLORS.rdAccentTint};
+  color: ${COLORS.rdAccent};
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: none;
@@ -603,54 +595,49 @@ const Chip = styled(Link)`
   }
 
   &:focus-visible {
-    outline: 2px solid ${COLORS.atlasAccent};
+    outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
 `;
 
+const RemoveMark = styled.span`
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url(${CloseIcon.src}) center / contain no-repeat;
+`;
+
 const ClearAll = styled(Link)`
-  color: ${COLORS.atlasQuietText};
+  color: ${COLORS.rdTextQuiet};
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: none;
 
   &:hover {
-    color: ${COLORS.atlasInk};
+    color: ${COLORS.rdTextInk};
   }
 `;
 
-const Tabs = styled.nav`
-  display: flex;
-  gap: 28px;
-  overflow-x: auto;
-  border-bottom: 1px solid ${COLORS.atlasBorder};
+const Tabs = styled(TabRow)`
+  border-bottom-color: ${COLORS.rdBorder};
 `;
 
-const Tab = styled(Link)<{ $active: boolean }>`
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
+const Tab = styled(TabButton)`
   border-bottom: 2px solid
-    ${({ $active }) => ($active ? COLORS.atlasAccent : "transparent")};
-  color: ${({ $active }) =>
-    $active ? COLORS.atlasInk : COLORS.atlasSecondaryAlt};
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+    ${({ $selected }) => ($selected ? COLORS.rdAccent : "transparent")};
+  color: ${({ $selected }) =>
+    $selected ? COLORS.rdTextInk : COLORS.rdTextSecondary};
   text-decoration: none;
-  white-space: nowrap;
 
   &:hover {
-    color: ${COLORS.atlasInk};
+    color: ${COLORS.rdTextInk};
   }
 `;
 
 const COUNT_TONES = {
-  accent: { background: COLORS.atlasAccentTint, color: COLORS.atlasAccent },
-  muted: { background: COLORS.atlasNeutral, color: COLORS.atlasPlaceholder },
-  neutral: { background: COLORS.atlasNeutral, color: COLORS.atlasInkSoft },
+  accent: { background: COLORS.rdAccentTint, color: COLORS.rdAccent },
+  muted: { background: COLORS.rdTintNeutral, color: COLORS.rdTextMuted },
+  neutral: { background: COLORS.rdTintNeutral, color: COLORS.rdTextBody },
 };
 
 const Count = styled.span<{ $tone: keyof typeof COUNT_TONES }>`
@@ -686,7 +673,7 @@ const Banner = styled.div`
   padding: 12px 14px;
   border-radius: 12px;
   background: ${COLORS.atlasWarningTint};
-  color: ${COLORS.atlasInk};
+  color: ${COLORS.rdTextInk};
   font-size: 13.5px;
   font-weight: 500;
 `;
@@ -725,15 +712,15 @@ const ColumnLabels = styled.div`
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   padding: 0 8px 10px;
-  border-bottom: 1px solid ${COLORS.atlasDivider};
-  color: ${COLORS.atlasTertiary};
+  border-bottom: 1px solid ${COLORS.rdRowDivider};
+  color: ${COLORS.rdTextFaint};
   font-size: 12.5px;
 `;
 
 const Empty = styled.p`
   padding: 24px 8px;
-  border-top: 1px solid ${COLORS.atlasDivider};
-  color: ${COLORS.atlasSecondary};
+  border-top: 1px solid ${COLORS.rdRowDivider};
+  color: ${COLORS.rdTextSubtle};
   font-size: 14px;
 `;
 
@@ -745,7 +732,7 @@ const Pagination = styled.nav`
 
 const Range = styled.p`
   flex: 1;
-  color: ${COLORS.atlasSecondaryAlt};
+  color: ${COLORS.rdTextSecondary};
   font-size: 13px;
   line-height: 18px;
 `;
