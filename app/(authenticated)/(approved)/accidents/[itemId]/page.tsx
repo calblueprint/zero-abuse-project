@@ -1,7 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import AccidentView from "@/components/accident/AccidentView";
-import AppShell from "@/components/AppShell";
 import { getAccident } from "@/db/queries/accident";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { isUuid } from "@/lib/validation/uuid";
@@ -23,14 +22,5 @@ export default async function AccidentPage({ params }: ItemPageProps) {
   const { itemId } = await params;
   const item = await loadItem(itemId);
   if (!item) notFound();
-  return (
-    <AppShell
-      firstName={user.firstName}
-      lastName={user.lastName}
-      email={user.email}
-      isAdmin={user.isAdmin}
-    >
-      <AccidentView key={item.itemId} item={item} isAdmin={user.isAdmin} />
-    </AppShell>
-  );
+  return <AccidentView key={item.itemId} item={item} isAdmin={user.isAdmin} />;
 }

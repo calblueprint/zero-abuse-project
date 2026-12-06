@@ -1,6 +1,10 @@
 import "server-only";
-import type { EmergingPattern } from "@/lib/library/pattern-filters";
-import { desc, sql } from "drizzle-orm";
+import type {
+  EmergingPattern,
+  PatternEvidence,
+  PatternPriority,
+} from "@/lib/library/pattern-filters";
+import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accidents, patterns } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
@@ -11,7 +15,9 @@ export type LatestPattern = {
   patternId: string;
   title: string;
   itemCount: number;
-  emergedAt: string | null;
+  newItemCount: number;
+  evidence: PatternEvidence | null;
+  priority: PatternPriority | null;
 };
 
 const patternSelection = {
@@ -21,17 +27,48 @@ const patternSelection = {
     Number,
   ),
   emergedAt: patterns.emergedAt,
+  // Read the new field when present while older Supabase schemas still serve the dashboard.
+  priority: sql<PatternPriority | null>`to_jsonb(${patterns}) ->> ${patterns.priority.name}::text`,
 };
+const notArchived = sql`lower(trim(coalesce(${patterns.signalStatus}, ''))) <> 'archived'`;
+const storedEvidenceLabel = (value: string | null) =>
+  evidenceOptions.find(
+    option => option.toLowerCase() === value?.trim().toLowerCase(),
+  );
 const newestFirst = [desc(patterns.emergedAt), desc(patterns.patternId)];
 
-export const getLatestPatterns = async (limit: number) => {
+export function getActivePatternCount() {
+  return db.$count(patterns, notArchived);
+}
+
+export const getLatestPatterns = async (
+  limit: number,
+  since: string | null,
+  through: string,
+) => {
   const rows = await db
     .select({
       ...patternSelection,
+      evidence: patterns.evidenceStatus,
+      newItemCount: since
+        ? sql<number>`(
+            select count(*) from ${accidents}
+            where ${accidents.itemId} = any(${patterns.itemIds})
+              and ${accidents.addedAt} > ${since}
+              and ${accidents.addedAt} <= ${through}
+          )`.mapWith(Number)
+        : sql<number>`0`,
       // Window functions run before LIMIT, so this counts every pattern.
       total: sql<number>`count(*) over ()`.mapWith(Number),
     })
     .from(patterns)
+    .where(
+      and(
+        notArchived,
+        since ? gt(patterns.emergedAt, since) : undefined,
+        lte(patterns.emergedAt, through),
+      ),
+    )
     // The ID breaks ties between patterns inserted in the same transaction.
     .orderBy(...newestFirst)
     .limit(limit);
@@ -40,13 +77,23 @@ export const getLatestPatterns = async (limit: number) => {
     patternId: row.patternId,
     title: row.title,
     itemCount: row.itemCount,
-    emergedAt: toIsoTimestamp(row.emergedAt),
+    newItemCount: row.newItemCount,
+    evidence: storedEvidenceLabel(row.evidence) ?? null,
+    priority: row.priority,
   }));
 
   return { patterns: latestPatterns, total: rows[0]?.total ?? 0 };
 };
 
-export async function getEmergingPatterns(): Promise<EmergingPattern[]> {
+export async function getEmergingPatterns({
+  id,
+  since,
+  through,
+}: {
+  id?: string;
+  since?: string;
+  through?: string;
+} = {}): Promise<EmergingPattern[]> {
   const rows = await db
     .select({
       ...patternSelection,
@@ -67,12 +114,19 @@ export async function getEmergingPatterns(): Promise<EmergingPattern[]> {
     })
     .from(patterns)
     .leftJoin(accidents, sql`${accidents.itemId} = any(${patterns.itemIds})`)
+    .where(
+      and(
+        id ? eq(patterns.patternId, id) : undefined,
+        since ? gt(patterns.emergedAt, since) : undefined,
+        through ? lte(patterns.emergedAt, through) : undefined,
+        through ? notArchived : undefined,
+      ),
+    )
     .groupBy(patterns.patternId)
     .orderBy(...newestFirst);
 
   return rows.map(row => {
     const signal = row.signal?.trim().toLowerCase();
-    const evidence = row.evidence?.trim().toLowerCase();
     const confirmed = signal === "confirmed" || signal === "reviewed";
     return {
       id: row.patternId,
@@ -81,8 +135,7 @@ export async function getEmergingPatterns(): Promise<EmergingPattern[]> {
       surfacedAt: toIsoTimestamp(row.emergedAt)?.slice(0, 10) ?? null,
       supportingItemCount: row.itemCount,
       sourceCount: row.sourceCount,
-      // The patterns schema has no priority or per-user bookmark fields.
-      priority: "Unassessed",
+      priority: row.priority ?? "Unassessed",
       saved: false,
       archived: signal === "archived",
       reviewStatus: confirmed ? "Confirmed" : "Needs review",
@@ -90,7 +143,7 @@ export async function getEmergingPatterns(): Promise<EmergingPattern[]> {
         reviewOptions.find(option => option.toLowerCase() === signal) ??
         (confirmed || row.reviewed ? "Reviewed" : "Awaiting review"),
       evidence:
-        evidenceOptions.find(option => option.toLowerCase() === evidence) ??
+        storedEvidenceLabel(row.evidence) ??
         (row.sourceCount === 1 ? "Single source" : "Needs corroboration"),
       topic: row.topic ?? "",
       platforms: [...new Set(row.platforms.flatMap(parseClassificationLabels))],

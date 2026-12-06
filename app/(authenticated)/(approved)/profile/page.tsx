@@ -1,7 +1,6 @@
 import { Onest } from "next/font/google";
 import { redirect } from "next/navigation";
 import { getUserProfile } from "@/actions/supabase/profile";
-import AppShell from "@/components/AppShell";
 import { getInitialUserAccess, requireApprovedUser } from "@/lib/auth/access";
 import { getAuthEmailState } from "@/lib/auth/user";
 import { toIsoTimestamp } from "@/lib/utils";
@@ -30,31 +29,22 @@ export default async function ProfilePage() {
     getInitialUserAccess(email).approvalStatus === "approved";
 
   return (
-    <AppShell
-      firstName={profile.firstName}
-      lastName={profile.lastName}
-      email={email}
+    <ProfileView
+      profile={{
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        email,
+        pendingEmail: liveEmailState?.pendingEmail ?? null,
+        phone: profile.phone ?? "",
+        organization: profile.organization ?? "",
+        role: profile.role ?? "",
+      }}
       isAdmin={profile.isAdmin}
-    >
-      <div className={onest.variable} style={{ display: "contents" }}>
-        <ProfileView
-          profile={{
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            email,
-            pendingEmail: liveEmailState?.pendingEmail ?? null,
-            phone: profile.phone ?? "",
-            organization: profile.organization ?? "",
-            role: profile.role ?? "",
-          }}
-          isAdmin={profile.isAdmin}
-          approvedAt={toIsoTimestamp(profile.approvalDecidedAt)}
-          approvedBy={
-            profile.approverName ??
-            (autoApproved ? "Automatically (Zero Abuse Project email)" : null)
-          }
-        />
-      </div>
-    </AppShell>
+      approvedAt={toIsoTimestamp(profile.approvalDecidedAt)}
+      approvedBy={
+        profile.approverName ??
+        (autoApproved ? "Automatically (Zero Abuse Project email)" : null)
+      }
+    />
   );
 }

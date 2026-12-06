@@ -7,6 +7,7 @@ import {
   json,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -14,6 +15,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { authUsers } from "drizzle-orm/supabase/rls";
+import { priorityOptions } from "../lib/library/pattern-filters";
 import { sourceUrlKey } from "./source-url";
 
 export const approvalStatuses = ["pending", "approved", "rejected"] as const;
@@ -87,6 +89,7 @@ export const patterns = pgTable(
       .notNull(),
     signalStatus: varchar("signal_status"),
     evidenceStatus: varchar("evidence_status"),
+    priority: varchar({ enum: priorityOptions }),
     itemIds: uuid("item_ids").array(),
     triggeredBy: uuid("triggered_by"),
     reviewedBy: uuid("reviewed_by"),
@@ -96,6 +99,10 @@ export const patterns = pgTable(
     patternType: varchar("pattern_type"),
   },
   table => [
+    check(
+      "trends_priority_check",
+      sql`${table.priority} IN ('High', 'Moderate', 'Unassessed')`,
+    ),
     foreignKey({
       columns: [table.reviewedBy],
       foreignColumns: [users.userId],
@@ -172,6 +179,7 @@ export const sources = pgTable(
       withTimezone: true,
       mode: "string",
     }),
+    lastCrawlSucceeded: boolean("last_crawl_succeeded"),
     addedAt: timestamp("added_at", { withTimezone: true, mode: "string" }),
     addedBy: uuid("added_by"),
   },
@@ -182,6 +190,24 @@ export const sources = pgTable(
       name: "sources_added_by_fkey",
     }).onDelete("set null"),
     uniqueIndex("sources_url_key_unique").on(sourceUrlKey(table.baseUrl)),
+  ],
+).enableRLS();
+
+export const sourceCrawlRuns = pgTable(
+  "source_crawl_runs",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => sources.sourceId, { onDelete: "cascade" }),
+    finishedAt: timestamp("finished_at", {
+      withTimezone: true,
+      mode: "string",
+    }).notNull(),
+    succeeded: boolean().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.sourceId, table.finishedAt] }),
+    index("source_crawl_runs_finished_at_idx").on(table.finishedAt),
   ],
 ).enableRLS();
 

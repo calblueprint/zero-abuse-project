@@ -4,20 +4,9 @@ import type {
 } from "@/lib/library/pattern-filters";
 import styled from "styled-components";
 import COLORS from "@/styles/colors";
-import {
-  BookmarkIcon,
-  CONTROL_BORDER,
-  Description,
-  PATTERN_COLUMNS,
-} from "./styles";
+import { CONTROL_BORDER, Description, PATTERN_COLUMNS } from "./styles";
 
-export default function PatternCard({
-  pattern,
-  onToggleSaved,
-}: {
-  pattern: EmergingPattern;
-  onToggleSaved: (id: string) => void;
-}) {
+export default function PatternCard({ pattern }: { pattern: EmergingPattern }) {
   return (
     <PatternArticle>
       <PatternSummary>
@@ -46,13 +35,6 @@ export default function PatternCard({
           {pattern.reviewStatus}
         </ReviewLine>
       </ReviewCell>
-      <Bookmark
-        aria-label={pattern.saved ? "Remove saved pattern" : "Save pattern"}
-        onClick={() => onToggleSaved(pattern.id)}
-        type="button"
-      >
-        <BookmarkIcon filled={pattern.saved} />
-      </Bookmark>
     </PatternArticle>
   );
 }
@@ -166,17 +148,4 @@ const ReviewDot = styled.span<{ $confirmed: boolean }>`
   height: 6px;
   border-radius: 50%;
   background: ${p => (p.$confirmed ? "#1b6140" : "#c98900")};
-`;
-const Bookmark = styled.button`
-  position: absolute;
-  top: 24px;
-  right: 24px;
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
 `;
