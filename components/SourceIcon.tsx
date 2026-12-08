@@ -20,18 +20,22 @@ function faviconUrl(baseUrl: string | null): string | null {
 
 export default function SourceIcon({
   name,
-  baseUrl,
+  baseUrl = null,
+  domain,
   size = 20,
 }: {
-  name: string;
-  baseUrl: string | null;
-  size?: 20 | 32;
+  name?: string | null;
+  baseUrl?: string | null;
+  domain?: string;
+  size?: 16 | 20 | 32;
 }) {
-  const iconUrl = faviconUrl(baseUrl);
+  const iconUrl = size === 16 ? null : faviconUrl(baseUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const label = name?.trim() || domain || "?";
+  const colorKey = domain || label;
   const color =
     COLORS[
-      Array.from(name).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
+      Array.from(colorKey).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
         COLORS.length
     ];
 
@@ -47,7 +51,7 @@ export default function SourceIcon({
           onError={() => setFailedUrl(iconUrl)}
         />
       ) : (
-        name.trim().charAt(0).toUpperCase() || "?"
+        Array.from(label)[0].toUpperCase()
       )}
     </Mark>
   );
@@ -61,11 +65,12 @@ const Mark = styled.span<{ $size: number; $color: string }>`
   width: ${({ $size }) => $size}px;
   height: ${({ $size }) => $size}px;
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: ${({ $size }) =>
+    $size === 16 ? "1.5px solid #fff" : "1px solid rgba(0, 0, 0, 0.08)"};
   border-radius: 50%;
   background: ${({ $color }) => $color};
   color: #fff;
-  font-size: ${({ $size }) => ($size === 32 ? 13 : 11)}px;
+  font-size: ${({ $size }) => ($size === 16 ? 8.8 : $size === 32 ? 13 : 11)}px;
   font-weight: 600;
   line-height: 1;
 

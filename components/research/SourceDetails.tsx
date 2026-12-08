@@ -6,10 +6,10 @@ import {
   formatLongDate,
   formatShortDate,
 } from "@/app/(authenticated)/(approved)/admin/users/view";
+import SourceIcon from "@/components/SourceIcon";
 import { SOURCE_FORMAT_LABELS } from "@/lib/library/incidents";
 import { sourceDomain } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
-import SourceIcon from "./SourceIcon";
 import { QuietLink } from "./styles";
 
 // "Report, United States, 13 Oct"
@@ -59,7 +59,7 @@ export default function SourceDetails({
     <>
       <Heading>{document.title?.trim() || domain}</Heading>
       <Pill>
-        <SourceIcon domain={domain} name={document.publisher} />
+        <SourceIcon domain={domain} name={document.publisher} size={16} />
         {domain}
       </Pill>
       <DetailsCard>

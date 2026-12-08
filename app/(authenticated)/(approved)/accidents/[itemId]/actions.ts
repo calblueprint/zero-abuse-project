@@ -54,21 +54,9 @@ export async function updateIncident(
     }
     values.tldr = summary;
   }
-  if (changes.type !== undefined) {
-    if (!INTELLIGENCE_TAXONOMY.intelTypes.includes(changes.type)) {
-      return { ok: false, message: "Choose a type from the list." };
-    }
-    // Stored as a JSON list, like ingestion writes it. Edit mode shows the
-    // first type, so only that one changes.
-    const [current] = await db
-      .select({ intelType: accidents.intelType })
-      .from(accidents)
-      .where(eq(accidents.itemId, itemId));
-    const others = parseClassificationLabels(current?.intelType).slice(1);
-    values.intelType = JSON.stringify([
-      changes.type,
-      ...others.filter(label => label !== changes.type),
-    ]);
+  const type = changes.type;
+  if (type !== undefined && !INTELLIGENCE_TAXONOMY.intelTypes.includes(type)) {
+    return { ok: false, message: "Choose a type from the list." };
   }
   if (changes.date !== undefined) {
     const date = String(changes.date);
@@ -84,14 +72,38 @@ export async function updateIncident(
     }
     values.publishedAt = new Date(time).toISOString();
   }
-  if (!Object.keys(values).length) return { ok: true };
+  if (type === undefined && !Object.keys(values).length) return { ok: true };
 
   try {
-    const [updated] = await db
-      .update(accidents)
-      .set({ ...values, editedAt: new Date().toISOString() })
-      .where(eq(accidents.itemId, itemId))
-      .returning({ itemId: accidents.itemId });
+    const update = (
+      client: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0],
+    ) =>
+      client
+        .update(accidents)
+        .set({ ...values, editedAt: new Date().toISOString() })
+        .where(eq(accidents.itemId, itemId))
+        .returning({ itemId: accidents.itemId });
+
+    const [updated] =
+      type === undefined
+        ? await update(db)
+        : await db.transaction(async tx => {
+            const [current] = await tx
+              .select({ intelType: accidents.intelType })
+              .from(accidents)
+              .where(eq(accidents.itemId, itemId))
+              .for("update");
+            if (!current) return [];
+
+            const others = parseClassificationLabels(current.intelType).slice(
+              1,
+            );
+            values.intelType = JSON.stringify([
+              type,
+              ...others.filter(label => label !== type),
+            ]);
+            return update(tx);
+          });
     if (!updated) {
       return { ok: false, message: "This incident no longer exists." };
     }

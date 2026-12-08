@@ -4,6 +4,9 @@ import type { MouseEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
+type HistoryEntry = { index: number; url: string | null };
+type BrowserNavigation = EventTarget & { currentEntry: HistoryEntry | null };
+
 /**
  * Asks before unsaved edits are lost. Wrap anything that would leave them in
  * `guard`; with edits it waits until `leave(true)` (Discard) or
@@ -99,6 +102,68 @@ export default function useLeaveGuard({
     document.addEventListener("click", handleClick, true);
     return () => document.removeEventListener("click", handleClick, true);
   }, [interceptLinks, hasEdits, router]);
+
+  useEffect(() => {
+    if (!interceptLinks) return;
+    const navigation = (window as Window & { navigation?: BrowserNavigation })
+      .navigation;
+    if (!navigation) return;
+
+    let current = navigation.currentEntry;
+    let restore: { index: number; destination: number } | null = null;
+
+    const trackEntry = (event: Event) => {
+      if (
+        (event as Event & { navigationType?: string }).navigationType !==
+        "traverse"
+      ) {
+        current = navigation.currentEntry;
+      }
+    };
+
+    const guardTraversal = (event: PopStateEvent) => {
+      const destination = navigation.currentEntry;
+      if (!destination || destination.index < 0) return;
+
+      if (restore?.index === destination.index) {
+        event.stopImmediatePropagation();
+        const target = restore.destination;
+        restore = null;
+        if (dirty.current) {
+          setPendingLeave(
+            () => () => window.history.go(target - destination.index),
+          );
+        }
+        return;
+      }
+
+      const previous = current;
+      if (
+        !dirty.current ||
+        !previous?.url ||
+        !destination.url ||
+        previous.index < 0 ||
+        previous.index === destination.index ||
+        new URL(previous.url).pathname === new URL(destination.url).pathname
+      ) {
+        current = destination;
+        return;
+      }
+
+      // Restore the editor's history entry before Next handles the traversal.
+      // Replay the original traversal only if the user confirms leaving.
+      event.stopImmediatePropagation();
+      restore = { index: previous.index, destination: destination.index };
+      window.history.go(previous.index - destination.index);
+    };
+
+    navigation.addEventListener("currententrychange", trackEntry);
+    window.addEventListener("popstate", guardTraversal, true);
+    return () => {
+      navigation.removeEventListener("currententrychange", trackEntry);
+      window.removeEventListener("popstate", guardTraversal, true);
+    };
+  }, [interceptLinks]);
 
   useEffect(() => {
     if (!warnOnUnload || !hasEdits) return;

@@ -13,11 +13,11 @@ import PauseIcon from "@/assets/icons/source-pause.svg";
 import RemoveIcon from "@/assets/icons/source-remove.svg";
 import ViewIcon from "@/assets/icons/source-view.svg";
 import LocalDate from "@/components/LocalDate";
+import SourceIcon from "@/components/SourceIcon";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import { popoverSurface } from "@/styles/popover";
 import CredibilityPopover from "./CredibilityPopover";
-import SourceIcon from "./SourceIcon";
 import { getCredibilityLabel } from "./validation";
 import { displayUrl, formatTimeAgo, getCrawlHealth } from "./view";
 

@@ -26,6 +26,7 @@ import EditIcon from "@/assets/icons/edit.svg";
 import { InlineField, TextArea, TitleInput } from "@/components/edit/fields";
 import SaveBar from "@/components/edit/SaveBar";
 import { BookmarkIcon } from "@/components/library/styles";
+import SourceIcon from "@/components/SourceIcon";
 import Toast, { useToast } from "@/components/Toast";
 import useEditMode from "@/lib/hooks/useEditMode";
 import {
@@ -40,7 +41,6 @@ import ChecklistPopover from "./ChecklistPopover";
 import IncidentPanel from "./IncidentPanel";
 import MoreMenu from "./MoreMenu";
 import PriorityTag, { PriorityMenu } from "./PriorityTag";
-import SourceIcon from "./SourceIcon";
 import {
   Breadcrumb,
   ColumnLabels,
@@ -451,7 +451,7 @@ export default function PatternView({
         <Pills aria-label="Pattern sources">
           {domains.top.map(([domain, { publisher }]) => (
             <SourcePill key={domain}>
-              <SourceIcon domain={domain} name={publisher} />
+              <SourceIcon domain={domain} name={publisher} size={16} />
               {domain}
             </SourcePill>
           ))}

@@ -30,7 +30,6 @@ import ChecklistPopover from "@/components/research/ChecklistPopover";
 import { SourcePanel } from "@/components/research/IncidentPanel";
 import MoreMenu from "@/components/research/MoreMenu";
 import PriorityTag from "@/components/research/PriorityTag";
-import SourceIcon from "@/components/research/SourceIcon";
 import {
   Breadcrumb,
   ColumnLabels,
@@ -46,6 +45,7 @@ import {
   TitleRow,
 } from "@/components/research/styles";
 import SelectMenu from "@/components/SelectMenu";
+import SourceIcon from "@/components/SourceIcon";
 import Toast, { useToast } from "@/components/Toast";
 import useEditMode from "@/lib/hooks/useEditMode";
 import {
@@ -281,6 +281,7 @@ export default function AccidentView({
                 <SourceIcon
                   domain={sourceDomain(source.url, source.url)}
                   name={source.publisher}
+                  size={16}
                 />
                 {source.format === "pdf"
                   ? "PDF"
