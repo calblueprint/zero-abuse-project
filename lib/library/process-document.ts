@@ -19,14 +19,6 @@ let activeProcesses = 0;
 
 export class DocumentProcessingError extends Error {}
 
-export function documentUploadsEnabled() {
-  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
-  return (
-    process.env.DOCUMENT_UPLOADS_ENABLED === "true" &&
-    Boolean(model && model !== "openrouter/free")
-  );
-}
-
 // One isolated process per upload. Bytes travel over stdin, never through files.
 export async function processDocument(
   bytes: Buffer,

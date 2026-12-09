@@ -3,7 +3,6 @@ import { restrictedUploadsAvailable } from "@/db/queries/incident-access";
 import { requireAdmin } from "@/lib/auth/access";
 import {
   DocumentProcessingError,
-  documentUploadsEnabled,
   processDocument,
 } from "@/lib/library/process-document";
 
@@ -18,9 +17,18 @@ export async function POST(request: Request) {
     return json({ message: "Forbidden" }, 403);
   }
   const user = await requireAdmin();
-  if (!documentUploadsEnabled()) {
+  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
+  if (
+    !model ||
+    model === "openrouter/free" ||
+    !process.env.OPENAI_API_KEY?.trim()
+  ) {
     return json(
-      { status: "failed", message: "Document imports are disabled." },
+      {
+        status: "failed",
+        message:
+          "PDF processing needs an approved document model and OpenRouter key configured on the server.",
+      },
       503,
     );
   }

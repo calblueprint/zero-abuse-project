@@ -14,7 +14,6 @@ import {
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { parseFilters, parseIntelligenceFilters } from "@/lib/library/filters";
-import { documentUploadsEnabled } from "@/lib/library/process-document";
 import { toIncidentRow, toPatternRow } from "@/lib/library/rows";
 import { toIsoTimestamp } from "@/lib/utils";
 import { getValues } from "@/lib/validation/search-params";
@@ -73,7 +72,7 @@ export default async function LibraryPage({
         key={JSON.stringify(params)}
         view={view}
         totals={totals}
-        canUploadPdf={user.isAdmin && documentUploadsEnabled()}
+        canUploadPdf={user.isAdmin}
         rows={items.map(item =>
           toIncidentRow(
             item,

@@ -26,18 +26,18 @@ and persistence to Python.
 Install `requirements.txt` into the project's `.venv` and apply migration
 `0018_ephemeral_document_intel` with `pnpm db:migrate` before deploying this code,
 including the daily crawler. Set `DATABASE_URL` and `OPENAI_API_KEY` on the host.
-Keep `DOCUMENT_UPLOADS_ENABLED=false` (the default) until the document data policy
-and deployed worker are verified. With an approved structured-output model, set
-`DOCUMENT_INTEL_MODEL` explicitly and `DOCUMENT_UPLOADS_ENABLED=true` in the intended
-environment. `openrouter/free` is not accepted for uploads. `DOCUMENT_PYTHON` can
-point to an absolute interpreter path, otherwise the app uses `.venv/bin/python`.
+PDF imports are available to admins without a feature flag. Set
+`DOCUMENT_INTEL_MODEL` explicitly to an approved structured-output model after
+verifying the deployed worker and reviewing document data handling.
+`openrouter/free` is not accepted for uploads. `DOCUMENT_PYTHON` can point to an
+absolute interpreter path; otherwise the app uses `.venv/bin/python`.
 
 The Next.js Node host must have Python and these dependencies available on Linux
 or macOS and allow a request lasting up to 300 seconds. A JavaScript-only serverless
 runtime cannot run this subprocess. The upload route's file tracing includes Python
 sources only; install the interpreter/dependencies separately in deployment. A plain
-Vercel Node deployment does not provision this worker. Keep imports disabled there
-unless the Python runtime has been provisioned and verified. Browser uploads are
+Vercel Node deployment does not provision this worker. Provision and verify the
+Python runtime before configuring the document model in that environment. Browser uploads are
 limited to 4 MiB plus bounded multipart overhead, below the default Vercel cap.
 
 ## Processing and retention
@@ -86,7 +86,6 @@ is needed because this implementation never creates temporary files.
 
 ```sh
 .venv/bin/python -B -m unittest tests.documents.test_documents tests.documents.test_persistence -v
-pnpm run test:documents
 pnpm run tsc
 pnpm run lint
 ```
