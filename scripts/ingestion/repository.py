@@ -15,6 +15,11 @@ from .models import ProcessedPage, Source
 
 # Stable identity lets all workers reuse one source without another schema change.
 UPLOADED_DOCUMENTS_SOURCE_ID = "a51bd16c-e3a5-4c6f-bdd6-97aa19a1fa63"
+IMPORTED_LINKS_SOURCE_ID = "5d0f1b0e-7f43-4c55-9a9b-3f1f2c6e8a41"
+# (source id, display name, advisory lock key). Both use type 'document' so the
+# Sources page hides them unless the viewer can see one of their incidents.
+_UPLOADED_DOCUMENTS = (UPLOADED_DOCUMENTS_SOURCE_ID, "Uploaded documents", "source:uploaded-documents")
+_IMPORTED_LINKS = (IMPORTED_LINKS_SOURCE_ID, "Imported links", "source:imported-links")
 
 
 class Repository(Protocol):
@@ -124,33 +129,49 @@ class PostgresRepository:
             admin_only=admin_only,
         )
 
-    def _uploaded_documents_source(self, uploaded_by: str) -> str:
+    def save_web_import(
+        self, intelligence: IntelligenceItem, *, source_url: str, uploaded_by: str,
+        published_at: datetime | None = None, admin_only: bool = False,
+    ) -> str | None:
+        """Admin-selected article URL. Saved as a web item, so URL dedup is shared
+        with the crawler in both directions."""
+        if not source_url:
+            raise ValueError("URL imports require a source URL.")
+        UUID(uploaded_by)
+        return self._save_item(
+            None, intelligence, source_url=source_url, published_at=published_at,
+            uploaded_by=uploaded_by, admin_only=admin_only, shared_source=_IMPORTED_LINKS,
+        )
+
+    def _shared_source(self, shared_source: tuple[str, str, str], uploaded_by: str) -> str:
         # Called inside the item's transaction. Source creation rolls back if the
-        # item fails; this lock also serializes first imports of different files.
+        # item fails; this lock also serializes first imports of different items.
+        source_id, name, lock_key = shared_source
         self.connection.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-            ("source:uploaded-documents",),
+            (lock_key,),
         )
         row = self.connection.execute(
             "SELECT source_id, is_active FROM sources WHERE source_id = %s",
-            (UPLOADED_DOCUMENTS_SOURCE_ID,),
+            (source_id,),
         ).fetchone()
         if row is not None:
             if row[1] is False:
-                raise ValueError("Uploaded documents source is inactive.")
+                raise ValueError(f"{name} source is inactive.")
             return str(row[0])
         self.connection.execute(
             """INSERT INTO sources (source_id, name, type, is_active, added_by, added_at)
-               VALUES (%s, 'Uploaded documents', 'document', true, %s, now())""",
-            (UPLOADED_DOCUMENTS_SOURCE_ID, uploaded_by),
+               VALUES (%s, %s, 'document', true, %s, now())""",
+            (source_id, name, uploaded_by),
         )
-        return UPLOADED_DOCUMENTS_SOURCE_ID
+        return source_id
 
     def _save_item(
         self, source_id: str | None, intelligence: IntelligenceItem, *,
         source_url: str | None, published_at: datetime | None,
         upload_hash: str | None = None, filename: str | None = None,
         uploaded_by: str | None = None, admin_only: bool = False,
+        shared_source: tuple[str, str, str] | None = None,
     ) -> str | None:
         """One field mapping, duplicate check, transaction, and INSERT for both inputs."""
         url = normalize_url(source_url) if source_url else None
@@ -169,17 +190,21 @@ class PostgresRepository:
             if duplicate:
                 return None
             if upload_hash:
-                source_id = self._uploaded_documents_source(uploaded_by)
+                shared_source = _UPLOADED_DOCUMENTS
+            if shared_source:
+                source_id = self._shared_source(shared_source, uploaded_by)
             # Only uploads write file metadata; web items keep these fields NULL.
             extra_columns = ", upload_hash, upload_filename" if upload_hash else ""
             extra_params = ", %s, %s" if upload_hash else ""
             params = (source_id, url, published_at, values["title"], values["summary"], *classifications)
             if upload_hash:
                 params += (upload_hash, filename)
-                if admin_only:
-                    extra_columns += ", admin_only"
-                    extra_params += ", %s"
-                    params += (True,)
+            if admin_only:
+                if not shared_source:
+                    raise ValueError("Only admin imports can be restricted.")
+                extra_columns += ", admin_only"
+                extra_params += ", %s"
+                params += (True,)
             row = self.connection.execute(
                 f"""INSERT INTO itel_items (
                     source_id, source_url, published_at, added_at, title, tldr,

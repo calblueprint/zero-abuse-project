@@ -17,6 +17,7 @@ import { onest } from "@/styles/fonts";
 import DocumentUpload from "./DocumentUpload";
 import { useDocumentUpload } from "./DocumentUploadProvider";
 import LibraryPanel from "./LibraryPanel";
+import UrlImport from "./UrlImport";
 
 const views = [
   { value: "patterns", label: "Patterns" },
@@ -53,6 +54,7 @@ export default function LibraryView({
 }) {
   const router = useRouter();
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
   const { uploading } = useDocumentUpload();
 
   return (
@@ -79,9 +81,13 @@ export default function LibraryView({
               items={[
                 {
                   label: "Via URL",
-                  disabled: true,
-                  hint: "Coming soon",
-                  onSelect: () => {},
+                  disabled: !canUploadPdf || uploading,
+                  hint: !canUploadPdf
+                    ? "Unavailable"
+                    : uploading
+                      ? "Processing…"
+                      : undefined,
+                  onSelect: () => setUrlOpen(true),
                 },
                 {
                   label: "Via PDF",
@@ -117,6 +123,16 @@ export default function LibraryView({
           description="Upload a text-based PDF up to 4 MiB. Extracted text is sent to the configured model provider."
         >
           <DocumentUpload onStart={() => setPdfOpen(false)} />
+        </Modal>
+      )}
+      {view === "incidents" && canUploadPdf && (
+        <Modal
+          open={urlOpen}
+          onClose={() => setUrlOpen(false)}
+          title="Import an incident via URL"
+          description="Import one public article. Its text is sent to the configured model provider."
+        >
+          <UrlImport onStart={() => setUrlOpen(false)} />
         </Modal>
       )}
       {newPatternsOnly && <Link href="/library">Back to all patterns</Link>}

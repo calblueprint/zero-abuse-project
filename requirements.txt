@@ -7,6 +7,9 @@ pydantic==2.13.5
 psycopg[binary]==3.3.6
 python-dotenv==1.2.3
 requests==2.34.2
+# Used directly by the pinned Via URL fetcher (also installed by requests).
+urllib3==2.8.0
+certifi==2026.10.23
 trafilatura==2.3.0
 us==4.0.0
 rapidfuzz==3.14.6
