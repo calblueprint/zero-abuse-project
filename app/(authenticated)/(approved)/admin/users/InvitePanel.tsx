@@ -109,7 +109,7 @@ export default function InvitePanel({
     // The page closes the panel when everything went out.
     onSend({ emails: all, access, message }, outcome => {
       setFailed(outcome.failed);
-      // Keep only what didn't go out, so it can be fixed and sent again.
+      // Keep unresolved recipients available for retry.
       setEmails(outcome.failed.map(item => item.email));
     });
   };
@@ -239,8 +239,8 @@ export default function InvitePanel({
           <Failures role="alert">
             <strong>
               {failed.length === 1
-                ? "This invite wasn’t sent:"
-                : `${failed.length} invites weren’t sent:`}
+                ? "This invite needs attention:"
+                : `${failed.length} invites need attention:`}
             </strong>
             <ul>
               {failed.map(item => (

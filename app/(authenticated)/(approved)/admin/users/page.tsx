@@ -28,6 +28,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       joinedAt: sql<string | null>`${authAccounts.createdAt}`,
       decidedAt: users.approvalDecidedAt,
       invitedAt: authInvitedAt,
+      inviteAccepted: sql<boolean>`${authAccounts.emailConfirmedAt} is not null`,
       onboardingComplete: users.onboardingComplete,
     })
     .from(users)

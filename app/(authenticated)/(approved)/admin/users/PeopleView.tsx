@@ -352,19 +352,28 @@ export default function PeopleView({
         } else if (!invitingRef.current) {
           // The panel was closed mid-send; say what didn't go out.
           setNotice({
-            text: `Not sent: ${outcome.failed
+            text: `Invites needing attention: ${outcome.failed
               .map(item => `${item.email} (${item.reason})`)
               .join(", ")}`,
             personId: null,
           });
         }
-        if (outcome.sent.length) {
-          showToast(
-            outcome.sent.length === 1
-              ? `Invite sent to ${outcome.sent[0]}`
-              : `${outcome.sent.length} invites sent`,
-          );
-        }
+        const sentMessage =
+          outcome.sent.length === 1
+            ? `Invite sent to ${outcome.sent[0]}`
+            : outcome.sent.length
+              ? `${outcome.sent.length} invites sent`
+              : "";
+        const repairedMessage =
+          outcome.repaired.length === 1
+            ? `Access saved for ${outcome.repaired[0]}`
+            : outcome.repaired.length
+              ? `Access saved for ${outcome.repaired.length} accepted invites`
+              : "";
+        const message = [sentMessage, repairedMessage]
+          .filter(Boolean)
+          .join(". ");
+        if (message) showToast(message);
       },
     );
 

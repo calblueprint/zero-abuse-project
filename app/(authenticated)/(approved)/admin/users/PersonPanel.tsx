@@ -40,7 +40,7 @@ const CONFIRMS: Record<
     button: "Decline",
   },
   "cancel-invite": {
-    question: () => "Cancel this invite?",
+    question: () => "Cancel the app access granted by this invite?",
     button: "Cancel invite",
   },
 };

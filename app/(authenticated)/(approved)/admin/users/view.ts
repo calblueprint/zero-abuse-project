@@ -16,6 +16,7 @@ export type PersonRecord = {
   decidedAt: string | null;
   // Set for people an admin invited; they're "Invited" until onboarding.
   invitedAt: string | null;
+  inviteAccepted: boolean;
   onboardingComplete: boolean;
 };
 
@@ -24,6 +25,7 @@ export const ACCESS_STATUSES = [
   "member",
   "pending",
   "invited",
+  "onboarding",
   "revoked",
 ] as const;
 
@@ -34,6 +36,7 @@ export const ACCESS_LABELS: Record<AccessStatus, string> = {
   member: "Member",
   pending: "Pending",
   invited: "Invited",
+  onboarding: "Onboarding pending",
   revoked: "Revoked",
 };
 
@@ -84,7 +87,6 @@ export const PEOPLE_NOTICES = {
   "invalid-access": "That access level isn't valid.",
   "not-invited": "That invite was already accepted or cancelled.",
   "invite-failed": "The invite couldn't be sent. Please try again.",
-  "cancel-failed": "The invite couldn't be cancelled. Please try again.",
 } as const;
 
 export type PeopleNotice = keyof typeof PEOPLE_NOTICES;
@@ -95,8 +97,10 @@ export type ActionResult =
 
 export function accessStatus(person: PersonRecord): AccessStatus {
   if (person.approvalStatus === "rejected") return "revoked";
-  if (person.invitedAt && !person.onboardingComplete) return "invited";
   if (person.approvalStatus === "pending") return "pending";
+  if (person.invitedAt && !person.onboardingComplete) {
+    return person.inviteAccepted ? "onboarding" : "invited";
+  }
   return person.isAdmin ? "admin" : "member";
 }
 
@@ -194,6 +198,7 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     member: 0,
     pending: 0,
     invited: 0,
+    onboarding: 0,
     revoked: 0,
   };
 

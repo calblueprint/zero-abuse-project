@@ -233,7 +233,9 @@ export default function PersonRow({
             onKeyDown={handleConfirmKeyDown}
           >
             <Question>
-              {confirm === "decline" ? "Decline?" : "Cancel this invite?"}
+              {confirm === "decline"
+                ? "Decline?"
+                : "Cancel the app access granted by this invite?"}
             </Question>
             <CancelButton ref={cancelRef} onClick={cancel} type="button">
               Cancel
