@@ -114,23 +114,18 @@ export default function PersonRow({
           },
         ];
       case "admin":
-        return [
-          viewProfile,
-          {
-            label: "Remove admin",
-            icon: ShieldIcon,
-            shortcut: "A",
-            onSelect: () => onAction("remove-admin", person),
-          },
-        ];
       case "member":
         return [
           viewProfile,
           {
-            label: "Make admin",
+            label: status === "admin" ? "Remove admin" : "Make admin",
             icon: ShieldIcon,
             shortcut: "A",
-            onSelect: () => onAction("make-admin", person),
+            onSelect: () =>
+              onAction(
+                status === "admin" ? "remove-admin" : "make-admin",
+                person,
+              ),
           },
           {
             label: "Revoke access",
