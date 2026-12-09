@@ -88,7 +88,7 @@ export default function AtlasIcon({
         flexShrink: 0,
         width: dimension,
         height: dimension,
-        backgroundColor: color ?? (chevronIcon ? "#a1a1aa" : "currentColor"),
+        color: color ?? (chevronIcon ? "#a1a1aa" : undefined),
         maskImage: `url("${asset.src}")`,
         maskRepeat: "no-repeat",
         maskPosition: "center",

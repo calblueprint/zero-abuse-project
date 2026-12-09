@@ -3,3 +3,15 @@
   padding: 0;
   box-sizing: border-box;
 }
+
+[data-atlas-icon] {
+  background-color: currentColor;
+}
+
+@media (forced-colors: active) {
+  [data-atlas-icon] {
+    /* The mask needs a foreground-colored background to remain visible. */
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}
