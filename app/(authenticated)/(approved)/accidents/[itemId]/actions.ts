@@ -117,6 +117,43 @@ export async function updateIncident(
   return { ok: true };
 }
 
+export async function setIncidentArchived(
+  itemId: string,
+  archived: boolean,
+): Promise<IncidentUpdateResult> {
+  await requireAdmin();
+  if (!isUuid(itemId) || typeof archived !== "boolean") {
+    return { ok: false, message: "Invalid incident archive request." };
+  }
+
+  try {
+    const [incident] = await db
+      .update(accidents)
+      .set({
+        archivedAt: archived
+          ? sql`coalesce(${accidents.archivedAt}, now())`
+          : null,
+      })
+      .where(eq(accidents.itemId, itemId))
+      .returning({ id: accidents.itemId });
+    if (!incident) {
+      return { ok: false, message: "This incident no longer exists." };
+    }
+  } catch (error) {
+    console.error("Unable to change incident archive status:", error);
+    return {
+      ok: false,
+      message: archived
+        ? "Couldn't archive this incident. Try again."
+        : "Couldn't restore this incident. Try again.",
+    };
+  }
+
+  revalidateIncident(itemId);
+  revalidatePath("/");
+  return { ok: true };
+}
+
 export async function recordAccidentVisit(itemId: string): Promise<void> {
   if (!isUuid(itemId)) return;
   if (await recordRecentlyAccessed(itemId)) {

@@ -23,6 +23,7 @@ import Chevron from "./Chevron";
 import Panel from "./Panel";
 import PriorityTag from "./PriorityTag";
 import SourceDetails from "./SourceDetails";
+import { ArchivedTag, unavailableAction } from "./styles";
 
 export type IncidentTab = "overview" | "sources" | "patterns";
 
@@ -137,7 +138,11 @@ export default function IncidentPanel({
       }
       actions={
         <>
-          <PanelButton title="Coming soon" type="button">
+          <PanelButton
+            aria-disabled="true"
+            title="Saving to groups is coming later"
+            type="button"
+          >
             <BookmarkIcon filled={false} />
             Save to group
           </PanelButton>
@@ -164,7 +169,15 @@ export default function IncidentPanel({
       onClose={onClose}
     >
       <Heading>{incident.title}</Heading>
-      <Subtitle>{describeIncident(incident)}</Subtitle>
+      <Subtitle>
+        {describeIncident(incident)}
+        {incident.archived && (
+          <>
+            {" "}
+            <ArchivedTag>Archived</ArchivedTag>
+          </>
+        )}
+      </Subtitle>
       <Tabs role="tablist" aria-label="Incident details">
         {tabs.map(item => (
           <Tab
@@ -434,6 +447,7 @@ const panelAction = `
 
 const PanelButton = styled.button`
   ${panelAction}
+  ${unavailableAction}
 
   @media (max-width: 480px) {
     display: none;

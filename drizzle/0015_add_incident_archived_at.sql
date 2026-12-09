@@ -1,0 +1,1 @@
+ALTER TABLE "itel_items" ADD COLUMN "archived_at" timestamp with time zone;

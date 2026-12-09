@@ -167,7 +167,7 @@ export function toIncidentRow(
       updated !== null &&
       now.getTime() - updated.getTime() < NEW_INCIDENT_WINDOW_DAYS * DAY_MS,
     saved,
-    archived: false,
+    archived: item.archivedAt != null,
     facets: {
       topics: {
         exploitation: parseClassificationLabels(item.exploitationType),

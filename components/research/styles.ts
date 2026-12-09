@@ -1,5 +1,5 @@
 import Link from "next/link";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import { Card } from "@/components/AppShell";
 import COLORS from "@/styles/colors";
 
@@ -62,6 +62,14 @@ export const Title = styled.h1`
   overflow-wrap: anywhere;
 `;
 
+export const ArchivedTag = styled.span`
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: ${COLORS.rdTagNeutralTint};
+  color: ${COLORS.rdTagNeutralText};
+  font-size: 13px;
+`;
+
 export const Meta = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -75,6 +83,21 @@ export const HeaderActions = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
+`;
+
+export const unavailableAction = css`
+  &[aria-disabled="true"] {
+    color: ${COLORS.rdTextDisabled};
+    cursor: not-allowed;
+
+    svg {
+      stroke: currentColor;
+    }
+
+    &:hover {
+      background: none;
+    }
+  }
 `;
 
 export const HeaderButton = styled.button`
@@ -100,6 +123,8 @@ export const HeaderButton = styled.button`
     outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
+
+  ${unavailableAction}
 
   /* Icon only on phones, so the title keeps its width. */
   @media (max-width: 600px) {
