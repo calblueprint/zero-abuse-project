@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { isPendingInvite } from "@/actions/supabase/profile";
 import { createSupabaseServerClient } from "@/actions/supabase/server";
 import { siteUrl } from "@/lib/auth/site-url";
 import { validateEmail } from "@/lib/validation/email";
@@ -185,6 +186,11 @@ export async function updatePassword(formData: FormData) {
 
   if (error) {
     redirectWithCode("/update-password", "error", "update-failed");
+  }
+
+  // Someone accepting an invite carries on to onboarding, still signed in.
+  if (user && (await isPendingInvite(user.id))) {
+    redirect("/onboarding");
   }
 
   await supabase.auth.signOut({ scope: "global" });

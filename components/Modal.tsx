@@ -15,6 +15,7 @@ type ModalProps = {
   width?: number;
   variant?: "center" | "side";
   headerActions?: ReactNode;
+  footer?: ReactNode;
   // Rendered only while open, so forms start fresh each time.
   children: ReactNode;
 };
@@ -31,6 +32,7 @@ export default function Modal({
   width = 460,
   variant = "center",
   headerActions,
+  footer,
   children,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -70,7 +72,10 @@ export default function Modal({
       $side={variant === "side"}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onClose={onClose}
+      onCancel={event => {
+        event.preventDefault();
+        onClose();
+      }}
       // Close on a backdrop click, but not when a drag started inside (text
       // selection) or the click only dismissed an open menu.
       onMouseDown={event => {
@@ -98,6 +103,7 @@ export default function Modal({
         </CloseButton>
       </Header>
       {open && children}
+      {open && footer && <Footer>{footer}</Footer>}
     </Dialog>
   );
 }
@@ -217,4 +223,12 @@ const Dialog = styled.dialog<{ $width: number; $side: boolean }>`
         background: ${COLORS.canvas};
       }
     `}
+`;
+
+const Footer = styled.footer`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
 `;

@@ -28,7 +28,22 @@ import {
   formatLongDate,
 } from "./view";
 
-export type PanelConfirm = "revoke" | "decline";
+export type PanelConfirm = "revoke" | "decline" | "cancel-invite";
+
+const CONFIRMS: Record<
+  PanelConfirm,
+  { question: (name: string) => string; button: string }
+> = {
+  revoke: { question: name => `Revoke ${name}’s access?`, button: "Revoke" },
+  decline: {
+    question: name => `Decline ${name}’s request?`,
+    button: "Decline",
+  },
+  "cancel-invite": {
+    question: () => "Cancel the app access granted by this invite?",
+    button: "Cancel invite",
+  },
+};
 
 const ACCESS_OPTIONS = [
   { value: "member", label: "Member" },
@@ -174,11 +189,7 @@ export default function PersonPanel({
     if (confirm) {
       return (
         <>
-          <Question>
-            {confirm === "revoke"
-              ? `Revoke ${firstName}’s access?`
-              : `Decline ${firstName}’s request?`}
-          </Question>
+          <Question>{CONFIRMS[confirm].question(firstName)}</Question>
           <ConfirmCancel
             ref={cancelRef}
             onClick={() => setConfirm(null)}
@@ -191,7 +202,7 @@ export default function PersonPanel({
             onClick={() => !busy && act(confirm)}
             type="button"
           >
-            {confirm === "revoke" ? "Revoke" : "Decline"}
+            {CONFIRMS[confirm].button}
           </AtlasDangerButton>
         </>
       );
@@ -243,6 +254,25 @@ export default function PersonPanel({
             >
               Approve
             </AtlasPrimaryButton>
+          </>
+        );
+      case "invited":
+        return (
+          <>
+            <DangerText
+              onClick={() => setConfirm("cancel-invite")}
+              type="button"
+            >
+              Cancel invite
+            </DangerText>
+            <Spacer />
+            <AtlasQuietButton
+              aria-disabled={busy}
+              onClick={() => !busy && act("resend-invite")}
+              type="button"
+            >
+              Resend invite
+            </AtlasQuietButton>
           </>
         );
       case "revoked":

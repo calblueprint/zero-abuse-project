@@ -1,4 +1,5 @@
 import type { SearchParams } from "@/lib/validation/search-params";
+import { validateEmail } from "@/lib/validation/email";
 import { getAllowedValues, getValues } from "@/lib/validation/search-params";
 
 export type PersonRecord = {
@@ -13,12 +14,18 @@ export type PersonRecord = {
   // ISO string from auth.users.created_at: sign-up (or invite) time.
   joinedAt: string | null;
   decidedAt: string | null;
+  // Set for people an admin invited; they're "Invited" until onboarding.
+  invitedAt: string | null;
+  inviteAccepted: boolean;
+  onboardingComplete: boolean;
 };
 
 export const ACCESS_STATUSES = [
   "admin",
   "member",
   "pending",
+  "invited",
+  "onboarding",
   "revoked",
 ] as const;
 
@@ -28,10 +35,18 @@ export const ACCESS_LABELS: Record<AccessStatus, string> = {
   admin: "Admin",
   member: "Member",
   pending: "Pending",
+  invited: "Invited",
+  onboarding: "Onboarding pending",
   revoked: "Revoked",
 };
 
-export const PEOPLE_TABS = ["all", "requests", "admins", "revoked"] as const;
+export const PEOPLE_TABS = [
+  "all",
+  "requests",
+  "invited",
+  "admins",
+  "revoked",
+] as const;
 
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 
@@ -49,12 +64,15 @@ export const PAGE_SIZE = 25;
 export const DATE_LABELS: Record<PeopleTab, string> = {
   all: "Date joined",
   requests: "Asked",
+  invited: "Date invited",
   admins: "Date joined",
   revoked: "Date revoked",
 };
 
 export function rowDate(person: PersonRecord, tab: PeopleTab): string | null {
-  return tab === "revoked" ? person.decidedAt : person.joinedAt;
+  if (tab === "revoked") return person.decidedAt;
+  if (tab === "invited") return person.invitedAt;
+  return person.joinedAt;
 }
 
 export type PeopleView = {
@@ -76,6 +94,8 @@ export const PEOPLE_NOTICES = {
   "user-changed": "That person's access has changed. Please try again.",
   "invalid-details": "Organization or role is too long.",
   "invalid-access": "That access level isn't valid.",
+  "not-invited": "That invite was already accepted or cancelled.",
+  "invite-failed": "The invite couldn't be sent. Please try again.",
 } as const;
 
 export type PeopleNotice = keyof typeof PEOPLE_NOTICES;
@@ -85,8 +105,11 @@ export type ActionResult =
   { ok: true; decidedAt?: string } | { ok: false; notice: PeopleNotice };
 
 export function accessStatus(person: PersonRecord): AccessStatus {
-  if (person.approvalStatus === "pending") return "pending";
   if (person.approvalStatus === "rejected") return "revoked";
+  if (person.approvalStatus === "pending") return "pending";
+  if (person.invitedAt && !person.onboardingComplete) {
+    return person.inviteAccepted ? "onboarding" : "invited";
+  }
   return person.isAdmin ? "admin" : "member";
 }
 
@@ -138,26 +161,22 @@ export function peopleQuery(
 const matchesTab: Record<PeopleTab, (status: AccessStatus) => boolean> = {
   all: () => true,
   requests: status => status === "pending",
+  invited: status => status === "invited",
   admins: status => status === "admin",
   revoked: status => status === "revoked",
 };
 
 const byName = (a: PersonRecord, b: PersonRecord) =>
-  fullName(a).localeCompare(fullName(b), "en", { sensitivity: "base" }) ||
-  (a.email ?? "").localeCompare(b.email ?? "", "en");
+  displayName(a).localeCompare(displayName(b), "en", {
+    sensitivity: "base",
+  }) || (a.email ?? "").localeCompare(b.email ?? "", "en");
 
-const byJoinedDesc = (a: PersonRecord, b: PersonRecord) => {
-  const aTime = a.joinedAt ? Date.parse(a.joinedAt) : -Infinity;
-  const bTime = b.joinedAt ? Date.parse(b.joinedAt) : -Infinity;
+const byDateDesc = (tab: PeopleTab) => (a: PersonRecord, b: PersonRecord) => {
+  const aDate = rowDate(a, tab);
+  const bDate = rowDate(b, tab);
+  const aTime = aDate ? Date.parse(aDate) : -Infinity;
+  const bTime = bDate ? Date.parse(bDate) : -Infinity;
   return bTime - aTime || byName(a, b);
-};
-
-const comparators: Record<
-  PeopleSort,
-  (a: PersonRecord, b: PersonRecord) => number
-> = {
-  name: byName,
-  joined: byJoinedDesc,
 };
 
 function matchesQuery(person: PersonRecord, query: string) {
@@ -175,6 +194,7 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
   const tabCounts: Record<PeopleTab, number> = {
     all: 0,
     requests: 0,
+    invited: 0,
     admins: 0,
     revoked: 0,
   };
@@ -182,6 +202,8 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     admin: 0,
     member: 0,
     pending: 0,
+    invited: 0,
+    onboarding: 0,
     revoked: 0,
   };
 
@@ -200,14 +222,18 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     );
   });
 
-  const sorted = matches.sort(comparators[view.sort]);
+  const sorted = matches.sort(
+    view.sort === "name"
+      ? byName
+      : byDateDesc(view.tab === "invited" ? "invited" : "all"),
+  );
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(view.page, pageCount);
   const start = (page - 1) * PAGE_SIZE;
   const rows = sorted.slice(start, start + PAGE_SIZE);
   const requests = people
     .filter(person => person.approvalStatus === "pending")
-    .sort(byJoinedDesc);
+    .sort(byDateDesc("all"));
 
   return {
     rows,
@@ -286,6 +312,24 @@ export function detailsChanges(
   }
 
   return changes;
+}
+
+export const MAX_INVITES = 20;
+export const INVITE_MESSAGE_LIMIT = 500;
+
+// "a@x.org, b@y.org c@z.org" → unique, lowercased addresses, plus the
+// pieces that aren't valid emails.
+export function parseInviteEmails(input: string) {
+  const emails: string[] = [];
+  const invalid: string[] = [];
+
+  for (const piece of input.split(/[\s,;]+/)) {
+    const email = piece.trim().toLowerCase();
+    if (!email || emails.includes(email) || invalid.includes(email)) continue;
+    (validateEmail(email) ? invalid : emails).push(email);
+  }
+
+  return { emails, invalid };
 }
 
 export const AVATAR_TINTS = [

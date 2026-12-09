@@ -66,6 +66,21 @@ export async function GET(request: NextRequest) {
     null;
   const isEmailChange = Boolean(requestedEmail);
 
+  // Invite links from People: confirm the invite, then set a password.
+  if (tokenHash && type === "invite") {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: "invite",
+    });
+
+    const target = new URL(
+      error ? "/login?error=invalid-invite-link" : "/update-password",
+      requestUrl,
+    );
+    return NextResponse.redirect(target);
+  }
+
   if (tokenHash && type === "recovery") {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.verifyOtp({
@@ -115,6 +130,14 @@ export async function GET(request: NextRequest) {
       loginUrl.searchParams.set("error", "invalid-reset-link");
       return redirectAfterRecovery(loginUrl);
     }
+  }
+
+  // An invite link that couldn't be verified (expired, or an email sent
+  // before the invite template used token_hash).
+  if (requestUrl.searchParams.get("flow") === "invite") {
+    return NextResponse.redirect(
+      new URL("/login?error=invalid-invite-link", requestUrl),
+    );
   }
 
   if (requestUrl.searchParams.get("flow") === "recovery") {

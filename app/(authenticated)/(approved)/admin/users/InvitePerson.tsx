@@ -1,9 +1,9 @@
 import styled from "styled-components";
 import { AtlasPrimaryButton } from "@/styles/controls";
 
-export default function InvitePerson() {
+export default function InvitePerson({ onClick }: { onClick: () => void }) {
   return (
-    <Button disabled type="button">
+    <Button onClick={onClick} type="button">
       <span aria-hidden="true">+</span>
       Invite by email
     </Button>

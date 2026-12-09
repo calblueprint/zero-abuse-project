@@ -2,12 +2,25 @@
 
 import type { ActionResult, DetailsChanges, PeopleNotice } from "./view";
 import { revalidatePath } from "next/cache";
-import { and, count, eq, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import { onboardingFieldLimits } from "@/actions/onboarding/validation";
+import { createSupabaseAdminClient } from "@/actions/supabase/admin";
+import { authAccounts, authInvitedAt } from "@/actions/supabase/profile";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
+import { siteUrl } from "@/lib/auth/site-url";
 import { isUuid } from "@/lib/validation/uuid";
+import { INVITE_MESSAGE_LIMIT, MAX_INVITES, parseInviteEmails } from "./view";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -26,13 +39,14 @@ const fail = (notice: PeopleNotice): ActionResult => {
 async function updateApprovalStatus(
   userId: string,
   approvalStatus: "approved" | "rejected",
-  currentStatus: "pending" | "rejected" = "pending",
+  currentStatus: "pending" | "rejected" | "approved" = "pending",
 ): Promise<ActionResult> {
   const admin = await requireAdmin();
 
   if (!isUuid(userId)) return fail("invalid-user");
 
   const decidedAt = new Date().toISOString();
+  const unacceptedInvite = currentStatus === "approved";
   const [updatedUser] = await db
     .update(users)
     .set({
@@ -41,13 +55,37 @@ async function updateApprovalStatus(
       approvalDecidedAt: decidedAt,
     })
     .where(
-      and(eq(users.userId, userId), eq(users.approvalStatus, currentStatus)),
+      and(
+        eq(users.userId, userId),
+        eq(users.approvalStatus, currentStatus),
+        unacceptedInvite
+          ? and(
+              eq(users.onboardingComplete, false),
+              exists(
+                db
+                  .select({ id: authAccounts.id })
+                  .from(authAccounts)
+                  .where(
+                    and(
+                      eq(authAccounts.id, users.userId),
+                      isNotNull(authInvitedAt),
+                      isNull(authAccounts.emailConfirmedAt),
+                    ),
+                  ),
+              ),
+            )
+          : undefined,
+      ),
     )
     .returning({ userId: users.userId });
 
   if (!updatedUser) {
     return fail(
-      currentStatus === "pending" ? "already-reviewed" : "user-changed",
+      unacceptedInvite
+        ? "not-invited"
+        : currentStatus === "pending"
+          ? "already-reviewed"
+          : "user-changed",
     );
   }
 
@@ -121,7 +159,14 @@ async function removeAdmin(transaction: Transaction, userId: string) {
   const [{ activeAdmins }] = await transaction
     .select({ activeAdmins: count() })
     .from(users)
-    .where(and(eq(users.isAdmin, true), eq(users.approvalStatus, "approved")));
+    .where(
+      and(
+        eq(users.isAdmin, true),
+        eq(users.approvalStatus, "approved"),
+        // An invite that hasn't been accepted isn't an admin yet.
+        eq(users.onboardingComplete, true),
+      ),
+    );
 
   if (activeAdmins <= 1) {
     return "last-admin";
@@ -241,4 +286,245 @@ export async function updatePersonDetails(
   });
 
   return result === "updated" ? done() : fail(result);
+}
+
+// Null when SUPABASE_SECRET_KEY is missing, so the page shows a notice
+// instead of crashing.
+function adminClient() {
+  try {
+    return createSupabaseAdminClient();
+  } catch (error) {
+    console.error("Supabase admin client unavailable", error);
+    return null;
+  }
+}
+
+export type InviteOutcome =
+  | {
+      ok: true;
+      sent: string[];
+      repaired: string[];
+      failed: { email: string; reason: string }[];
+    }
+  | { ok: false; notice: PeopleNotice };
+
+async function saveInviteAccess(
+  userId: string,
+  email: string,
+  adminId: string,
+  isAdmin: boolean,
+) {
+  const [saved] = await db
+    .insert(users)
+    .values({
+      userId,
+      firstName: "",
+      lastName: "",
+      email,
+      isAdmin,
+      approvalStatus: "approved",
+      approvalDecidedBy: adminId,
+      approvalDecidedAt: new Date().toISOString(),
+    })
+    .onConflictDoUpdate({
+      target: users.userId,
+      set: { isAdmin },
+      setWhere: and(
+        eq(users.onboardingComplete, false),
+        eq(users.approvalStatus, "approved"),
+      ),
+    })
+    .returning({ userId: users.userId });
+  return Boolean(saved);
+}
+
+// Sends a Supabase invite per address and adds each person as already
+// approved with the chosen access. They finish onboarding after setting a
+// password (see the auth callback's invite branch).
+export async function inviteUsers(input: {
+  emails: string[];
+  access: "member" | "admin";
+  message: string;
+}): Promise<InviteOutcome> {
+  const admin = await requireAdmin();
+
+  const { emails, invalid } = parseInviteEmails(
+    Array.isArray(input.emails) ? input.emails.join(",") : "",
+  );
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+
+  if (input.access !== "member" && input.access !== "admin") {
+    return { ok: false, notice: "invalid-access" };
+  }
+  if (
+    !emails.length ||
+    emails.length > MAX_INVITES ||
+    message.length > INVITE_MESSAGE_LIMIT
+  ) {
+    return { ok: false, notice: "invite-failed" };
+  }
+
+  const failed = invalid.map(email => ({
+    email,
+    reason: "Not a valid email address.",
+  }));
+
+  // Addresses Supabase already knows. An invite nobody has opened yet is
+  // sent again; real accounts (and opened invites) are left alone.
+  const known = new Map(
+    (
+      await db
+        .select({
+          email: authAccounts.email,
+          userId: authAccounts.id,
+          confirmedAt: authAccounts.emailConfirmedAt,
+          invitedAt: authInvitedAt,
+          onboardingComplete: users.onboardingComplete,
+          approvalStatus: users.approvalStatus,
+        })
+        .from(authAccounts)
+        .leftJoin(users, eq(users.userId, authAccounts.id))
+        .where(inArray(authAccounts.email, emails))
+    ).map(row => [row.email?.toLowerCase(), row]),
+  );
+
+  const supabase = adminClient();
+  if (!supabase) return { ok: false, notice: "invite-failed" };
+
+  const redirectTo = `${await siteUrl()}/auth/callback?flow=invite`;
+  const inviterName = `${admin.firstName} ${admin.lastName}`.trim();
+  const sent: string[] = [];
+  const repaired: string[] = [];
+  const saveAccess = async (userId: string, email: string) => {
+    try {
+      return await saveInviteAccess(
+        userId,
+        email,
+        admin.userId,
+        input.access === "admin",
+      );
+    } catch (error) {
+      console.error("Could not save invite access", error);
+      return false;
+    }
+  };
+
+  // Send sequentially so rate limiting can be reported per recipient.
+  for (const email of emails) {
+    const account = known.get(email);
+    const invitedOnly =
+      account?.invitedAt && account.onboardingComplete !== true;
+    if (
+      account &&
+      invitedOnly &&
+      account.confirmedAt &&
+      account.onboardingComplete === null
+    ) {
+      if (await saveAccess(account.userId, email)) repaired.push(email);
+      else
+        failed.push({
+          email,
+          reason:
+            "The invite was accepted, but access couldn’t be saved. Check their status in People.",
+        });
+      continue;
+    }
+    if (account?.approvalStatus === "rejected") {
+      failed.push({
+        email,
+        reason:
+          "Access was revoked. Restore it in People before inviting again.",
+      });
+      continue;
+    }
+    if (
+      account &&
+      (!invitedOnly ||
+        account.confirmedAt ||
+        account.approvalStatus === "pending")
+    ) {
+      failed.push({
+        email,
+        reason: invitedOnly
+          ? "Already accepted the invite."
+          : "Already has an account.",
+      });
+      continue;
+    }
+
+    const { data, error } = await supabase.auth.admin.inviteUserByEmail(email, {
+      redirectTo,
+      data: { invited_by: inviterName, invite_message: message },
+    });
+
+    if (error || !data.user) {
+      failed.push({
+        email,
+        reason:
+          error?.status === 429
+            ? "Too many emails sent. Try again later."
+            : "Couldn't send the invite.",
+      });
+      continue;
+    }
+
+    if (await saveAccess(data.user.id, email)) {
+      sent.push(email);
+    } else {
+      failed.push({
+        email,
+        reason:
+          "The email was sent, but access couldn’t be saved. Check People or retry to recover the invite.",
+      });
+    }
+  }
+
+  revalidatePath("/admin/users");
+  return { ok: true, sent, repaired, failed };
+}
+
+// An invite nobody has opened yet. Once the link is used the email is
+// confirmed, and Resend/Cancel must not touch that (now real) account.
+async function pendingInvite(userId: string) {
+  const [invite] = await db
+    .select({ userId: users.userId, email: users.email })
+    .from(users)
+    .innerJoin(authAccounts, eq(authAccounts.id, users.userId))
+    .where(
+      and(
+        eq(users.userId, userId),
+        isNotNull(authInvitedAt),
+        eq(users.onboardingComplete, false),
+        eq(users.approvalStatus, "approved"),
+        isNull(authAccounts.emailConfirmedAt),
+      ),
+    )
+    .limit(1);
+
+  return invite;
+}
+
+export async function resendInvite(userId: string) {
+  await requireAdmin();
+
+  if (!isUuid(userId)) return fail("invalid-user");
+
+  const invite = await pendingInvite(userId);
+  if (!invite?.email) return fail("not-invited");
+
+  const supabase = adminClient();
+  if (!supabase) return fail("invite-failed");
+
+  const { data: account } = await supabase.auth.admin.getUserById(userId);
+  // Supabase re-sends the invite email to an unconfirmed invited user.
+  const { error } = await supabase.auth.admin.inviteUserByEmail(invite.email, {
+    redirectTo: `${await siteUrl()}/auth/callback?flow=invite`,
+    data: account.user?.user_metadata,
+  });
+
+  return error ? fail("invite-failed") : done();
+}
+
+export async function cancelInvite(userId: string) {
+  return updateApprovalStatus(userId, "rejected", "approved");
 }

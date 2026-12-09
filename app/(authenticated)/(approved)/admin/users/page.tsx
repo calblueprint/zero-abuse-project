@@ -1,7 +1,6 @@
 import type { SearchParams } from "@/lib/validation/search-params";
 import { eq, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { authUsers } from "drizzle-orm/supabase/rls";
+import { authAccounts, authInvitedAt } from "@/actions/supabase/profile";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
@@ -12,8 +11,6 @@ import { applyPeopleView, parsePeopleView } from "./view";
 export const metadata = { title: "People" };
 
 type Props = { searchParams: Promise<SearchParams> };
-
-const authAccounts = alias(authUsers, "auth_accounts");
 
 export default async function AdminUsersPage({ searchParams }: Props) {
   const admin = await requireAdmin();
@@ -30,6 +27,9 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       approvalStatus: users.approvalStatus,
       joinedAt: sql<string | null>`${authAccounts.createdAt}`,
       decidedAt: users.approvalDecidedAt,
+      invitedAt: authInvitedAt,
+      inviteAccepted: sql<boolean>`${authAccounts.emailConfirmedAt} is not null`,
+      onboardingComplete: users.onboardingComplete,
     })
     .from(users)
     .leftJoin(authAccounts, eq(authAccounts.id, users.userId));
@@ -39,6 +39,7 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       ...person,
       joinedAt: toIsoTimestamp(person.joinedAt),
       decidedAt: toIsoTimestamp(person.decidedAt),
+      invitedAt: toIsoTimestamp(person.invitedAt),
     })),
     view,
   );

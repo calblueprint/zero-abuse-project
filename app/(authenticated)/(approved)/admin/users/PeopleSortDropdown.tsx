@@ -2,12 +2,7 @@
 
 import type { PeopleSort, PeopleView } from "./view";
 import SelectMenu from "@/components/SelectMenu";
-import { PEOPLE_SORTS, peopleQuery, SORT_LABELS } from "./view";
-
-const options = PEOPLE_SORTS.map(value => ({
-  value,
-  label: SORT_LABELS[value],
-}));
+import { DATE_LABELS, PEOPLE_SORTS, peopleQuery, SORT_LABELS } from "./view";
 
 type Props = {
   view: PeopleView;
@@ -15,6 +10,14 @@ type Props = {
 };
 
 export default function PeopleSortDropdown({ view, navigate }: Props) {
+  const options = PEOPLE_SORTS.map(value => ({
+    value,
+    label:
+      view.tab === "invited" && value === "joined"
+        ? DATE_LABELS.invited
+        : SORT_LABELS[value],
+  }));
+
   return (
     <SelectMenu
       options={options}
