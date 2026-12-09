@@ -4,12 +4,12 @@ import type { ActionResult, DetailsChanges, PeopleNotice } from "./view";
 import { revalidatePath } from "next/cache";
 import {
   and,
-  count,
   eq,
   exists,
   inArray,
   isNotNull,
   isNull,
+  ne,
   sql,
 } from "drizzle-orm";
 import { onboardingFieldLimits } from "@/actions/onboarding/validation";
@@ -152,23 +152,29 @@ async function grantAdmin(executor: typeof db | Transaction, userId: string) {
   return updatedUser ? "updated" : "user-changed";
 }
 
-// Serialized so two admins can't both remove the final admin.
-async function removeAdmin(transaction: Transaction, userId: string) {
-  await transaction.execute(sql`select pg_advisory_xact_lock(320032)`);
+// Serialize revocation and demotion so concurrent changes leave an active admin.
+const lockAdminRemovals = (transaction: Transaction) =>
+  transaction.execute(sql`select pg_advisory_xact_lock(320032)`);
 
-  const [{ activeAdmins }] = await transaction
-    .select({ activeAdmins: count() })
+const activeAdmin = and(
+  eq(users.isAdmin, true),
+  eq(users.approvalStatus, "approved"),
+  eq(users.onboardingComplete, true),
+);
+
+async function hasOtherActiveAdmin(transaction: Transaction, userId: string) {
+  const [otherAdmin] = await transaction
+    .select({ id: users.userId })
     .from(users)
-    .where(
-      and(
-        eq(users.isAdmin, true),
-        eq(users.approvalStatus, "approved"),
-        // An invite that hasn't been accepted isn't an admin yet.
-        eq(users.onboardingComplete, true),
-      ),
-    );
+    .where(and(activeAdmin, ne(users.userId, userId)))
+    .limit(1);
+  return Boolean(otherAdmin);
+}
 
-  if (activeAdmins <= 1) {
+async function removeAdmin(transaction: Transaction, userId: string) {
+  await lockAdminRemovals(transaction);
+
+  if (!(await hasOtherActiveAdmin(transaction, userId))) {
     return "last-admin";
   }
 
@@ -200,7 +206,7 @@ export async function demoteUser(userId: string) {
   const admin = await requireAdmin();
 
   if (!isUuid(userId)) return fail("invalid-user");
-  if (userId === admin.userId) return fail("self-change");
+  if (userId.toLowerCase() === admin.userId) return fail("self-change");
 
   const result = await db.transaction(transaction =>
     removeAdmin(transaction, userId),
@@ -213,25 +219,43 @@ export async function revokeUser(userId: string) {
   const admin = await requireAdmin();
 
   if (!isUuid(userId)) return fail("invalid-user");
-  if (userId === admin.userId) return fail("self-change");
+  if (userId.toLowerCase() === admin.userId) return fail("self-change");
 
-  const [updatedUser] = await db
-    .update(users)
-    .set({
-      approvalStatus: "rejected",
-      approvalDecidedBy: admin.userId,
-      approvalDecidedAt: new Date().toISOString(),
-    })
-    .where(
-      and(
-        eq(users.userId, userId),
-        eq(users.approvalStatus, "approved"),
-        eq(users.isAdmin, false),
-      ),
-    )
-    .returning({ userId: users.userId });
+  const result = await db.transaction(async transaction => {
+    await lockAdminRemovals(transaction);
 
-  return updatedUser ? done() : fail("user-changed");
+    // Recheck the actor after waiting for a concurrent access change.
+    const [actor] = await transaction
+      .select({ id: users.userId })
+      .from(users)
+      .where(and(activeAdmin, eq(users.userId, admin.userId)));
+    if (!actor) return "user-changed";
+
+    const [person] = await transaction
+      .select({ isAdmin: users.isAdmin })
+      .from(users)
+      .where(
+        and(eq(users.userId, userId), eq(users.approvalStatus, "approved")),
+      )
+      .for("update");
+    if (!person) return "user-changed";
+    if (person.isAdmin && !(await hasOtherActiveAdmin(transaction, userId))) {
+      return "last-admin";
+    }
+
+    await transaction
+      .update(users)
+      .set({
+        approvalStatus: "rejected",
+        isAdmin: false,
+        approvalDecidedBy: admin.userId,
+        approvalDecidedAt: new Date().toISOString(),
+      })
+      .where(eq(users.userId, userId));
+    return "updated";
+  });
+
+  return result === "updated" ? done() : fail(result);
 }
 
 export async function updatePersonDetails(
@@ -257,7 +281,8 @@ export async function updatePersonDetails(
   if (access !== undefined && access !== "admin" && access !== "member") {
     return fail("invalid-access");
   }
-  if (access && userId === admin.userId) return fail("self-change");
+  if (access && userId.toLowerCase() === admin.userId)
+    return fail("self-change");
 
   const result = await db.transaction(async transaction => {
     // Access first: it is the change that can be refused.

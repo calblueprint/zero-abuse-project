@@ -212,31 +212,25 @@ export default function PersonPanel({
 
     switch (status) {
       case "member":
+      case "admin":
         return (
           <>
-            <DangerText onClick={() => setConfirm("revoke")} type="button">
+            <DangerText
+              aria-disabled={busy}
+              onClick={() => !busy && setConfirm("revoke")}
+              type="button"
+            >
               Revoke access
             </DangerText>
             <Spacer />
             <AtlasQuietButton
               aria-disabled={busy}
-              onClick={() => !busy && act("make-admin")}
+              onClick={() =>
+                !busy && act(status === "admin" ? "remove-admin" : "make-admin")
+              }
               type="button"
             >
-              Make admin
-            </AtlasQuietButton>
-          </>
-        );
-      case "admin":
-        return (
-          <>
-            <Spacer />
-            <AtlasQuietButton
-              aria-disabled={busy}
-              onClick={() => !busy && act("remove-admin")}
-              type="button"
-            >
-              Remove admin
+              {status === "admin" ? "Remove admin" : "Make admin"}
             </AtlasQuietButton>
           </>
         );
