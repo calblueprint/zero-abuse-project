@@ -1,9 +1,11 @@
 """Offline ingestion tests: no live database, provider, or website requests."""
 
 import json
+import signal
 import unittest
 from contextlib import contextmanager
 from datetime import timezone
+from time import sleep
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -43,6 +45,7 @@ class PipelineTests(unittest.TestCase):
         self.repository.article_exists.return_value = False
         self.repository.get_processed_page.return_value = None
         self.repository.save_intelligence.return_value = "item-id"
+        self.repository.record_crawl_outcome.return_value = True
         self.client = Mock()
         self.options = {"repository": self.repository, "client": self.client}
 
@@ -55,7 +58,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((summary.saved, summary.skipped, summary.failed), (1, 0, 0))
         extract.assert_called_once_with(page, client=self.client, model="openrouter/free")
         self.repository.save_intelligence.assert_called_once()
-        self.repository.update_last_crawled_at.assert_not_called()
+        self.repository.record_crawl_outcome.assert_not_called()
         self.client.client.close.assert_not_called()
         self.repository.close.assert_not_called()
         self.assertEqual(summary.pages[0].item_id, "item-id")
@@ -85,6 +88,39 @@ class PipelineTests(unittest.TestCase):
         summary = ingest_source("source-id", **self.options)
         self.assertEqual((summary.saved, summary.irrelevant, summary.failed), (1, 1, 0))
         self.repository.save_intelligence.assert_called_once_with("source-id", extraction(relevant))
+
+    @patch("scripts.ingestion.pipeline.PAGE_ASSESSMENT_TIMEOUT_SECONDS", 0.2)
+    @patch("scripts.ingestion.pipeline.crawl_site")
+    @patch("scripts.ingestion.pipeline.extract_intelligence")
+    def test_model_deadline_leaves_page_uncached_and_continues(self, extract, crawl):
+        slow, fast = article("slow"), article("fast")
+        crawl.return_value = CrawlResult("https://example.com", pages=[slow, fast])
+        handler = signal.getsignal(signal.SIGALRM)
+
+        def screen(page, **kwargs):
+            if page == slow:
+                sleep(0.05)
+            return self.screen.return_value
+
+        def assess(page, **kwargs):
+            if page == slow:
+                remaining, _ = signal.getitimer(signal.ITIMER_REAL)
+                self.assertLess(remaining, 0.18)  # Screening used part of the same deadline.
+                sleep(1)
+            return extraction(page)
+
+        self.screen.side_effect = screen
+        extract.side_effect = assess
+        summary = ingest_source("source-id", **self.options)
+        self.assertEqual((summary.saved, summary.failed), (1, 1))
+        self.assertEqual(summary.pages[0].stage, "intelligence")
+        self.assertIn("exceeded 0.2s", summary.pages[0].message)
+        self.repository.save_intelligence.assert_called_once_with("source-id", extraction(fast))
+        self.repository.record_processing.assert_called_once()
+        self.assertEqual(self.repository.record_processing.call_args.args[0], str(fast.url))
+        self.assertFalse(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0.0, 0.0))
+        self.assertEqual(signal.getsignal(signal.SIGALRM), handler)
 
     @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=ExtractionError("Missing relevance decision"))
     @patch("scripts.ingestion.pipeline.scrape_url")
@@ -158,8 +194,9 @@ class PipelineTests(unittest.TestCase):
         args, kwargs = crawl.call_args
         self.assertEqual(args, ("https://example.com/news",))
         self.assertEqual((kwargs["max_pages"], kwargs["max_depth"], kwargs["include_seed"]), (5, 2, False))
-        timestamp = self.repository.update_last_crawled_at.call_args.args[1]
-        self.assertEqual(timestamp.tzinfo, timezone.utc)
+        outcome = self.repository.record_crawl_outcome.call_args
+        self.assertEqual(outcome.args[1].tzinfo, timezone.utc)
+        self.assertFalse(outcome.kwargs["succeeded"])
         self.assertEqual(summary.to_dict()["failed"], 3)
         json.dumps(summary.to_dict())
 
@@ -168,7 +205,7 @@ class PipelineTests(unittest.TestCase):
     def test_save_race_is_skipped_and_timestamp_failure_preserves_counts(self, extract, crawl):
         crawl.return_value = CrawlResult("https://example.com/news", pages=[article("a")])
         self.repository.save_intelligence.return_value = None
-        self.repository.update_last_crawled_at.side_effect = RuntimeError("database unavailable")
+        self.repository.record_crawl_outcome.side_effect = RuntimeError("database unavailable")
         summary = ingest_source("source-id", **self.options)
         self.assertEqual((summary.saved, summary.skipped, summary.failed), (0, 1, 0))
         self.assertFalse(summary.last_crawled_at_updated)
@@ -181,12 +218,16 @@ class PipelineTests(unittest.TestCase):
             summary = ingest_source("source-id", **self.options)
             self.assertTrue(summary.last_crawled_at_updated)
             self.assertEqual(summary.failed, len(failures))
+            self.assertEqual(
+                self.repository.record_crawl_outcome.call_args.kwargs["succeeded"],
+                not failures,
+            )
 
     @patch("scripts.ingestion.pipeline.crawl_site", side_effect=ValueError("Invalid limits"))
     def test_invalid_crawl_does_not_update_timestamp(self, crawl):
         with self.assertRaises(ValueError):
             ingest_source("source-id", max_pages=0, **self.options)
-        self.repository.update_last_crawled_at.assert_not_called()
+        self.repository.record_crawl_outcome.assert_not_called()
 
     @patch("scripts.ingestion.pipeline.crawl_site")
     def test_invalid_sources_do_not_start_crawl(self, crawl):
@@ -195,7 +236,7 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ingest_source("source-id", **self.options)
         crawl.assert_not_called()
-        self.repository.update_last_crawled_at.assert_not_called()
+        self.repository.record_crawl_outcome.assert_not_called()
 
     @patch("scripts.ingestion.pipeline.create_client")
     @patch("scripts.ingestion.pipeline.PostgresRepository.from_environment")
@@ -214,7 +255,7 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ingest_source("source-id")
         self.repository.close.assert_called_once()
-        self.repository.update_last_crawled_at.assert_not_called()
+        self.repository.record_crawl_outcome.assert_not_called()
 
     @patch("scripts.scraper.fetcher.socket.getaddrinfo", side_effect=public_dns)
     @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page))

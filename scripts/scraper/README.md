@@ -151,5 +151,5 @@ set is known. Page and robots responses have independent size limits.
 Run the offline checks without fetching external websites:
 
 ```bash
-python3 -B -m unittest tests.scraper.test_scraper tests.intelligence.test_intelligence_unit tests.intelligence.test_screening tests.ingestion.test_ingestion -v
+python3 -B -m unittest discover -s tests/scraper -v
 ```

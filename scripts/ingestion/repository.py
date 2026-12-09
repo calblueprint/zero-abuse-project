@@ -23,7 +23,7 @@ class Repository(Protocol):
     def get_processed_page(self, url: str) -> ProcessedPage | None: ...
     def record_processing(self, url: str, page: ProcessedPage) -> None: ...
     def save_intelligence(self, source_id: str, result: ExtractionResult) -> str | None: ...
-    def update_last_crawled_at(self, source_id: str, at: datetime) -> None: ...
+    def record_crawl_outcome(self, source_id: str, at: datetime, succeeded: bool) -> bool: ...
 
 
 class PostgresRepository:
@@ -64,7 +64,7 @@ class PostgresRepository:
 
     def article_exists(self, url: str) -> bool:
         return self.connection.execute(
-            "SELECT 1 FROM itel_items WHERE source_url = %s LIMIT 1",
+            "SELECT 1 FROM itel_items WHERE source_url = %s AND upload_hash IS NULL LIMIT 1",
             (normalize_url(url),),
         ).fetchone() is not None
 
@@ -168,8 +168,7 @@ class PostgresRepository:
                 return None
             if upload_hash:
                 source_id = self._uploaded_documents_source(uploaded_by)
-            # Upload-only columns are appended so website saves retain their
-            # original SQL shape and do not depend on the upload migration.
+            # Only uploads write file metadata; web items keep these fields NULL.
             extra_columns = ", upload_hash, upload_filename" if upload_hash else ""
             extra_params = ", %s, %s" if upload_hash else ""
             params = (source_id, url, published_at, values["title"], values["summary"], *classifications)
@@ -203,11 +202,21 @@ class PostgresRepository:
                  standardized.get("status", "unmatched")),
             )
 
-    def update_last_crawled_at(self, source_id: str, at: datetime) -> None:
+    def record_crawl_outcome(self, source_id: str, at: datetime, succeeded: bool) -> bool:
         with self.connection.transaction():
             row = self.connection.execute(
-                "UPDATE sources SET last_crawled_at = %s WHERE source_id = %s RETURNING source_id",
-                (at, source_id),
+                """UPDATE sources
+                   SET last_crawled_at = %s, last_crawl_succeeded = %s
+                   WHERE source_id = %s
+                     AND (last_crawled_at IS NULL OR last_crawled_at <= %s)
+                   RETURNING source_id""",
+                (at, succeeded, source_id, at),
             ).fetchone()
-            if row is None:
-                raise ValueError("Source no longer exists.")
+            self.connection.execute(
+                """INSERT INTO source_crawl_runs (source_id, finished_at, succeeded)
+                   VALUES (%s, %s, %s)
+                   ON CONFLICT (source_id, finished_at)
+                   DO UPDATE SET succeeded = excluded.succeeded""",
+                (source_id, at, succeeded),
+            )
+            return row is not None

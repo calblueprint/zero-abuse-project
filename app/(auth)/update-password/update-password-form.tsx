@@ -1,9 +1,8 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { signOut, updatePassword } from "@/actions/auth/actions";
+import { updatePassword } from "@/actions/auth/actions";
 import {
-  CenterButton,
   ErrorText,
   Eyebrow,
   Field,
@@ -16,7 +15,14 @@ import {
 } from "@/components/auth/ui";
 import { passwordIsValid } from "@/lib/validation/password";
 
-export function UpdatePasswordForm({ error }: { error?: string }) {
+export function UpdatePasswordForm({
+  error,
+  invited = false,
+}: {
+  error?: string;
+  // Accepting an invite from People rather than resetting a password.
+  invited?: boolean;
+}) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitted, setSubmitted] = useState(error === "invalid-password");
@@ -27,11 +33,6 @@ export function UpdatePasswordForm({ error }: { error?: string }) {
   const passwordInvalid = submitted && !passwordIsValid(password);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter?.getAttribute("name") === "cancel") {
-      return;
-    }
-
     const mismatch = password !== confirmPassword;
     if (!passwordIsValid(password) || mismatch) {
       event.preventDefault();
@@ -45,8 +46,8 @@ export function UpdatePasswordForm({ error }: { error?: string }) {
 
   return (
     <form action={updatePassword} onSubmit={onSubmit}>
-      <Eyebrow>Account recovery</Eyebrow>
-      <Heading>Reset password</Heading>
+      <Eyebrow>{invited ? "You're invited" : "Account recovery"}</Eyebrow>
+      <Heading>{invited ? "Set your password" : "Reset password"}</Heading>
       <Fields>
         <Field>
           <Label htmlFor="password">New password</Label>
@@ -94,17 +95,11 @@ export function UpdatePasswordForm({ error }: { error?: string }) {
           ) : null}
         </Field>
       </Fields>
-      <SubmitButton pendingLabel="Resetting password…">
-        Reset password
-      </SubmitButton>
-      <CenterButton
-        type="submit"
-        name="cancel"
-        formAction={signOut}
-        formNoValidate
+      <SubmitButton
+        pendingLabel={invited ? "Saving password…" : "Resetting password…"}
       >
-        Back to log in
-      </CenterButton>
+        {invited ? "Continue" : "Reset password"}
+      </SubmitButton>
     </form>
   );
 }

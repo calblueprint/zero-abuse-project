@@ -1,165 +1,302 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useState } from "react";
+import type { SavedGroup } from "@/db/queries/saved-groups";
+import type { FormEvent, ReactNode } from "react";
+import type { SidebarIconName } from "./SidebarIcon";
+import { useEffect, useState } from "react";
+import Form from "next/form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styled from "styled-components";
-import TopBar, { ADMIN_TABS, isActive, TABS } from "@/components/TopBar";
+import { signOut } from "@/actions/auth/actions";
+import Modal from "@/components/Modal";
+import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
+import { getInitials } from "@/lib/utils";
 import COLORS from "@/styles/colors";
-import { dmSans } from "@/styles/fonts";
+import { dmSans, onest } from "@/styles/fonts";
+import styles from "./app-shell.module.css";
+import SidebarIcon from "./SidebarIcon";
 
 type AppShellProps = {
   firstName: string;
   lastName: string;
   email: string;
   isAdmin: boolean;
+  groups: SavedGroup[];
   children: ReactNode;
 };
 
-// Keep the preference when navigation remounts the shell in this tab.
-let sidebarOpen = false;
+const routes: {
+  href: string;
+  label: string;
+  icon: SidebarIconName;
+  admin?: boolean;
+}[] = [
+  { href: "/", label: "Home", icon: "home" },
+  { href: "/library", label: "Research library", icon: "library" },
+  { href: "/admin/users", label: "People", icon: "people", admin: true },
+  { href: "/admin/sources", label: "Sources", icon: "sources", admin: true },
+];
 
-// Pages render their content inside a styled(Card).
+function routeIsActive(pathname: string, href: string) {
+  return (
+    pathname === href ||
+    (href !== "/" && pathname.startsWith(`${href}/`)) ||
+    (href === "/library" &&
+      (pathname === "/accidents" || pathname.startsWith("/accidents/")))
+  );
+}
+
+function SavedGroups({
+  groups,
+  onNavigate,
+}: {
+  groups: SavedGroup[];
+  onNavigate: () => void;
+}) {
+  return (
+    <details className={styles.savedGroups} open>
+      <summary>
+        Saved groups <SidebarIcon name="down" size={14} />
+      </summary>
+      {groups.length > 0 ? (
+        <ul className={styles.groupList}>
+          {groups.map(group => (
+            <li key={group.id}>
+              <details className={styles.group}>
+                <summary title={group.label}>
+                  <SidebarIcon name="down" size={14} />
+                  <span className={styles.groupInitial} aria-hidden="true">
+                    {Array.from(group.label)[0]?.toUpperCase()}
+                  </span>
+                  <span className={styles.truncate}>{group.label}</span>
+                  {group.item && <span className={styles.groupCount}>1</span>}
+                </summary>
+                {group.item ? (
+                  <Link
+                    href={`/accidents/${group.item.id}`}
+                    className={styles.groupItem}
+                    onClick={onNavigate}
+                  >
+                    {group.item.title}
+                  </Link>
+                ) : (
+                  <p className={styles.groupItem}>
+                    No incidents in this group.
+                  </p>
+                )}
+              </details>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.groupEmpty}>No saved groups yet.</p>
+      )}
+    </details>
+  );
+}
+
 export default function AppShell({
   firstName,
   lastName,
   email,
   isAdmin,
+  groups,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(() => sidebarOpen);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const menu = useAnchoredPopover();
+  const name = `${firstName} ${lastName}`.trim() || email;
+  const closeMobileNav = () => setMobileOpen(false);
+  const closeSearch = () => setSearchOpen(false);
+
+  useEffect(() => {
+    function openOnShortcut(event: KeyboardEvent) {
+      if (
+        event.key.toLowerCase() === "k" &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener("keydown", openOnShortcut);
+    return () => window.removeEventListener("keydown", openOnShortcut);
+  }, []);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    const input = event.currentTarget.elements.namedItem("q");
+    if (!(input instanceof HTMLInputElement)) return;
+    input.value = input.value.trim();
+    if (!input.value) {
+      event.preventDefault();
+      return;
+    }
+    closeSearch();
+    closeMobileNav();
+  }
+
   return (
-    <Canvas className={dmSans.className}>
-      <TopBar
-        firstName={firstName}
-        lastName={lastName}
-        email={email}
-        isAdmin={isAdmin}
-        open={open}
-        onToggle={() => {
-          sidebarOpen = !open;
-          setOpen(sidebarOpen);
-        }}
-      />
-      <Sidebar id="app-sidebar" $open={open} inert={!open}>
-        <SidebarNav aria-label="Main">
-          {(isAdmin ? [...TABS, ...ADMIN_TABS] : TABS).map(item => {
-            const active = isActive(pathname, item.href);
-            return (
-              <SidebarLink
-                key={item.href}
-                href={item.href}
-                $active={active}
-                aria-current={active ? "page" : undefined}
+    <Canvas
+      className={`${dmSans.className} ${onest.variable} ${styles.canvas}`}
+      data-desktop-open={desktopOpen}
+      data-mobile-open={mobileOpen}
+    >
+      <aside className={styles.sidebar} aria-label="Atlas sidebar">
+        <header className={styles.sidebarHeader}>
+          <Link className={styles.brand} href="/" onClick={closeMobileNav}>
+            atlas
+          </Link>
+          <button
+            aria-controls="atlas-sidebar-content"
+            aria-expanded={desktopOpen}
+            aria-label={desktopOpen ? "Collapse sidebar" : "Expand sidebar"}
+            className={`${styles.iconButton} ${styles.desktopToggle}`}
+            onClick={() => setDesktopOpen(open => !open)}
+            type="button"
+          >
+            <SidebarIcon name="sidebar" />
+          </button>
+          <button
+            aria-controls="atlas-sidebar-content"
+            aria-expanded={mobileOpen}
+            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            className={`${styles.iconButton} ${styles.mobileToggle}`}
+            onClick={() => setMobileOpen(open => !open)}
+            type="button"
+          >
+            <SidebarIcon name="sidebar" />
+          </button>
+        </header>
+        <div id="atlas-sidebar-content" className={styles.sidebarContent}>
+          <div className={styles.sidebarScroll}>
+            <nav className={styles.nav} aria-label="Main">
+              <button
+                type="button"
+                className={styles.navItem}
+                aria-label="Search"
+                aria-haspopup="dialog"
+                aria-keyshortcuts="Meta+K Control+K"
+                title={desktopOpen ? undefined : "Search"}
+                onClick={() => setSearchOpen(true)}
               >
-                {item.label}
-              </SidebarLink>
-            );
-          })}
-          <GroupHeader>
-            <GroupLabel>Saved groups</GroupLabel>
-            <Plus type="button" aria-label="New group" disabled>
-              +
-            </Plus>
-          </GroupHeader>
-        </SidebarNav>
-      </Sidebar>
-      <Content>{children}</Content>
+                <SidebarIcon name="search" />
+                <span className={styles.expandedLabel}>Search</span>
+                <kbd className={styles.shortcut} aria-hidden="true">
+                  ⌘K
+                </kbd>
+              </button>
+              {routes
+                .filter(route => !route.admin || isAdmin)
+                .map(route => (
+                  <Link
+                    key={route.href}
+                    href={route.href}
+                    className={styles.navItem}
+                    aria-current={
+                      routeIsActive(pathname, route.href) ? "page" : undefined
+                    }
+                    aria-label={route.label}
+                    title={desktopOpen ? undefined : route.label}
+                    onClick={closeMobileNav}
+                  >
+                    <SidebarIcon name={route.icon} />
+                    <span className={styles.expandedLabel}>{route.label}</span>
+                  </Link>
+                ))}
+            </nav>
+            <SavedGroups groups={groups} onNavigate={closeMobileNav} />
+          </div>
+          <div className={styles.sidebarFooter}>
+            <button
+              {...menu.anchorProps}
+              className={styles.account}
+              type="button"
+              aria-label="Account menu"
+              aria-expanded={menu.isOpen}
+            >
+              <span className={styles.avatar} aria-hidden="true">
+                {getInitials(firstName, lastName) ||
+                  email.slice(0, 1).toUpperCase()}
+              </span>
+              <span
+                className={`${styles.expandedLabel} ${styles.accountIdentity}`}
+              >
+                <span className={styles.truncate}>{name}</span>
+                {isAdmin && <span className={styles.accountRole}>Admin</span>}
+              </span>
+              <span className={styles.expandedLabel}>
+                <SidebarIcon name="account" size={16} />
+              </span>
+            </button>
+            <div {...menu.popoverProps} className={styles.accountMenu}>
+              <p className={styles.accountEmail}>{email}</p>
+              <Link
+                href="/profile"
+                onClick={() => {
+                  menu.close();
+                  closeMobileNav();
+                }}
+              >
+                Profile
+              </Link>
+              <form action={signOut}>
+                <button type="submit">Sign out</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div className={styles.content}>{children}</div>
+      <Modal open={searchOpen} onClose={closeSearch} width={540} title="Search">
+        <Form
+          action="/"
+          className={styles.searchForm}
+          onSubmit={submitSearch}
+          role="search"
+        >
+          <input
+            type="search"
+            name="q"
+            placeholder="Search patterns, incidents and sources"
+            aria-label="Search patterns, incidents and sources"
+            maxLength={200}
+            required
+            data-autofocus
+          />
+          <button type="submit">Search</button>
+        </Form>
+      </Modal>
     </Canvas>
   );
 }
 
+// Expose the existing shared palette to CSS-module pages in the app shell.
 const Canvas = styled.div`
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "sidebar header" "sidebar content";
-
-  > header {
-    grid-area: header;
-  }
-
-  @media (max-width: 600px) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: "header" "sidebar" "content";
-  }
-  min-height: 100vh;
-  padding: 0 12px 12px;
-  background: ${COLORS.canvas};
-`;
-
-const Content = styled.div`
-  grid-area: content;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-`;
-const Sidebar = styled.aside<{ $open: boolean }>`
-  grid-area: sidebar;
-  width: ${({ $open }) => ($open ? "248px" : "0")};
-  flex: none;
-  padding: ${({ $open }) => ($open ? "72px 16px 24px" : "72px 0 24px")};
-  overflow: hidden;
-  opacity: ${({ $open }) => ($open ? 1 : 0)};
-  pointer-events: ${({ $open }) => ($open ? "auto" : "none")};
-  transition:
-    width 220ms ease,
-    padding 220ms ease,
-    opacity 220ms ease;
-
-  @media (max-width: 600px) {
-    display: ${({ $open }) => ($open ? "block" : "none")};
-    width: auto;
-    padding: 0 8px 12px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-`;
-const SidebarNav = styled.nav`
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-`;
-const SidebarLink = styled(Link)<{ $active: boolean }>`
-  display: flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid
-    ${({ $active }) => ($active ? COLORS.borderDefault : "transparent")};
-  border-radius: 999px;
-  background: ${({ $active }) => ($active ? COLORS.surface : "transparent")};
-  color: ${({ $active }) => ($active ? COLORS.inkText : COLORS.secondaryText)};
-  font-size: 14px;
-  font-weight: ${({ $active }) => ($active ? 500 : 400)};
-  line-height: 20px;
-  text-decoration: none;
-`;
-const GroupHeader = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 36px;
-  padding: 0 14px;
-`;
-const GroupLabel = styled.span`
-  color: ${COLORS.secondaryText};
-  font-size: 14px;
-  line-height: 20px;
-`;
-const Plus = styled.button`
-  border: 0;
-  background: none;
-  color: ${COLORS.secondaryText};
-  font-size: 18px;
-  line-height: 20px;
-  cursor: not-allowed;
+  --atlas-text-subtle: ${COLORS.rdTextSubtle};
+  --atlas-text-body: ${COLORS.rdTextBody};
+  --atlas-text-ink: ${COLORS.rdTextInk};
+  --atlas-text-faint: ${COLORS.rdTextFaint};
+  --atlas-border: ${COLORS.rdBorder};
+  --atlas-border-strong: ${COLORS.rdBorderStrong};
+  --atlas-border-empty: ${COLORS.rdEmptyBorder};
+  --atlas-accent: ${COLORS.rdAccent};
+  --atlas-accent-tint: ${COLORS.rdAccentTint};
+  --atlas-surface: ${COLORS.surface};
+  --atlas-warning-text: ${COLORS.atlasWarningText};
+  --atlas-danger: ${COLORS.atlasDanger};
+  --atlas-panel-divider: ${COLORS.rdPanelDivider};
+  --atlas-tag-neutral-tint: ${COLORS.rdTagNeutralTint};
+  --atlas-tag-neutral-text: ${COLORS.rdTagNeutralText};
+  --atlas-tag-high-tint: ${COLORS.rdTagHighTint};
+  --atlas-tag-high-text: ${COLORS.rdTagHighText};
+  --atlas-tag-moderate-tint: ${COLORS.rdTagModerateTint};
+  --atlas-tag-moderate-text: ${COLORS.rdTagModerateText};
 `;
 
 export const Card = styled.main`

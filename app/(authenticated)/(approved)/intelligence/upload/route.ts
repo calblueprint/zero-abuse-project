@@ -1,13 +1,14 @@
 import { unstable_rethrow } from "next/navigation";
-import { requireApprovedUser } from "@/lib/auth/access";
+import { requireAdmin } from "@/lib/auth/access";
 import {
   DocumentProcessingError,
+  documentUploadsEnabled,
   processDocument,
-} from "@/lib/intelligence-library/process-document";
+} from "@/lib/library/process-document";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -15,7 +16,13 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) {
     return json({ message: "Forbidden" }, 403);
   }
-  const user = await requireApprovedUser();
+  const user = await requireAdmin();
+  if (!documentUploadsEnabled()) {
+    return json(
+      { status: "failed", message: "Document imports are disabled." },
+      503,
+    );
+  }
   if (
     !request.headers.get("content-type")?.startsWith("multipart/form-data;")
   ) {
@@ -34,7 +41,7 @@ export async function POST(request: Request) {
       total += value.byteLength;
       if (total > MAX_BYTES + 64 * 1024) {
         await reader.cancel();
-        return json({ message: "Files must be no larger than 8 MB." }, 413);
+        return json({ message: "Files must be no larger than 4 MiB." }, 413);
       }
       parts.push(value);
     }
@@ -61,7 +68,7 @@ export async function POST(request: Request) {
     file.size > MAX_BYTES
   ) {
     return json(
-      { message: "Choose a nonempty PDF, TXT, DOCX, or EPUB up to 8 MB." },
+      { message: "Choose a nonempty PDF, TXT, DOCX, or EPUB up to 4 MiB." },
       400,
     );
   }

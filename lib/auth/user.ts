@@ -37,15 +37,19 @@ export type AuthEmailState = {
   pendingEmail: string | null;
 };
 
-export async function getAuthEmailState(): Promise<AuthEmailState> {
+export async function getAuthEmailState(): Promise<AuthEmailState | null> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
 
-  if (error || !data.user?.email) {
-    throw new Error("Unable to load the authenticated user's email state", {
-      cause: error,
+  if (error) {
+    console.warn("Profile email lookup failed", {
+      code: error.code,
+      status: error.status,
     });
+    return null;
   }
+
+  if (!data.user?.email) return null;
 
   return {
     email: data.user.email.trim().toLowerCase(),

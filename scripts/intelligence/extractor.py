@@ -2,7 +2,9 @@ import logging
 from typing import TypeVar
 
 import instructor
-from instructor.core.exceptions import InstructorRetryException, ResponseParsingError
+from instructor.core.exceptions import (
+    IncompleteOutputException, InstructorRetryException, ResponseParsingError,
+)
 from openai import APIError, OpenAI, RateLimitError
 from pydantic import BaseModel, ValidationError
 
@@ -163,11 +165,15 @@ T = TypeVar("T", bound=BaseModel)
 def _request_structured(
     *, client: instructor.Instructor, model: str, response_model: type[T],
     system_prompt: str, user_content: str, context=None,
-    max_retries: int = 3, max_tokens: int | None = None,
+    max_retries: int = 3, max_tokens: int | None = None, private_document: bool = False,
 ) -> T:
     """Share existing provider validation and format fallback across both requests."""
     if not model.strip():
         raise ConfigurationError("Set the model to a structured-output model ID.")
+
+    provider = {"require_parameters": True}
+    if private_document:
+        provider.update(data_collection="deny", zdr=True)
 
     # Try schema mode first, with one format fallback for JSON-only providers.
     assessment: T | None = None
@@ -179,7 +185,7 @@ def _request_structured(
                 context=context,
                 max_retries=max_retries,
                 temperature=0,
-                extra_body={"provider": {"require_parameters": True}},
+                extra_body={"provider": provider},
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {
@@ -191,6 +197,7 @@ def _request_structured(
             )
             break
         except (
+            IncompleteOutputException,
             InstructorRetryException,
             APIError,
             ValidationError,

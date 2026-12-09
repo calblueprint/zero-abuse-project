@@ -1,32 +1,34 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { PeopleSort, PeopleView } from "./view";
 import SelectMenu from "@/components/SelectMenu";
+import { DATE_LABELS, PEOPLE_SORTS, peopleQuery, SORT_LABELS } from "./view";
 
-export type PeopleSort = "recent" | "admins";
+type Props = {
+  view: PeopleView;
+  navigate: (href: string) => void;
+};
 
-const options = [
-  { label: "Most recent", value: "recent" },
-  { label: "Admins first", value: "admins" },
-];
-
-export default function PeopleSortDropdown({ value }: { value: PeopleSort }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+export default function PeopleSortDropdown({ view, navigate }: Props) {
+  const options = PEOPLE_SORTS.map(value => ({
+    value,
+    label:
+      view.tab === "invited" && value === "joined"
+        ? DATE_LABELS.invited
+        : SORT_LABELS[value],
+  }));
 
   return (
     <SelectMenu
       options={options}
-      value={value}
-      variant="pill"
+      value={view.sort}
+      variant="atlas-pill"
       pillLabel="Sort"
-      onChange={next => {
-        const params = new URLSearchParams(searchParams);
-        if (next === "recent") params.delete("sort");
-        else params.set("sort", next);
-        router.push(`${pathname}${params.size ? `?${params}` : ""}`);
-      }}
+      onChange={sort =>
+        navigate(
+          `/admin/users${peopleQuery(view, { sort: sort as PeopleSort })}`,
+        )
+      }
     />
   );
 }

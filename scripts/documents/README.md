@@ -1,10 +1,10 @@
 # Temporary document imports
 
-Approved users can import one PDF, TXT, DOCX, or EPUB from the intelligence library.
+Approved admins can import one PDF, TXT, DOCX, or EPUB from the intelligence library.
 Every successfully processed document produces one intel item, regardless of topic.
 Uploaded documents bypass relevance checking.
 
-This branch includes `pranav/improveWebsiteFilter`: websites retain preview screening,
+Websites retain preview screening,
 full relevance assessment, and the processing cache. Document imports use the shared
 structured-output helper with the raw `ExtractedIntelligenceItem` schema and the shared geography resolver, so website
 relevance decisions and the URL processing cache are never used for uploads.
@@ -15,16 +15,21 @@ and persistence to Python.
 ## Setup
 
 Install `requirements.txt` into the project's `.venv` and apply migration
-`0012_ephemeral_document_intel` with `pnpm db:migrate`. Set the existing
-`DATABASE_URL` and `OPENAI_API_KEY` server environment variables. Optionally set
-`DOCUMENT_PYTHON` to an absolute Python interpreter path and `DOCUMENT_INTEL_MODEL`
-to a structured-output model. No storage bucket or extra service is needed.
+`0018_ephemeral_document_intel` with `pnpm db:migrate` before deploying this code,
+including the daily crawler. Set `DATABASE_URL` and `OPENAI_API_KEY` on the host.
+Keep `DOCUMENT_UPLOADS_ENABLED=false` (the default) until the document data policy
+and deployed worker are verified. With an approved structured-output model, set
+`DOCUMENT_INTEL_MODEL` explicitly and `DOCUMENT_UPLOADS_ENABLED=true` in the intended
+environment. `openrouter/free` is not accepted for uploads. `DOCUMENT_PYTHON` can
+point to an absolute interpreter path, otherwise the app uses `.venv/bin/python`.
 
 The Next.js Node host must have Python and these dependencies available on Linux
 or macOS and allow a request lasting up to 300 seconds. A JavaScript-only serverless
 runtime cannot run this subprocess. The upload route's file tracing includes Python
-sources; install the interpreter/dependencies separately in deployment. Proxy or
-hosting request-size limits may be lower than the application's 8 MB limit.
+sources only; install the interpreter/dependencies separately in deployment. A plain
+Vercel Node deployment does not provision this worker. Keep imports disabled there
+unless the Python runtime has been provisioned and verified. Browser uploads are
+limited to 4 MiB plus bounded multipart overhead, below the default Vercel cap.
 
 ## Processing and retention
 
@@ -32,14 +37,16 @@ The browser sends a bounded multipart request to an authenticated, same-origin
 route. File bytes are passed to an isolated Python process over stdin. No source
 file, extracted full text, section findings, or request body is written to disk or
 the database by this feature. Text is sent to the existing OpenRouter model provider
-for extraction; that provider's data handling is separate from application storage.
+for extraction. Upload requests restrict OpenRouter routing to zero-data-retention
+providers with data collection denied. Confirm provider approval before accepting
+internal materials; local deletion does not change provider policies.
 
 The subprocess has a 240-second wall timeout and up to 120 seconds of CPU time.
 Linux workers also enforce a 768 MB data limit. macOS does not support this memory
 limit, so it uses the CPU and wall timeout along with the file/text size limits. At most two document subprocesses run per Node instance. EPUB chapters
 are read in spine order directly from ZIP; chapter links and external resources are
 never fetched. DOCX paragraphs and tables are read in order. Scanned/empty PDF pages
-require OCR, which is not included. Limits: 8 MB, 300 PDF pages, 120,000 extracted
+require OCR, which is not included. Parser limits: 8 MiB, 300 PDF pages, 120,000 extracted
 characters, 2,000 ZIP entries, and 32 MB expanded ZIP contents.
 
 Documents up to 12,000 characters go directly to validated intel
@@ -79,4 +86,7 @@ Tests cover all formats, malformed/oversized files, archive limits, table/chapte
 order, scanned PDFs, direct extraction of unrelated documents, full-document summaries, shared source reuse, transactional rollback, shared item
 field mapping, and safe subprocess failures without external
 provider calls. A live model/database smoke test requires configured credentials
-and an approved account.
+and a test admin account. On a configured preview backed by a disposable database,
+import a synthetic PDF with no source URL from Library → Incidents. Verify it appears
+without a source link, reupload it to verify deduplication, then sign in as an approved
+non-admin and verify the form is hidden and the upload endpoint denies the request.

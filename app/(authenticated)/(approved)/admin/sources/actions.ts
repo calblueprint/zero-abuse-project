@@ -2,9 +2,9 @@
 
 import type { SourceFields, SourceFormState } from "./validation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { sources } from "@/db/schema";
+import { accidents, sources } from "@/db/schema";
 import { sourceUrlKey } from "@/db/source-url";
 import { requireAdmin } from "@/lib/auth/access";
 import { isUuid } from "@/lib/validation/uuid";
@@ -102,7 +102,86 @@ export async function addSource(
   }
 
   revalidatePath("/admin/sources");
+  revalidatePath("/");
   return { status: reactivateId === null ? "added" : "reactivated" };
+}
+
+export async function updateSource(
+  sourceId: string,
+  _prevState: SourceFormState,
+  formData: FormData,
+): Promise<SourceFormState> {
+  await requireAdmin();
+  const result = parseSourceFormData(formData);
+  if (!result.success) return { fields: result.fields, errors: result.errors };
+  if (!isUuid(sourceId))
+    return { fields: result.fields, message: "Invalid source." };
+
+  const { data, fields } = result;
+  try {
+    const [duplicate] = await db
+      .select({ name: sources.name })
+      .from(sources)
+      .where(
+        and(
+          eq(sourceUrlKey(sources.baseUrl), sourceUrlKey(data.url)),
+          ne(sources.sourceId, sourceId),
+        ),
+      )
+      .limit(1);
+    if (duplicate) {
+      return {
+        fields,
+        errors: { url: `This source already exists as "${duplicate.name}".` },
+      };
+    }
+
+    const [updated] = await db
+      .update(sources)
+      .set({
+        name: data.name,
+        baseUrl: data.url,
+        type: data.type,
+        tier: data.tier,
+      })
+      .where(eq(sources.sourceId, sourceId))
+      .returning({ sourceId: sources.sourceId });
+    if (!updated)
+      return { fields, message: "Source not found. Refresh and try again." };
+  } catch (error) {
+    console.error("Updating source failed:", error);
+    return { fields, message: "Something went wrong. Please try again." };
+  }
+
+  revalidatePath("/admin/sources");
+  return { status: "updated" };
+}
+
+export async function getSourceRelatedItems(sourceId: string) {
+  await requireAdmin();
+  if (!isUuid(sourceId)) return [];
+
+  const rows = await db
+    .select({
+      itemId: accidents.itemId,
+      title: accidents.title,
+      intelType: accidents.intelType,
+      geography: accidents.geography,
+      date: sql<
+        string | null
+      >`coalesce(${accidents.publishedAt}, ${accidents.addedAt})`,
+    })
+    .from(accidents)
+    .where(eq(accidents.sourceId, sourceId))
+    .orderBy(
+      desc(sql`coalesce(${accidents.publishedAt}, ${accidents.addedAt})`),
+    )
+    .limit(3);
+
+  return rows.map(row => ({
+    ...row,
+    date: row.date ? new Date(row.date).toISOString() : null,
+  }));
 }
 
 export type SourceStatusResult = { ok: boolean; message: string };
@@ -122,6 +201,7 @@ async function updateSourceStatus(
 
     // Refresh either way: a stale row means the list is out of date.
     revalidatePath("/admin/sources");
+    revalidatePath("/");
 
     if (!updated) {
       return {
@@ -136,7 +216,7 @@ async function updateSourceStatus(
 
   return {
     ok: true,
-    message: isActive ? "Source reactivated" : "Source deactivated",
+    message: isActive ? "Source resumed" : "Source paused",
   };
 }
 

@@ -5,7 +5,7 @@ const MEMBER_CAPABILITIES = [
 
 const ADMIN_CAPABILITIES = [
   "Browse and edit the intelligence library",
-  "Create intelligence items and emerging patterns",
+  "Create accidents and emerging patterns",
   "Review and confirm emerging patterns",
   "Manage intelligence sources",
   "Approve and reject access requests",

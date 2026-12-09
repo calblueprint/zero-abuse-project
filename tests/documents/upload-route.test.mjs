@@ -16,15 +16,22 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 
 function setup({
+  admin = true,
+  enabled = true,
   result = { status: "saved", message: "Document added.", itemId: "new-id" },
 } = {}) {
   const calls = [];
+  const denied = new Error("Admin required");
   const modules = {
     "next/navigation": { unstable_rethrow: () => {} },
     "@/lib/auth/access": {
-      requireApprovedUser: async () => ({ userId: "approved-user" }),
+      requireAdmin: async () => {
+        if (!admin) throw denied;
+        return { userId: "admin-user" };
+      },
     },
-    "@/lib/intelligence-library/process-document": {
+    "@/lib/library/process-document": {
+      documentUploadsEnabled: () => enabled,
       DocumentProcessingError: class extends Error {},
       processDocument: async (...args) => {
         calls.push(args);
@@ -45,7 +52,7 @@ function setup({
     URL,
     Date,
   });
-  return { post: exports.POST, calls, processed: () => calls.length };
+  return { post: exports.POST, calls, denied, processed: () => calls.length };
 }
 
 function request({
@@ -75,6 +82,18 @@ test("rejects cross-origin uploads before processing", async () => {
   assert.equal(state.processed(), 0);
 });
 
+test("rejects an approved member before sending bytes to Python", async () => {
+  const state = setup({ admin: false });
+  await assert.rejects(() => state.post(request()), state.denied);
+  assert.equal(state.processed(), 0);
+});
+
+test("fails closed when document imports are disabled", async () => {
+  const state = setup({ enabled: false });
+  assert.equal((await state.post(request())).status, 503);
+  assert.equal(state.processed(), 0);
+});
+
 test("rejects unsupported files and invalid source metadata", async () => {
   for (const input of [
     { filename: "x.exe" },
@@ -91,7 +110,7 @@ test("rejects unsupported files and invalid source metadata", async () => {
 test("bounds multipart size before processing", async () => {
   const state = setup();
   assert.equal(
-    (await state.post(request({ text: "x".repeat(9 * 1024 * 1024) }))).status,
+    (await state.post(request({ text: "x".repeat(5 * 1024 * 1024) }))).status,
     413,
   );
   assert.equal(state.processed(), 0);
@@ -106,7 +125,7 @@ test("forwards the authenticated uploader and optional metadata to Python", asyn
   const [bytes, filename, metadata] = state.calls[0];
   assert.equal(bytes.toString(), "Private full source text");
   assert.equal(filename, "report.txt");
-  assert.equal(metadata.uploaded_by, "approved-user");
+  assert.equal(metadata.uploaded_by, "admin-user");
   assert.equal(metadata.source_url, "https://example.org/report");
   assert.equal(metadata.published_at, "2026-11-17T00:00:00.000Z");
   assert.equal(response.headers.get("cache-control"), "no-store");

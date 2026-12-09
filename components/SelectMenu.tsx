@@ -1,14 +1,12 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import styled, { css } from "styled-components";
-import CheckIcon from "@/assets/icons/check.svg";
-import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
-import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
+import { atlasFieldBox } from "@/styles/controls";
 import { popoverSurface } from "@/styles/popover";
 
 export type SelectOption = {
@@ -26,14 +24,15 @@ type SelectMenuProps = {
   // Posts the value with a surrounding form.
   name?: string;
   placeholder?: string;
-  // "field" matches the form inputs; "pill" is the toolbar's "Sort ⌄" control.
-  variant?: "field" | "pill";
+  variant?: "field" | "pill" | "atlas-field" | "atlas-pill" | "panel";
+  renderLabel?: (option: SelectOption) => ReactNode;
   // Visible prefix inside the pill, e.g. "Sort".
   pillLabel?: string;
   id?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
+  disabled?: boolean;
 };
 
 export default function SelectMenu({
@@ -44,16 +43,19 @@ export default function SelectMenu({
   name,
   placeholder,
   variant = "field",
+  renderLabel,
   pillLabel,
   id,
   "aria-labelledby": labelledBy,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
+  disabled = false,
 }: SelectMenuProps) {
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const selectedValue = value ?? uncontrolledValue;
   const selected = options.find(option => option.value === selectedValue);
-  const isField = variant === "field";
+  const isField = variant !== "pill" && variant !== "atlas-pill";
+  const isAtlas = variant === "atlas-field" || variant === "atlas-pill";
   const popover = useAnchoredPopover({
     align: isField ? "start" : "end",
     matchWidth: isField,
@@ -109,7 +111,13 @@ export default function SelectMenu({
     }
   };
 
-  const Trigger = isField ? FieldTrigger : PillTrigger;
+  const Trigger = isField
+    ? isAtlas
+      ? AtlasFieldTrigger
+      : FieldTrigger
+    : isAtlas
+      ? AtlasPillTrigger
+      : PillTrigger;
 
   return (
     <>
@@ -117,24 +125,38 @@ export default function SelectMenu({
         {...popover.anchorProps}
         id={id}
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-labelledby={labelledBy && id ? `${labelledBy} ${id}` : undefined}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         $invalid={invalid}
+        $panel={variant === "panel"}
       >
         {isField ? (
           <>
             <FieldValue $placeholder={!selected}>
-              {selected?.label ?? placeholder}
+              {selected && renderLabel
+                ? renderLabel(selected)
+                : (selected?.label ?? placeholder)}
             </FieldValue>
-            <Image src={ChevronDownSmallIcon} alt="" width={12} height={12} />
+            <AtlasIcon
+              name="down"
+              size={variant === "panel" ? 16 : isAtlas ? 14 : 12}
+              color={isAtlas ? COLORS.rdTextSecondary : COLORS.secondaryText}
+            />
           </>
         ) : (
           <>
-            <PillLabel>{pillLabel}</PillLabel>
-            <PillValue>{selected?.label ?? placeholder}</PillValue>
-            <Image src={ChevronDownIcon} alt="" width={14} height={14} />
+            <PillLabel $atlas={isAtlas}>{pillLabel}</PillLabel>
+            <PillValue $atlas={isAtlas}>
+              {selected?.label ?? placeholder}
+            </PillValue>
+            <AtlasIcon
+              name="down"
+              size={14}
+              color={isAtlas ? COLORS.rdTextSecondary : COLORS.secondaryText}
+            />
           </>
         )}
       </Trigger>
@@ -143,7 +165,9 @@ export default function SelectMenu({
         {...popover.popoverProps}
         role="listbox"
         aria-labelledby={labelledBy}
+        $atlas={isAtlas}
         $minWidth={isField ? undefined : 200}
+        $panel={variant === "panel"}
         onKeyDown={handleListKeyDown}
       >
         {options.map((option, index) => {
@@ -157,17 +181,27 @@ export default function SelectMenu({
               }}
               role="option"
               tabIndex={-1}
+              $atlas={isAtlas}
               aria-selected={isSelected}
+              $panel={variant === "panel"}
               onClick={() => choose(option.value)}
             >
               <OptionText>
-                <OptionLabel>{option.label}</OptionLabel>
+                {renderLabel ? (
+                  renderLabel(option)
+                ) : (
+                  <OptionLabel>{option.label}</OptionLabel>
+                )}
                 {option.description && (
                   <OptionDescription>{option.description}</OptionDescription>
                 )}
               </OptionText>
               {isSelected && (
-                <Image src={CheckIcon} alt="" width={14} height={14} />
+                <AtlasIcon
+                  name="check"
+                  size={14}
+                  color={isAtlas ? COLORS.rdTextInk : COLORS.inkText}
+                />
               )}
             </Option>
           );
@@ -204,11 +238,34 @@ export const fieldBox = css<{ $invalid?: boolean }>`
   }
 `;
 
-const FieldTrigger = styled.button<{ $invalid?: boolean }>`
+const FieldTrigger = styled.button<{ $invalid?: boolean; $panel?: boolean }>`
   ${triggerReset}
   ${fieldBox}
   gap: 8px;
   width: 100%;
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      height: 37px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 17px;
+    `}
+
+  &:disabled {
+    background: #f4f4f5;
+    color: #71717a;
+    cursor: not-allowed;
+  }
+`;
+
+const AtlasFieldTrigger = styled.button<{ $invalid?: boolean }>`
+  ${triggerReset}
+  ${atlasFieldBox}
+  gap: 6px;
+  width: 100%;
+  min-height: 33px;
 `;
 
 const FieldValue = styled.span<{ $placeholder: boolean }>`
@@ -235,42 +292,101 @@ const PillTrigger = styled.button<{ $invalid?: boolean }>`
   white-space: nowrap;
 `;
 
-const PillLabel = styled.span`
-  color: ${COLORS.secondaryText};
+const AtlasPillTrigger = styled(PillTrigger)`
+  height: 40px;
+  padding: 0 14px;
+  border-color: ${COLORS.rdBorder};
+
+  &:hover {
+    background: ${COLORS.rdPanelRail};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+    outline-offset: 2px;
+  }
 `;
 
-const PillValue = styled.span`
-  color: ${COLORS.inkText};
+const PillLabel = styled.span<{ $atlas?: boolean }>`
+  color: ${({ $atlas }) =>
+    $atlas ? COLORS.rdTextSecondary : COLORS.secondaryText};
+`;
+
+const PillValue = styled.span<{ $atlas?: boolean }>`
+  color: ${({ $atlas }) => ($atlas ? COLORS.rdTextInk : COLORS.inkText)};
   font-weight: 500;
 `;
 
-const Menu = styled.div<{ $minWidth?: number }>`
+const Menu = styled.div<{
+  $minWidth?: number;
+  $atlas?: boolean;
+  $panel?: boolean;
+}>`
   ${popoverSurface}
   min-width: ${({ $minWidth }) => ($minWidth ? `${$minWidth}px` : "0")};
   padding: 8px;
   border-radius: 14px;
   box-shadow: 0 24px 32px rgba(0, 0, 0, 0.16);
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      padding: 6px;
+      border: 1px solid #e4e4e7;
+      border-radius: 10px;
+      box-shadow:
+        0 1px 1.5px rgba(0, 0, 0, 0.04),
+        0 8px 12px rgba(0, 0, 0, 0.08);
+    `}
 
   &:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: ${({ $panel }) => ($panel ? "1px" : "2px")};
   }
+
+  ${({ $atlas }) =>
+    $atlas &&
+    css`
+      padding: 6px;
+      border-color: ${COLORS.rdBorder};
+      border-radius: 10px;
+      box-shadow:
+        0 1px 1.5px rgba(0, 0, 0, 0.04),
+        0 8px 12px rgba(0, 0, 0, 0.08);
+    `}
 `;
 
-const Option = styled.div`
+const Option = styled.div<{ $atlas?: boolean; $panel?: boolean }>`
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: ${({ $atlas }) => ($atlas ? "7px 8px" : "10px 12px")};
+  border-radius: ${({ $atlas }) => ($atlas ? "8px" : "10px")};
   cursor: pointer;
   outline: none;
+  ${({ $panel }) =>
+    $panel &&
+    css`
+      min-height: 51px;
+      padding: 8px 10px;
+      border-radius: 8px;
+
+      & > div > span:first-child {
+        font-size: 13.5px;
+        line-height: 17px;
+      }
+
+      & > div > span:last-child:not(:first-child) {
+        color: #71717a;
+        font-size: 12.5px;
+        line-height: 16px;
+      }
+    `}
 
   &:hover,
   &:focus-visible,
   &[aria-selected="true"] {
-    background: ${COLORS.canvas};
+    background: ${({ $atlas }) => ($atlas ? COLORS.rdTintNeutral : COLORS.canvas)};
   }
 `;
 

@@ -1,91 +1,109 @@
-import type { IntelligenceLibraryItem } from "@/db/queries/intelligence-library";
-import Link from "next/link";
-import styled from "styled-components";
-import {
-  RowMeta,
-  RowText,
-  RowTitle,
-  SectionHeading,
-  SectionTitle,
-} from "@/components/home/styles";
-import COLORS from "@/styles/colors";
+"use client";
 
-export default function RecentlyAccessed({
-  items,
+import type { RecentItem } from "@/db/queries/recently-accessed";
+import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import styles from "./home.module.css";
+import HomeIcon from "./HomeIcon";
+
+const subscribe = () => () => {};
+
+function VisitDate({ value, today }: { value: string; today: string }) {
+  const label = useSyncExternalStore(
+    subscribe,
+    () => {
+      const date = new Date(value);
+      const now = new Date(today);
+      if (date.toDateString() === now.toDateString()) return "Today";
+      now.setDate(now.getDate() - 1);
+      if (date.toDateString() === now.toDateString()) return "Yesterday";
+      return date.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+      });
+    },
+    () => "",
+  );
+  return <time dateTime={value}>{label}</time>;
+}
+
+export function EmptyState({
+  title,
+  detail,
 }: {
-  items: IntelligenceLibraryItem[];
+  title: string;
+  detail?: string;
 }) {
   return (
-    <Section>
-      <SectionHeading>
-        <SectionTitle>Recently accessed</SectionTitle>
-      </SectionHeading>
-      {items.length === 0 ? (
-        <RowMeta>Items you open will appear here.</RowMeta>
-      ) : (
-        <List>
-          {items.map(item => (
-            <Item key={item.itemId}>
-              <RowText>
-                <ItemTitle
-                  as={Link}
-                  href={`/intelligence/items/${item.itemId}`}
-                  title={item.title ?? "Untitled intelligence item"}
-                >
-                  {item.title ?? "Untitled intelligence item"}
-                </ItemTitle>
-                <Meta>
-                  <span>Intelligence item</span>
-                  <span>·</span>
-                  <span>{item.sourceName}</span>
-                </Meta>
-              </RowText>
-            </Item>
-          ))}
-        </List>
-      )}
-    </Section>
+    <div className={styles.empty}>
+      <p>{title}</p>
+      {detail && <p className={styles.meta}>{detail}</p>}
+    </div>
   );
 }
 
-const Section = styled.section`
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: 14px;
-  width: 380px;
+export default function RecentlyAccessed({
+  items,
+  today,
+}: {
+  items: RecentItem[];
+  today: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
 
-  @media (max-width: 900px) {
-    width: 100%;
-  }
-`;
-
-const List = styled.ul`
-  padding: 6px;
-  border-radius: 16px;
-  background: ${COLORS.tintSoft};
-  list-style: none;
-`;
-
-const Meta = styled(RowMeta)`
-  display: flex;
-  gap: 6px;
-`;
-
-const Item = styled.li`
-  padding: 0 18px;
-
-  &:not(:last-child) {
-    border-bottom: 1px solid ${COLORS.divider};
-  }
-`;
-
-const ItemTitle = styled(RowTitle)`
-  display: block;
-  text-decoration: none;
-  max-width: 100%;
-
-  &:hover {
-    text-decoration: underline;
-  }
-`;
+  return (
+    <section className={styles.panel} aria-labelledby="recent-title">
+      <div className={styles.panelHeader}>
+        <h2 id="recent-title">
+          <HomeIcon name="clock" /> Jump back in
+        </h2>
+        {items.length > 4 && (
+          <button
+            type="button"
+            className={styles.panelLink}
+            aria-controls="recent-items"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show less" : "View all"}
+          </button>
+        )}
+      </div>
+      {items.length ? (
+        <ul className={styles.recentList} id="recent-items">
+          {items.slice(0, expanded ? items.length : 4).map(item => (
+            <li key={`${item.kind}:${item.id}`}>
+              <Link
+                className={styles.recentLink}
+                href={
+                  item.kind === "pattern"
+                    ? `/patterns/${item.id}`
+                    : `/accidents/${item.id}`
+                }
+              >
+                <HomeIcon
+                  name={item.kind === "pattern" ? "pattern-recent" : "incident"}
+                />
+                <span className={styles.recentLabel}>
+                  <span>{item.title}</span>
+                  <span className={styles.meta}>
+                    {item.kind === "pattern" ? "Pattern" : "Incident"}
+                  </span>
+                </span>
+                {item.openedAt && (
+                  <VisitDate value={item.openedAt} today={today} />
+                )}
+                <HomeIcon name="chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState
+          title="Nothing here yet"
+          detail="Patterns and incidents you open will show up here."
+        />
+      )}
+    </section>
+  );
+}

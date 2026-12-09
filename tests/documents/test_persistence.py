@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 from scripts.documents.cli import DocumentMetadata, ingest_document
+from scripts.documents.extract import DocumentError
 from scripts.ingestion.repository import PostgresRepository, UPLOADED_DOCUMENTS_SOURCE_ID
 from scripts.intelligence.models import IntelligenceItem, Geography, ExtractedLocation, StandardizedUSLocation
 from tests.ingestion.test_ingestion import TransactionConnection, article, extraction
@@ -34,6 +35,12 @@ class DocumentConnection(TransactionConnection):
         if sql.startswith("INSERT INTO item_locations"):
             self.calls.append((sql, params))
             raise RuntimeError("Location write failed")
+        if sql.startswith("SELECT 1 FROM itel_items WHERE source_url"):
+            self.calls.append((sql, params))
+            url = params[0]
+            has_upload = any(values[1] == url for values in self.documents.values())
+            found = url in self.rows or (has_upload and "upload_hash IS NULL" not in sql)
+            return Mock(fetchone=lambda: (1,) if found else None)
         if "WHERE upload_hash" in sql:
             self.calls.append((sql, params))
             return Mock(fetchone=lambda: (1,) if params[0] in self.documents else None)
@@ -106,6 +113,16 @@ class SharedPersistenceTests(unittest.TestCase):
                          next(iter(self.connection.documents.values()))[3:-2])
         self.assertEqual(next(iter(self.connection.documents.values()))[1], "https://example.org/document")
 
+    def test_upload_url_does_not_suppress_web_ingestion(self):
+        web = extraction(article("same-url"))
+        url = str(web.article.url)
+        self.save(source_url=url)
+        self.assertFalse(self.repository.article_exists(url))
+        self.assertEqual(self.repository.save_intelligence("website-source", web), "item-id")
+        self.assertTrue(self.repository.article_exists(url))
+        self.assertIsNone(self.repository.save_intelligence("website-source", web))
+        self.assertIsNone(self.save(source_url=url))
+
     def test_document_location_failure_rolls_back_source_and_item(self):
         self.intel.geography = [Geography(
             raw_extracted=ExtractedLocation(country_code="US", state="CA", city="Oakland", county=None, region=None),
@@ -139,11 +156,21 @@ class DocumentIngestionTests(unittest.TestCase):
         create.assert_not_called()
         self.repository.save_document.assert_not_called()
 
+    def test_default_router_is_rejected_before_contacting_provider(self):
+        with patch("scripts.documents.cli.create_client") as create:
+            with self.assertRaisesRegex(DocumentError, "approved model"):
+                ingest_document(b"text", "x.txt", self.metadata,
+                                repository=self.repository, model="openrouter/free")
+        create.assert_not_called()
+        self.repository.save_document.assert_not_called()
+
     def test_unrelated_upload_is_saved_through_repository(self):
         client = Mock()
         client.chat.completions.create.return_value = IntelligenceItem(**valid_intelligence())
         result = ingest_document(b"Plant tomatoes in spring.", "garden.txt", self.metadata,
-                                 repository=self.repository, client=client)
+                                 repository=self.repository, client=client, model="approved/test")
+        self.assertEqual(client.chat.completions.create.call_args.kwargs["extra_body"]["provider"],
+                         {"require_parameters": True, "data_collection": "deny", "zdr": True})
         self.assertEqual(result, {"status": "saved", "message": "Document added to the intelligence library.", "itemId": "item-id"})
         args = self.repository.save_document.call_args
         self.assertIsInstance(args.args[0], IntelligenceItem)
@@ -156,13 +183,13 @@ class DocumentIngestionTests(unittest.TestCase):
     def test_duplicate_detected_during_save_is_reported(self):
         self.repository.save_document.return_value = None
         with patch("scripts.documents.cli.extract_document", return_value=IntelligenceItem(**valid_intelligence())):
-            result = ingest_document(b"text", "x.txt", self.metadata, repository=self.repository, client=Mock())
+            result = ingest_document(b"text", "x.txt", self.metadata, repository=self.repository, client=Mock(), model="approved/test")
         self.assertEqual(result["status"], "duplicate")
 
     def test_failed_extraction_never_calls_save(self):
         with patch("scripts.documents.cli.extract_document", side_effect=RuntimeError("provider failure")):
             with self.assertRaises(RuntimeError):
-                ingest_document(b"text", "x.txt", self.metadata, repository=self.repository, client=Mock())
+                ingest_document(b"text", "x.txt", self.metadata, repository=self.repository, client=Mock(), model="approved/test")
         self.repository.save_document.assert_not_called()
 
     def test_owned_resources_close_when_saving_fails(self):
@@ -172,6 +199,6 @@ class DocumentIngestionTests(unittest.TestCase):
              patch("scripts.documents.cli.create_client", return_value=client), \
              patch("scripts.documents.cli.extract_document", return_value=IntelligenceItem(**valid_intelligence())):
             with self.assertRaises(RuntimeError):
-                ingest_document(b"text", "x.txt", self.metadata)
+                ingest_document(b"text", "x.txt", self.metadata, model="approved/test")
         self.repository.close.assert_called_once()
         client.client.close.assert_called_once()

@@ -2,23 +2,14 @@
 
 import type { OnboardingState } from "@/actions/onboarding/validation";
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { parseOnboardingFormData } from "@/actions/onboarding/validation";
 import { updateUserProfile } from "@/actions/supabase/profile";
 import { createSupabaseServerClient } from "@/actions/supabase/server";
 import { requireApprovedUser } from "@/lib/auth/access";
+import { siteUrl } from "@/lib/auth/site-url";
 import { getAuthEmailState } from "@/lib/auth/user";
 import { validateEmail } from "@/lib/validation/email";
-
-async function siteUrl() {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-
-  if (configuredUrl) {
-    return configuredUrl;
-  }
-
-  return (await headers()).get("origin") ?? "http://localhost:3000";
-}
 
 export type ProfileState = OnboardingState & {
   status?: "saved" | "email-change-sent";
@@ -64,7 +55,16 @@ export async function submitProfileUpdate(
   try {
     // An explicit edit can match an outdated email in the session.
     if (submittedEmail !== null) {
-      ({ email: currentEmail } = await getAuthEmailState());
+      const emailState = await getAuthEmailState();
+      if (!emailState) {
+        return {
+          fields,
+          errors: {
+            email: "We couldn't verify your current email. Try again.",
+          },
+        };
+      }
+      currentEmail = emailState.email;
     }
     await updateUserProfile(user.userId, result.data);
   } catch (error) {
@@ -109,7 +109,11 @@ export async function submitProfileUpdate(
 
 export async function resendEmailChange(): Promise<{ error?: string }> {
   await requireApprovedUser();
-  const { email, pendingEmail } = await getAuthEmailState();
+  const emailState = await getAuthEmailState();
+  if (!emailState) {
+    return { error: "We couldn't check your email change. Try again." };
+  }
+  const { email, pendingEmail } = emailState;
 
   if (!pendingEmail) {
     return { error: "There's no email change waiting to be confirmed." };

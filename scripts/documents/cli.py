@@ -15,7 +15,6 @@ from scripts.intelligence.extractor import (
 )
 from scripts.intelligence.location_resolver import get_default_resolver
 from scripts.intelligence.models import ExtractedIntelligenceItem
-from scripts.models import Article
 
 
 class SectionSummary(BaseModel):
@@ -50,18 +49,18 @@ def extract_document(sections, *, client, model, title, resolver=None):
             result = _request_structured(
                 client=client, model=model, response_model=SectionSummary,
                 max_retries=1, max_tokens=1500, system_prompt=SECTION_PROMPT,
+                private_document=True,
                 user_content=f"Section {index}\n{text}",
             )
             if not result.findings.strip():
                 raise DocumentError("Section summary was empty. Please retry the upload.")
             notes.append(result.findings)
         text = "\n\n".join(notes)
-    article = Article(article_text=text, title=title)
     intelligence = _request_structured(
         client=client, model=model, response_model=ExtractedIntelligenceItem,
         system_prompt=DOCUMENT_PROMPT,
-        user_content=f"Extract intel from this document:\n\n{article.article_text}",
-        context={"article_text": article.article_text},
+        user_content=f"Extract intel from this document:\n\n{text}",
+        context={"article_text": text}, private_document=True,
     )
     return standardize_intelligence(intelligence, resolver)
 
@@ -83,14 +82,14 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
             stack.callback(repository.close)
         if repository.document_exists(fingerprint):
             return {"status": "duplicate", "message": "This document is already in the library."}
+        selected_model = (model or os.getenv("DOCUMENT_INTEL_MODEL") or "").strip()
+        if not selected_model or selected_model == "openrouter/free":
+            raise DocumentError("Configure an approved model for document imports.")
         sections = extract_sections(data, filename)
         if client is None:
             client = create_client(os.getenv("OPENAI_API_KEY"))
             stack.callback(client.client.close)
-        intelligence = extract_document(
-            sections, client=client,
-            model=model or os.getenv("DOCUMENT_INTEL_MODEL") or "openrouter/free", title=filename,
-        )
+        intelligence = extract_document(sections, client=client, model=selected_model, title=filename)
         item_id = repository.save_document(
             intelligence, upload_hash=fingerprint, filename=filename,
             uploaded_by=str(metadata.uploaded_by),

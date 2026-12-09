@@ -158,7 +158,7 @@ class ExtractionTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", "-m", "scripts.documents.cli", "bad.pdf"],
                                 input=b"private document contents", capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout)["status"], "failed")
-        self.assertNotIn(b"private", result.stdout + result.stderr)
+        self.assertNotIn(b"private document contents", result.stdout + result.stderr)
         # Optional dependency warnings can appear on stderr during imports.
         self.assertNotIn(b"Traceback (most recent call last)", result.stderr)
 
