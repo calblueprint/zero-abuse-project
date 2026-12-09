@@ -56,6 +56,7 @@ import {
 const TABS: { tab: PeopleTab; label: string }[] = [
   { tab: "all", label: "All" },
   { tab: "requests", label: "Requests" },
+  { tab: "invited", label: "Invited" },
   { tab: "admins", label: "Admins" },
   { tab: "revoked", label: "Revoked" },
 ];
@@ -97,6 +98,7 @@ const UNDOABLE: Partial<
 const EMPTY_TABS: Record<PeopleTab, string> = {
   all: "No people yet.",
   requests: "No one is waiting for access.",
+  invited: "No invitations are waiting to be accepted.",
   admins: "No admins yet.",
   revoked: "No one’s access has been revoked.",
 };

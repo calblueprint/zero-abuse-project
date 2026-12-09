@@ -40,7 +40,13 @@ export const ACCESS_LABELS: Record<AccessStatus, string> = {
   revoked: "Revoked",
 };
 
-export const PEOPLE_TABS = ["all", "requests", "admins", "revoked"] as const;
+export const PEOPLE_TABS = [
+  "all",
+  "requests",
+  "invited",
+  "admins",
+  "revoked",
+] as const;
 
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 
@@ -58,12 +64,15 @@ export const PAGE_SIZE = 25;
 export const DATE_LABELS: Record<PeopleTab, string> = {
   all: "Date joined",
   requests: "Asked",
+  invited: "Date invited",
   admins: "Date joined",
   revoked: "Date revoked",
 };
 
 export function rowDate(person: PersonRecord, tab: PeopleTab): string | null {
-  return tab === "revoked" ? person.decidedAt : person.joinedAt;
+  if (tab === "revoked") return person.decidedAt;
+  if (tab === "invited") return person.invitedAt;
+  return person.joinedAt;
 }
 
 export type PeopleView = {
@@ -152,6 +161,7 @@ export function peopleQuery(
 const matchesTab: Record<PeopleTab, (status: AccessStatus) => boolean> = {
   all: () => true,
   requests: status => status === "pending",
+  invited: status => status === "invited",
   admins: status => status === "admin",
   revoked: status => status === "revoked",
 };
@@ -161,18 +171,12 @@ const byName = (a: PersonRecord, b: PersonRecord) =>
     sensitivity: "base",
   }) || (a.email ?? "").localeCompare(b.email ?? "", "en");
 
-const byJoinedDesc = (a: PersonRecord, b: PersonRecord) => {
-  const aTime = a.joinedAt ? Date.parse(a.joinedAt) : -Infinity;
-  const bTime = b.joinedAt ? Date.parse(b.joinedAt) : -Infinity;
+const byDateDesc = (tab: PeopleTab) => (a: PersonRecord, b: PersonRecord) => {
+  const aDate = rowDate(a, tab);
+  const bDate = rowDate(b, tab);
+  const aTime = aDate ? Date.parse(aDate) : -Infinity;
+  const bTime = bDate ? Date.parse(bDate) : -Infinity;
   return bTime - aTime || byName(a, b);
-};
-
-const comparators: Record<
-  PeopleSort,
-  (a: PersonRecord, b: PersonRecord) => number
-> = {
-  name: byName,
-  joined: byJoinedDesc,
 };
 
 function matchesQuery(person: PersonRecord, query: string) {
@@ -190,6 +194,7 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
   const tabCounts: Record<PeopleTab, number> = {
     all: 0,
     requests: 0,
+    invited: 0,
     admins: 0,
     revoked: 0,
   };
@@ -217,14 +222,18 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     );
   });
 
-  const sorted = matches.sort(comparators[view.sort]);
+  const sorted = matches.sort(
+    view.sort === "name"
+      ? byName
+      : byDateDesc(view.tab === "invited" ? "invited" : "all"),
+  );
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(view.page, pageCount);
   const start = (page - 1) * PAGE_SIZE;
   const rows = sorted.slice(start, start + PAGE_SIZE);
   const requests = people
     .filter(person => person.approvalStatus === "pending")
-    .sort(byJoinedDesc);
+    .sort(byDateDesc("all"));
 
   return {
     rows,
