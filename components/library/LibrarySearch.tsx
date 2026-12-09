@@ -90,7 +90,7 @@ export default function LibrarySearch({
   return (
     <Wrap>
       <Field $focused={showPanel}>
-        <SearchIcon size={18} />
+        <AtlasIcon name="search" size={18} color={COLORS.rdTextSecondary} />
         <Input
           type="search"
           role="combobox"

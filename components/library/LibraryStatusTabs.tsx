@@ -78,7 +78,9 @@ const StatusCount = styled.span<{ $tone: string; $neutral: boolean }>`
   line-height: 18px;
   ${p => {
     if (p.$neutral)
-      return `background:${COLORS.rdTintNeutral};color:${COLORS.rdTextBody};`;
+      return p.$tone === "new"
+        ? `background:${COLORS.rdAccentTint};color:${COLORS.rdAccent};`
+        : `background:${COLORS.rdTintNeutral};color:${p.$tone === "all" ? COLORS.rdTextMuted : COLORS.rdTextBody};`;
     if (p.$tone === "Needs your review")
       return "background:#fbeda3;color:#5c4800;";
     if (p.$tone === "Saved") return "background:#f8d9cf;color:#8c3523;";
