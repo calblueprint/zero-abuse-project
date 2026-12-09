@@ -3,10 +3,9 @@
 import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
 import type { KeyboardEvent } from "react";
 import { useId, useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
-import PatternIcon from "@/assets/icons/metric-new-patterns.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import { matchesSearch, splitMatch } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
 import { SearchIcon } from "./styles";
@@ -147,7 +146,7 @@ export default function LibrarySearch({
               >
                 <IconSlot>
                   {row.kind === "pattern" && (
-                    <Image src={PatternIcon} alt="" width={16} height={16} />
+                    <AtlasIcon name="pattern" size={16} color={COLORS.aiText} />
                   )}
                 </IconSlot>
                 <OptionText>

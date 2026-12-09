@@ -7,7 +7,7 @@ import styled from "styled-components";
 import CheckedIcon from "@/assets/icons/check.svg";
 import RemoveIcon from "@/assets/icons/close.svg";
 import SearchIcon from "@/assets/icons/search.svg";
-import SlidersIcon from "@/assets/icons/sliders.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import SelectMenu from "@/components/SelectMenu";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
@@ -158,7 +158,7 @@ function FiltersMenu({ applied, onApply, countWith }: FiltersMenuProps) {
         aria-expanded={popover.isOpen}
         aria-label="Filters"
       >
-        <Image src={SlidersIcon} alt="" width={16} height={16} />
+        <AtlasIcon name="sliders" size={16} color={COLORS.secondaryText} />
         Filters
         {appliedCount > 0 && <AppliedCount>{appliedCount}</AppliedCount>}
       </FiltersButton>

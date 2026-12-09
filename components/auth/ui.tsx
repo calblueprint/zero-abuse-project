@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import styled, { css } from "styled-components";
 import ZapLogo from "@/assets/images/zap-logo.jpg";
+import AtlasIcon from "@/components/AtlasIcon";
 import { PASSWORD_RULES } from "@/lib/validation/password";
 import COLORS from "@/styles/colors";
 
@@ -378,22 +379,7 @@ function EyeOffIcon() {
 }
 
 function CheckIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
+  return <AtlasIcon name="check" size={16} />;
 }
 
 function CircleIcon() {

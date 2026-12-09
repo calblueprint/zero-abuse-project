@@ -2,11 +2,8 @@
 
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import styled, { css } from "styled-components";
-import CheckIcon from "@/assets/icons/check.svg";
-import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
-import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import { atlasFieldBox } from "@/styles/controls";
@@ -143,11 +140,10 @@ export default function SelectMenu({
                 ? renderLabel(selected)
                 : (selected?.label ?? placeholder)}
             </FieldValue>
-            <Image
-              src={ChevronDownSmallIcon}
-              alt=""
-              width={variant === "panel" ? 16 : isAtlas ? 14 : 12}
-              height={variant === "panel" ? 16 : isAtlas ? 14 : 12}
+            <AtlasIcon
+              name="down"
+              size={variant === "panel" ? 16 : isAtlas ? 14 : 12}
+              color={isAtlas ? COLORS.rdTextSecondary : COLORS.secondaryText}
             />
           </>
         ) : (
@@ -156,7 +152,11 @@ export default function SelectMenu({
             <PillValue $atlas={isAtlas}>
               {selected?.label ?? placeholder}
             </PillValue>
-            <Image src={ChevronDownIcon} alt="" width={14} height={14} />
+            <AtlasIcon
+              name="down"
+              size={14}
+              color={isAtlas ? COLORS.rdTextSecondary : COLORS.secondaryText}
+            />
           </>
         )}
       </Trigger>
@@ -197,7 +197,11 @@ export default function SelectMenu({
                 )}
               </OptionText>
               {isSelected && (
-                <Image src={CheckIcon} alt="" width={14} height={14} />
+                <AtlasIcon
+                  name="check"
+                  size={14}
+                  color={isAtlas ? COLORS.rdTextInk : COLORS.inkText}
+                />
               )}
             </Option>
           );

@@ -250,8 +250,8 @@
   white-space: nowrap;
 }
 
-.recentLink svg,
-.resultLink svg {
+.recentLink [data-atlas-icon],
+.resultLink [data-atlas-icon] {
   flex: none;
   color: var(--muted);
 }

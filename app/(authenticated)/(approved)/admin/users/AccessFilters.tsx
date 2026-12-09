@@ -2,9 +2,8 @@
 
 import type { AccessStatus, PeopleView } from "./view";
 import { useState } from "react";
-import Image from "next/image";
 import styled from "styled-components";
-import SlidersIcon from "@/assets/icons/sliders.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import { PillButton } from "@/components/library/styles";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
@@ -45,7 +44,7 @@ export default function AccessFilters({ view, counts, navigate }: Props) {
         onClick={() => setDraft(view.access)}
         type="button"
       >
-        <Image src={SlidersIcon} alt="" width={16} height={16} />
+        <AtlasIcon name="sliders" size={16} color={COLORS.secondaryText} />
         Filters
         {applied > 0 && <Count aria-hidden="true">{applied}</Count>}
       </Trigger>

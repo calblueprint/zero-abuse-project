@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import styled from "styled-components";
-import CheckIcon from "@/assets/icons/capability-check.svg";
+import AtlasIcon from "@/components/AtlasIcon";
 import LocalDate from "@/components/LocalDate";
 import { getCapabilities } from "@/lib/auth/capabilities";
+import COLORS from "@/styles/colors";
 import { Tag } from "@/styles/controls";
 import {
   InfoLabel,
@@ -64,7 +64,7 @@ export default function AccessTab({
       <Capabilities aria-label="What you can do">
         {capabilities.map(capability => (
           <Capability key={capability}>
-            <Image src={CheckIcon} alt="" width={16} height={16} />
+            <AtlasIcon name="check" size={16} color={COLORS.secondaryText} />
             {capability}
           </Capability>
         ))}
