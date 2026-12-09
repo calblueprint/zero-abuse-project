@@ -9,13 +9,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
-import AtlasIcon from "@/components/AtlasIcon";
 import Modal from "@/components/Modal";
 import MoreMenu from "@/components/research/MoreMenu";
 import COLORS from "@/styles/colors";
 import { SoftButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
 import DocumentUpload from "./DocumentUpload";
+import { useDocumentUpload } from "./DocumentUploadProvider";
 import LibraryPanel from "./LibraryPanel";
 
 const views = [
@@ -53,6 +53,7 @@ export default function LibraryView({
 }) {
   const router = useRouter();
   const [pdfOpen, setPdfOpen] = useState(false);
+  const { uploading } = useDocumentUpload();
 
   return (
     <Root className={onest.className}>
@@ -84,8 +85,12 @@ export default function LibraryView({
                 },
                 {
                   label: "Via PDF",
-                  disabled: !canUploadPdf,
-                  hint: canUploadPdf ? undefined : "Unavailable",
+                  disabled: !canUploadPdf || uploading,
+                  hint: !canUploadPdf
+                    ? "Unavailable"
+                    : uploading
+                      ? "Processing…"
+                      : undefined,
                   onSelect: () => setPdfOpen(true),
                 },
               ]}
@@ -93,7 +98,6 @@ export default function LibraryView({
                 <CreateButton {...props}>
                   <span aria-hidden="true">+</span>
                   New incident
-                  <AtlasIcon name="chevron" size={14} />
                 </CreateButton>
               )}
             />
@@ -112,7 +116,7 @@ export default function LibraryView({
           title="Import an incident via PDF"
           description="Upload a text-based PDF up to 4 MiB. Extracted text is sent to the configured model provider."
         >
-          <DocumentUpload />
+          <DocumentUpload onStart={() => setPdfOpen(false)} />
         </Modal>
       )}
       {newPatternsOnly && <Link href="/library">Back to all patterns</Link>}

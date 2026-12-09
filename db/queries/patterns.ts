@@ -10,6 +10,7 @@ import { accidents, patterns, patternViews } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { evidenceOptions, reviewOptions } from "@/lib/library/pattern-filters";
 import { toIsoTimestamp } from "@/lib/utils";
+import { sharedIncident } from "./incident-access";
 
 export type LatestPattern = {
   patternId: string;
@@ -19,12 +20,16 @@ export type LatestPattern = {
   priority: PatternPriority | null;
 };
 
+// Patterns are shared. Even an accidental association must not count or expose
+// a restricted incident in a pattern.
+const sharedItemIds = sql<
+  string[]
+>`array(select ${accidents.itemId} from unnest(${patterns.itemIds}) with ordinality as item(id, position) join ${accidents} on ${accidents.itemId} = item.id where ${sharedIncident} order by item.position)`;
+
 const patternSelection = {
   patternId: patterns.patternId,
   title: patterns.title,
-  itemCount: sql<number>`coalesce(cardinality(${patterns.itemIds}), 0)`.mapWith(
-    Number,
-  ),
+  itemCount: sql<number>`cardinality(${sharedItemIds})`.mapWith(Number),
   emergedAt: patterns.emergedAt,
   // Read the new field when present while older Supabase schemas still serve the dashboard.
   priority: sql<PatternPriority | null>`to_jsonb(${patterns}) ->> ${patterns.priority.name}::text`,
@@ -112,7 +117,10 @@ export async function getEmergingPatterns({
       >`array_agg(distinct ${accidents.affectedPopulation})`,
     })
     .from(patterns)
-    .leftJoin(accidents, sql`${accidents.itemId} = any(${patterns.itemIds})`)
+    .leftJoin(
+      accidents,
+      sql`${accidents.itemId} = any(${patterns.itemIds}) and ${sharedIncident}`,
+    )
     .where(
       and(
         since ? gt(patterns.emergedAt, since) : undefined,
@@ -176,7 +184,7 @@ export async function getPattern(id: string): Promise<PatternDetail | null> {
       signal: patterns.signalStatus,
       emergedAt: patterns.emergedAt,
       updatedAt: patterns.updatedAt,
-      itemIds: patterns.itemIds,
+      itemIds: sharedItemIds,
     })
     .from(patterns)
     .where(eq(patterns.patternId, id))

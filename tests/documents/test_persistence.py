@@ -55,7 +55,7 @@ class DocumentConnection(TransactionConnection):
             return Mock()
         if sql.startswith("INSERT INTO itel_items") and "upload_hash" in sql:
             self.calls.append((sql, params))
-            self.documents[params[-2]] = params
+            self.documents[params[13]] = params
             if self.fail_next_insert:
                 self.fail_next_insert = False
                 raise RuntimeError("Simulated item failure")
@@ -123,6 +123,13 @@ class SharedPersistenceTests(unittest.TestCase):
         self.assertIsNone(self.repository.save_intelligence("website-source", web))
         self.assertIsNone(self.save(source_url=url))
 
+    def test_restricted_upload_inserts_true_atomically(self):
+        self.save(admin_only=True)
+        sql, values = next((sql, params) for sql, params in self.connection.calls
+                           if sql.startswith("INSERT INTO itel_items"))
+        self.assertIn("admin_only", sql)
+        self.assertIs(values[-1], True)
+
     def test_document_location_failure_rolls_back_source_and_item(self):
         self.intel.geography = [Geography(
             raw_extracted=ExtractedLocation(country_code="US", state="CA", city="Oakland", county=None, region=None),
@@ -171,7 +178,9 @@ class DocumentIngestionTests(unittest.TestCase):
                                  repository=self.repository, client=client, model="approved/test")
         self.assertEqual(client.chat.completions.create.call_args.kwargs["extra_body"]["provider"],
                          {"require_parameters": True, "data_collection": "deny", "zdr": True})
-        self.assertEqual(result, {"status": "saved", "message": "Document added to the intelligence library.", "itemId": "item-id"})
+        self.assertEqual(result["status"], "saved")
+        self.assertEqual(result["itemId"], "item-id")
+        self.assertFalse(self.repository.save_document.call_args.kwargs["admin_only"])
         args = self.repository.save_document.call_args
         self.assertIsInstance(args.args[0], IntelligenceItem)
         self.assertEqual(args.kwargs["uploaded_by"], UPLOADER)

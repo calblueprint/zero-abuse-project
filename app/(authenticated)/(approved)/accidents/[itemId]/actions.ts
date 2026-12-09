@@ -4,6 +4,7 @@ import type { PatternPriority } from "@/lib/library/pattern-filters";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { sharedIncident } from "@/db/queries/incident-access";
 import { notArchived } from "@/db/queries/patterns";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
 import { accidents, patterns } from "@/db/schema";
@@ -238,8 +239,13 @@ export async function setIncidentPatterns(
   let added = 0;
   let removed = 0;
   try {
-    await db.transaction(async tx => {
+    const updated = await db.transaction(async tx => {
       if (add.length) {
+        const [shareable] = await tx
+          .select({ id: accidents.itemId })
+          .from(accidents)
+          .where(and(eq(accidents.itemId, itemId), sharedIncident));
+        if (!shareable) return false;
         const rows = await tx
           .update(patterns)
           .set({
@@ -274,7 +280,14 @@ export async function setIncidentPatterns(
           .returning({ id: patterns.patternId });
         removed = rows.length;
       }
+      return true;
     });
+    if (!updated)
+      return {
+        ok: false,
+        message:
+          "This incident is unavailable or admin-only and can’t be added to shared patterns.",
+      };
   } catch (error) {
     console.error("Unable to update incident patterns:", error);
     return { ok: false, message: "Couldn't update the patterns. Try again." };

@@ -18,6 +18,7 @@ const compiled = ts.transpileModule(source, {
 function setup({
   admin = true,
   enabled = true,
+  restrictedAvailable = true,
   result = { status: "saved", message: "Document added.", itemId: "new-id" },
 } = {}) {
   const calls = [];
@@ -29,6 +30,9 @@ function setup({
         if (!admin) throw denied;
         return { userId: "admin-user" };
       },
+    },
+    "@/db/queries/incident-access": {
+      restrictedUploadsAvailable: async () => restrictedAvailable,
     },
     "@/lib/library/process-document": {
       documentUploadsEnabled: () => enabled,
@@ -57,6 +61,7 @@ function setup({
 
 function request({
   origin = "http://localhost",
+  adminOnly,
   filename = "report.txt",
   text = "Private full source text",
   date = "",
@@ -66,6 +71,7 @@ function request({
   form.set("file", new File([text], filename));
   form.set("sourceUrl", url);
   form.set("publishedDate", date);
+  if (adminOnly !== undefined) form.set("adminOnly", adminOnly);
   return new Request("http://localhost/intelligence/upload", {
     method: "POST",
     headers: { origin },
@@ -126,6 +132,7 @@ test("forwards the authenticated uploader and optional metadata to Python", asyn
   assert.equal(bytes.toString(), "Private full source text");
   assert.equal(filename, "report.txt");
   assert.equal(metadata.uploaded_by, "admin-user");
+  assert.equal(metadata.admin_only, false);
   assert.equal(metadata.source_url, "https://example.org/report");
   assert.equal(metadata.published_at, "2026-11-17T00:00:00.000Z");
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -136,6 +143,29 @@ test("missing source URL and date stay unknown", async () => {
   await state.post(request());
   assert.equal(state.calls[0][2].source_url, null);
   assert.equal(state.calls[0][2].published_at, null);
+});
+
+test("passes admin-only visibility with the PDF and returns its link target", async () => {
+  const state = setup();
+  const response = await state.post(
+    request({ filename: "report.pdf", adminOnly: "true" }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).itemId, "new-id");
+  assert.equal(state.calls[0][2].admin_only, true);
+});
+
+test("fails closed for a restricted upload before the migration", async () => {
+  const state = setup({ restrictedAvailable: false });
+  const response = await state.post(request({ adminOnly: "true" }));
+  assert.equal(response.status, 503);
+  assert.equal(state.processed(), 0);
+});
+
+test("rejects invalid restriction values", async () => {
+  const state = setup();
+  assert.equal((await state.post(request({ adminOnly: "on" }))).status, 400);
+  assert.equal(state.processed(), 0);
 });
 
 test("returns repository outcomes without a separate TypeScript save", async () => {

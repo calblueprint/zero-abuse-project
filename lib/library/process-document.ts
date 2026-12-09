@@ -6,6 +6,7 @@ export type DocumentMetadata = {
   uploaded_by: string;
   source_url: string | null;
   published_at: string | null;
+  admin_only: boolean;
 };
 
 export type DocumentResult = {

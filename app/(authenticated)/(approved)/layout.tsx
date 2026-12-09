@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import AppShell from "@/components/AppShell";
+import DocumentUploadProvider from "@/components/library/DocumentUploadProvider";
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
 
@@ -18,7 +19,9 @@ export default async function ApprovedLayout({
       isAdmin={user.isAdmin}
       groups={await getSavedGroups()}
     >
-      {children}
+      <DocumentUploadProvider key={user.userId}>
+        {children}
+      </DocumentUploadProvider>
     </AppShell>
   );
 }

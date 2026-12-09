@@ -3,7 +3,14 @@
 Approved admins can import a PDF from Library → Incidents → New incident → Via PDF.
 The upload endpoint and parser also support TXT, DOCX, and EPUB. Via URL is a
 separate Library option and does not yet have an import workflow.
-Every successfully processed document produces one intel item, regardless of topic.
+**Create incident** runs extraction and saves one intel item with its supported
+classification tags. The upload dialog closes after submission. A toast reports
+completion and offers **Open incident** in the same tab. You can navigate to other
+signed-in pages while it runs.
+Select **ZAP only (admins only)** to restrict the new incident to approved admins.
+Restricted incidents are excluded from the member library, search, recent activity,
+and shared patterns. Apply `0019_admin_only_incidents` before using this option.
+Documents do not need to pass a relevance filter.
 Uploaded documents bypass relevance checking.
 
 Websites retain preview screening,
@@ -71,8 +78,8 @@ No additional schema migration is required for this refactor.
 Identical file bytes are deduplicated against saved intel items, including concurrent
 saves (transaction lock and unique hash constraint). Modified files or differently
 encoded copies may produce a new item. Failed uploads leave no row.
-There is no durable queue or retry payload: keep the page open until completion;
-after failure or interruption, upload the file again. No temporary file cleanup job
+There is no durable queue or retry payload: keep the browser tab open and avoid
+reloading it until completion. After failure or interruption, upload the file again. No temporary file cleanup job
 is needed because this implementation never creates temporary files.
 
 ## Verification

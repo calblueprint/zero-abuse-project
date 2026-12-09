@@ -134,6 +134,13 @@
       "when": 1796844930122,
       "tag": "0018_ephemeral_document_intel",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796846910939,
+      "tag": "0019_admin_only_incidents",
+      "breakpoints": true
     }
   ]
 }

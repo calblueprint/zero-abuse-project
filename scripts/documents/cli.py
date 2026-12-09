@@ -7,7 +7,7 @@ from uuid import UUID
 import os
 import sys
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, StrictBool
 from scripts.ingestion.repository import PostgresRepository
 from scripts.documents.extract import DocumentError, MAX_BYTES, chunks, extract_sections
 from scripts.intelligence.extractor import (
@@ -33,7 +33,14 @@ DOCUMENT_PROMPT = INTELLIGENCE_PROMPT + """
 This is a user-selected document import. Summarize the document's actual subject
 regardless of its connection to child protection; do not reject or omit its main
 points based on relevance. Do not force a child-protection interpretation or invent
-connections. Return empty classification lists wherever no labels are supported."""
+connections. Return empty classification lists wherever no labels are supported.
+Classify what the document reports as actually happening, not what training,
+policy, examples, or warnings describe as possible. A prevention training or
+reporting guide is not evidence of a case or prosecution: use that label only
+for a concrete reported case, investigation, arrest, charge, or proceeding.
+Similarly, a guide about recognizing online grooming does not itself report a
+grooming incident. Use supported program-relevance labels for prevention and
+training; leave incident classifications empty unless independently supported."""
 
 
 def extract_document(sections, *, client, model, title, resolver=None):
@@ -69,6 +76,14 @@ class DocumentMetadata(BaseModel):
     uploaded_by: UUID
     source_url: HttpUrl | None = None
     published_at: datetime | None = None
+    admin_only: StrictBool = False
+
+
+def document_model(model=None):
+    selected = (model or os.getenv("DOCUMENT_INTEL_MODEL") or "").strip()
+    if not selected or selected == "openrouter/free":
+        raise DocumentError("Configure an approved model for document imports.")
+    return selected
 
 
 def ingest_document(data, filename, metadata, *, repository=None, client=None, model=None):
@@ -82,9 +97,7 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
             stack.callback(repository.close)
         if repository.document_exists(fingerprint):
             return {"status": "duplicate", "message": "This document is already in the library."}
-        selected_model = (model or os.getenv("DOCUMENT_INTEL_MODEL") or "").strip()
-        if not selected_model or selected_model == "openrouter/free":
-            raise DocumentError("Configure an approved model for document imports.")
+        selected_model = document_model(model)
         sections = extract_sections(data, filename)
         if client is None:
             client = create_client(os.getenv("OPENAI_API_KEY"))
@@ -94,11 +107,11 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
             intelligence, upload_hash=fingerprint, filename=filename,
             uploaded_by=str(metadata.uploaded_by),
             source_url=str(metadata.source_url) if metadata.source_url else None,
-            published_at=metadata.published_at,
+            published_at=metadata.published_at, admin_only=metadata.admin_only,
         )
         if item_id is None:
             return {"status": "duplicate", "message": "This document is already in the library."}
-        return {"status": "saved", "message": "Document added to the intelligence library.", "itemId": item_id}
+        return {"status": "saved", "message": "Incident created.", "itemId": item_id}
 
 
 def apply_resource_limits():

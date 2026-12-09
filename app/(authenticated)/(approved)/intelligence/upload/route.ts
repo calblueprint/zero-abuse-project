@@ -1,4 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
+import { restrictedUploadsAvailable } from "@/db/queries/incident-access";
 import { requireAdmin } from "@/lib/auth/access";
 import {
   DocumentProcessingError,
@@ -72,6 +73,20 @@ export async function POST(request: Request) {
       400,
     );
   }
+  const visibility = form.getAll("adminOnly");
+  if (
+    visibility.length > 1 ||
+    (visibility.length === 1 && visibility[0] !== "true")
+  ) {
+    return json({ message: "Invalid incident visibility." }, 400);
+  }
+  const adminOnly = visibility.length === 1;
+  if (adminOnly && !(await restrictedUploadsAvailable())) {
+    return json(
+      { message: "Admin-only uploads aren’t available on this database yet." },
+      503,
+    );
+  }
   const sourceUrl = form.get("sourceUrl");
   const publishedDate = form.get("publishedDate");
   if ([sourceUrl, publishedDate].some(value => typeof value !== "string")) {
@@ -114,6 +129,7 @@ export async function POST(request: Request) {
       filename,
       {
         uploaded_by: user.userId,
+        admin_only: adminOnly,
         source_url: url || null,
         published_at: date ? new Date(date).toISOString() : null,
       },

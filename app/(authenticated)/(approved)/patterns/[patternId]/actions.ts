@@ -4,6 +4,7 @@ import type { PatternPriority } from "@/lib/library/pattern-filters";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { sharedIncident } from "@/db/queries/incident-access";
 import { notArchived } from "@/db/queries/patterns";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
 import { accidents, patterns } from "@/db/schema";
@@ -96,7 +97,7 @@ export async function updatePatternIncidents(
               coalesce(${patterns.itemIds}, '{}'::uuid[]) || (
                 select coalesce(array_agg(${accidents.itemId}), '{}'::uuid[])
                 from ${accidents}
-                where ${accidents.itemId} = any(${uuidArray(add)})
+                where ${accidents.itemId} = any(${uuidArray(add)}) and ${sharedIncident}
               )
             ) with ordinality as entry(id, position)
             where entry.id <> all(${uuidArray(remove)})
@@ -262,9 +263,12 @@ export async function findIncidents(query: string): Promise<IncidentOption[]> {
     })
     .from(accidents)
     .where(
-      search
-        ? ilike(accidents.title, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
-        : undefined,
+      and(
+        sharedIncident,
+        search
+          ? ilike(accidents.title, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
+          : undefined,
+      ),
     )
     .orderBy(
       desc(sql`coalesce(${accidents.publishedAt}, ${accidents.addedAt})`),

@@ -2,17 +2,16 @@
 
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import COLORS from "@/styles/colors";
 import { atlasFieldBox, AtlasPrimaryButton } from "@/styles/controls";
+import { useDocumentUpload } from "./DocumentUploadProvider";
 
-export default function DocumentUpload() {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
+export default function DocumentUpload({ onStart }: { onStart: () => void }) {
+  const { startUpload, uploading } = useDocumentUpload();
   const [message, setMessage] = useState("");
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -26,41 +25,16 @@ export default function DocumentUpload() {
       setMessage("Choose a nonempty PDF no larger than 4 MiB.");
       return;
     }
-    setBusy(true);
-    setMessage(
-      "Processing document. This can take a few minutes; keep this page open.",
-    );
-    try {
-      const response = await fetch("/intelligence/upload", {
-        method: "POST",
-        body: data,
-      });
-      if (response.redirected)
-        throw new Error(
-          "Your access may have changed. Refresh the page and sign in again.",
-        );
-      const result = await response.json();
-      setMessage(
-        typeof result.message === "string"
-          ? result.message
-          : "Unable to import document. Please upload again.",
-      );
-      if (result.status === "saved" || result.status === "duplicate") {
-        form.reset();
-        router.refresh();
-      }
-    } catch {
-      setMessage(
-        "Unable to finish the upload. Refresh the page and try again; repeat uploads will not create duplicate items.",
-      );
-    } finally {
-      setBusy(false);
+    if (startUpload(data)) {
+      onStart();
+    } else {
+      setMessage("A PDF upload is already in progress in this tab.");
     }
   }
 
   return (
-    <form onSubmit={submit} aria-busy={busy}>
-      <Fields disabled={busy} aria-label="PDF details">
+    <form onSubmit={submit}>
+      <Fields disabled={uploading} aria-label="PDF details">
         <Field>
           PDF file
           <Input
@@ -79,14 +53,21 @@ export default function DocumentUpload() {
           Publication date (optional)
           <Input name="publishedDate" type="date" />
         </Field>
+        <VisibilityOption>
+          <input type="checkbox" name="adminOnly" value="true" />
+          <span>
+            <strong>ZAP only (admins only)</strong>
+            <Help as="span">
+              Only approved admins can find or open this incident.
+            </Help>
+          </span>
+        </VisibilityOption>
         <Help>
           Scanned pages require OCR. The file and extracted text aren’t retained
           by this app.
         </Help>
         <Actions>
-          <AtlasPrimaryButton type="submit">
-            {busy ? "Processing…" : "Import PDF"}
-          </AtlasPrimaryButton>
+          <AtlasPrimaryButton type="submit">Create incident</AtlasPrimaryButton>
         </Actions>
       </Fields>
       <Status role="status">{message}</Status>
@@ -124,6 +105,28 @@ const Help = styled.p`
 const Actions = styled.div`
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+`;
+
+const VisibilityOption = styled.label`
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 8px;
+  background: ${COLORS.rdTintNeutral};
+  font-size: 13px;
+  cursor: pointer;
+
+  input {
+    accent-color: ${COLORS.rdActionText};
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 600;
+  }
 `;
 
 const Status = styled(Help)`

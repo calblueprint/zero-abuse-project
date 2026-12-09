@@ -112,6 +112,7 @@ class PostgresRepository:
         self, intelligence: IntelligenceItem, *, upload_hash: str,
         filename: str, uploaded_by: str, source_url: str | None = None,
         published_at: datetime | None = None,
+        admin_only: bool = False,
     ) -> str | None:
         """Uploads bypass relevance assessment, then use the same item writer."""
         if len(upload_hash) != 64 or any(c not in "0123456789abcdef" for c in upload_hash):
@@ -120,6 +121,7 @@ class PostgresRepository:
         return self._save_item(
             None, intelligence, source_url=source_url, published_at=published_at,
             upload_hash=upload_hash, filename=filename, uploaded_by=uploaded_by,
+            admin_only=admin_only,
         )
 
     def _uploaded_documents_source(self, uploaded_by: str) -> str:
@@ -148,7 +150,7 @@ class PostgresRepository:
         self, source_id: str | None, intelligence: IntelligenceItem, *,
         source_url: str | None, published_at: datetime | None,
         upload_hash: str | None = None, filename: str | None = None,
-        uploaded_by: str | None = None,
+        uploaded_by: str | None = None, admin_only: bool = False,
     ) -> str | None:
         """One field mapping, duplicate check, transaction, and INSERT for both inputs."""
         url = normalize_url(source_url) if source_url else None
@@ -174,6 +176,10 @@ class PostgresRepository:
             params = (source_id, url, published_at, values["title"], values["summary"], *classifications)
             if upload_hash:
                 params += (upload_hash, filename)
+                if admin_only:
+                    extra_columns += ", admin_only"
+                    extra_params += ", %s"
+                    params += (True,)
             row = self.connection.execute(
                 f"""INSERT INTO itel_items (
                     source_id, source_url, published_at, added_at, title, tldr,

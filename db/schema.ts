@@ -160,6 +160,7 @@ export const accidents = pgTable(
     sourceUrl: varchar("source_url"),
     uploadHash: varchar("upload_hash", { length: 64 }).unique(),
     uploadFilename: varchar("upload_filename"),
+    adminOnly: boolean("admin_only").notNull().default(false),
     publishedAt: timestamp("published_at", {
       withTimezone: true,
       mode: "string",

@@ -1,9 +1,10 @@
 import "server-only";
 import { cache } from "react";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accidents, savedGroups } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
+import { incidentVisibility } from "./incident-access";
 
 export const getSavedGroups = cache(async () => {
   const { userId } = await requireApprovedUser();
@@ -15,7 +16,13 @@ export const getSavedGroups = cache(async () => {
       itemTitle: accidents.title,
     })
     .from(savedGroups)
-    .leftJoin(accidents, eq(savedGroups.itemIds, accidents.itemId))
+    .leftJoin(
+      accidents,
+      and(
+        eq(savedGroups.itemIds, accidents.itemId),
+        await incidentVisibility(),
+      ),
+    )
     .where(eq(savedGroups.createdBy, userId))
     .orderBy(desc(savedGroups.createdAt), desc(savedGroups.groupId));
 
