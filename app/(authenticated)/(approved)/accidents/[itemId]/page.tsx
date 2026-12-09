@@ -1,26 +1,40 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import AccidentView from "@/components/accident/AccidentView";
-import { getAccident } from "@/db/queries/accident";
+import { getEvidenceUses, getIncidentDetails } from "@/db/queries/incidents";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { isUuid } from "@/lib/validation/uuid";
 
-const loadItem = cache(async (itemId: string) => {
+const loadIncident = cache(async (itemId: string) => {
   await requireApprovedUser();
-  return isUuid(itemId) ? getAccident(itemId) : null;
+  if (!isUuid(itemId)) return null;
+  const [incident] = await getIncidentDetails([itemId.toLowerCase()]);
+  return incident ?? null;
 });
 
 type ItemPageProps = { params: Promise<{ itemId: string }> };
 
 export async function generateMetadata({ params }: ItemPageProps) {
-  const item = await loadItem((await params).itemId);
-  return { title: item?.title?.trim() || "Accident" };
+  const incident = await loadIncident((await params).itemId);
+  return { title: incident?.title || "Incident" };
 }
 
 export default async function AccidentPage({ params }: ItemPageProps) {
   const user = await requireApprovedUser();
-  const { itemId } = await params;
-  const item = await loadItem(itemId);
-  if (!item) notFound();
-  return <AccidentView key={item.itemId} item={item} isAdmin={user.isAdmin} />;
+  const incident = await loadIncident((await params).itemId);
+  if (!incident) notFound();
+
+  const evidenceUses = await getEvidenceUses(
+    incident.sources.map(source => source.url),
+  );
+
+  return (
+    <AccidentView
+      key={incident.id}
+      evidenceUses={evidenceUses}
+      incident={incident}
+      isAdmin={user.isAdmin}
+      now={new Date().toISOString()}
+    />
+  );
 }

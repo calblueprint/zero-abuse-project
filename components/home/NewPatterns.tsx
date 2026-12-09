@@ -49,7 +49,7 @@ export default function NewPatterns({
             <li key={pattern.patternId}>
               <Link
                 className={styles.patternCard}
-                href={`/library?pattern=${pattern.patternId}`}
+                href={`/patterns/${pattern.patternId}`}
               >
                 {pattern.priority ? (
                   <span

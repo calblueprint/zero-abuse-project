@@ -21,7 +21,12 @@ export interface EmergingPattern {
   populations: string[];
 }
 
-export const priorityOptions = ["High", "Moderate", "Unassessed"] as const;
+export const priorityOptions = [
+  "High",
+  "Moderate",
+  "Low",
+  "Unassessed",
+] as const;
 export const evidenceOptions = [
   "Corroborated",
   "Single source",

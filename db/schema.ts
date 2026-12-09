@@ -97,11 +97,14 @@ export const patterns = pgTable(
     whySurfaced: text("why_surfaced"),
     visibility: varchar(),
     patternType: varchar("pattern_type"),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
+      .notNull(),
   },
   table => [
     check(
       "trends_priority_check",
-      sql`${table.priority} IN ('High', 'Moderate', 'Unassessed')`,
+      sql`${table.priority} IN ('High', 'Moderate', 'Low', 'Unassessed')`,
     ),
     foreignKey({
       columns: [table.reviewedBy],

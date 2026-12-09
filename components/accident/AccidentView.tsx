@@ -1,397 +1,628 @@
 "use client";
 
-import type { AccidentDetail } from "@/db/queries/accident";
-import { useEffect, useState, useTransition } from "react";
+import type { MoreMenuItem } from "@/components/research/MoreMenu";
+import type {
+  IncidentDetail,
+  IncidentRef,
+  SourceDocument,
+} from "@/lib/library/incidents";
+import { useEffect, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
-import styled from "styled-components";
+import { useSearchParams } from "next/navigation";
+import styled, { css } from "styled-components";
 import {
+  findPatterns,
   recordAccidentVisit,
-  updateAccidentSummary,
+  setIncidentPatterns,
+  updateIncident,
 } from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
-import ChevronDownSmallIcon from "@/assets/icons/chevron-down-small.svg";
-import MoreIcon from "@/assets/icons/more.svg";
-import { Card } from "@/components/AppShell";
-import OpenSourceForm from "@/components/library/OpenSourceForm";
+import { formatTimeAgo } from "@/app/(authenticated)/(approved)/admin/sources/view";
+import {
+  formatLongDate,
+  formatShortDate,
+} from "@/app/(authenticated)/(approved)/admin/users/view";
+import EditIcon from "@/assets/icons/edit.svg";
+import { SmallInput, TextArea, TitleInput } from "@/components/edit/fields";
+import SaveBar from "@/components/edit/SaveBar";
+import { BookmarkIcon } from "@/components/library/styles";
+import ChecklistPopover from "@/components/research/ChecklistPopover";
+import { SourcePanel } from "@/components/research/IncidentPanel";
+import MoreMenu from "@/components/research/MoreMenu";
+import PriorityTag from "@/components/research/PriorityTag";
+import {
+  Breadcrumb,
+  ColumnLabels,
+  EditButton,
+  Facts,
+  HeaderActions,
+  HeaderButton,
+  Page,
+  SectionHeading,
+  Space,
+  Title,
+  TitleBlock,
+  TitleRow,
+} from "@/components/research/styles";
+import SelectMenu from "@/components/SelectMenu";
+import SourceIcon from "@/components/SourceIcon";
 import Toast, { useToast } from "@/components/Toast";
-import { formatIntelType } from "@/lib/library/format-intel-type";
+import useEditMode from "@/lib/hooks/useEditMode";
+import {
+  describeIncident,
+  evidenceLabel,
+  formatIncidentType,
+} from "@/lib/library/incidents";
+import { sourceDomain } from "@/lib/library/rows";
+import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import COLORS from "@/styles/colors";
 
-function formatDate(value: string | null, year = true) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(year ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  }).format(date);
-}
+const COMING_SOON = "Coming soon";
 
-export default function AccidentView({
-  item,
-  isAdmin,
-}: {
-  item: AccidentDetail;
-  isAdmin: boolean;
-}) {
-  const { toast, showToast } = useToast();
-  const [editing, setEditing] = useState(false);
-  const [summary, setSummary] = useState(item.summary);
-  const [draft, setDraft] = useState(item.summary ?? "");
-  const [editedAt, setEditedAt] = useState(item.editedAt);
-  const [pending, startTransition] = useTransition();
-  const { itemId } = item;
-  // Record displayed pages after mount so prefetching does not change history.
-  useEffect(() => {
-    void recordAccidentVisit(itemId).catch(error => {
-      console.error("Unable to record accident visit:", error);
-    });
-  }, [itemId]);
+const ago = (iso: string | null, nowIso: string) => {
+  if (!iso) return null;
+  const relative = formatTimeAgo(iso, Date.parse(nowIso));
+  return relative
+    ? relative.replace(/^Just/, "just")
+    : formatShortDate(iso, nowIso);
+};
 
-  const metadata = [
-    formatIntelType(item.intelType),
-    formatDate(item.publishedAt),
-    "1 source",
-    editedAt ? `Updated ${formatDate(editedAt, false)}` : null,
+// "Report, 12 Oct"
+const cardLine = (document: SourceDocument, nowIso: string) =>
+  [
+    document.docType,
+    document.publishedAt && formatShortDate(document.publishedAt, nowIso),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
-  function save() {
+export default function AccidentView({
+  incident,
+  evidenceUses,
+  isAdmin,
+  now,
+}: {
+  incident: IncidentDetail;
+  evidenceUses: Record<string, IncidentRef[]>;
+  isAdmin: boolean;
+  now: string;
+}) {
+  const searchParams = useSearchParams();
+  const { toast, showToast, holdToast } = useToast();
+  const [isPending, startTransition] = useTransition();
+  const edit = useEditMode({
+    initial: {
+      title: incident.title,
+      summary: incident.summary,
+      type: incident.typeValue ?? "",
+      date: incident.publishedAt?.slice(0, 10) ?? "",
+    },
+    labels: { title: "title", summary: "summary", type: "type", date: "date" },
+    fallbackHref: `/accidents/${incident.id}`,
+    onSave: async changes => {
+      const result = await updateIncident(incident.id, changes);
+      if (result.ok) showToast("Changes saved");
+      return result;
+    },
+  });
+  // Older incidents can carry a type that isn't in the taxonomy anymore.
+  const typeOptions = [
+    ...new Set([
+      ...INTELLIGENCE_TAXONOMY.intelTypes,
+      ...(incident.typeValue ? [incident.typeValue] : []),
+    ]),
+  ].map(value => ({ value, label: formatIncidentType(value) ?? value }));
+
+  useEffect(() => {
+    void recordAccidentVisit(incident.id).catch(error =>
+      console.error("Unable to record incident visit", error),
+    );
+  }, [incident.id]);
+
+  const documentId = searchParams.get("source");
+  const document =
+    incident.sources.find(source => source.id === documentId) ?? null;
+
+  // ?source= is set with the history API, like the pattern page's panel.
+  const setSourceParam = (id: string | null) => {
+    const params = new URLSearchParams(window.location.search);
+    if (id) params.set("source", id);
+    else params.delete("source");
+    const query = params.toString();
+    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    if (id && !documentId) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  };
+
+  const openSource = (id: string) => {
+    setSourceParam(id);
+  };
+
+  const closePanel = () => {
+    const id = documentId;
+    setSourceParam(null);
+    setTimeout(() =>
+      window.document
+        .querySelector<HTMLElement>(`[data-source-id="${id}"]`)
+        ?.focus(),
+    );
+  };
+
+  // The open source was removed (here or elsewhere).
+  useEffect(() => {
+    if (!documentId || document || isPending) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete("source");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`,
+    );
+  }, [documentId, document, isPending]);
+
+  const changePatterns = (add: string[], remove: string[]) =>
     startTransition(async () => {
-      try {
-        const result = await updateAccidentSummary(item.itemId, draft);
+      const result = await setIncidentPatterns(incident.id, add, remove);
+      if (!result.ok) {
         showToast(result.message);
-        if (result.ok) {
-          setSummary(result.summary ?? draft.trim());
-          setEditedAt(result.editedAt ?? editedAt);
-          setEditing(false);
-        }
-      } catch (error) {
-        unstable_rethrow(error);
-        showToast("Unable to save the summary. Please try again.");
+        return;
       }
+      const { added, removed } = result;
+      const parts = [
+        added && `added to ${added === 1 ? "1 pattern" : `${added} patterns`}`,
+        removed &&
+          `removed from ${removed === 1 ? "1 pattern" : `${removed} patterns`}`,
+      ].filter(Boolean);
+      const message = parts.join(", ");
+      showToast(
+        message
+          ? message.charAt(0).toUpperCase() + message.slice(1)
+          : "Nothing changed. A pattern may have been archived.",
+      );
     });
-  }
+
+  const copyLink = () => {
+    const url = `${window.location.origin}/accidents/${incident.id}`;
+    navigator.clipboard.writeText(url).then(
+      () => showToast("Link copied"),
+      () => showToast("Couldn't copy the link"),
+    );
+  };
+
+  const menuItems: MoreMenuItem[] = [
+    { label: "Copy link", shortcut: "L", onSelect: copyLink },
+    {
+      label: "Add to brief",
+
+      shortcut: "B",
+      hint: COMING_SOON,
+      onSelect: () => {},
+    },
+  ];
+
+  const sources = incident.sources;
+
+  const facts: [string, string][] = [
+    ["Type", incident.type ?? "—"],
+    ["Location", incident.location ?? "—"],
+    ["Date", incident.publishedAt ? formatLongDate(incident.publishedAt) : "—"],
+    ["Evidence", evidenceLabel(sources.length)],
+  ];
 
   return (
-    <>
-      <DetailCard>
-        <Column>
-          <TopRow>
-            <Breadcrumb aria-label="Breadcrumb">
-              <Link href="/library">Library</Link>
-              <span>/</span>
-              <Link href="/library?view=items">Accidents</Link>
-              <span>/</span>
-              <span aria-current="page">Item</span>
-            </Breadcrumb>
-            <Actions>
-              {isAdmin && (
-                <ActionButton
-                  type="button"
-                  onClick={save}
-                  disabled={!editing || pending || !draft.trim()}
-                >
-                  {pending ? "Saving…" : "Save"}
-                </ActionButton>
-              )}
-              {/* TODO: Enable pattern association when its data model and flow exist. */}
-              <PatternButton type="button" disabled>
-                Add to pattern
-              </PatternButton>
-              {/* TODO: Add supported item actions to this menu. */}
-              <MoreButton type="button" aria-label="More actions" disabled>
-                <Image src={MoreIcon} alt="" width={32} height={32} />
-              </MoreButton>
-            </Actions>
-          </TopRow>
-          <TitleBlock>
-            <h1>{item.title || "Untitled accident"}</h1>
-            <Meta>{metadata}</Meta>
-          </TitleBlock>
-          <SummarySection aria-labelledby="summary-heading">
-            <SectionHeader>
-              <h2 id="summary-heading">Summary</h2>
-              {isAdmin &&
-                (editing ? (
-                  <SmallButton
-                    type="button"
-                    disabled={pending}
-                    onClick={() => {
-                      setDraft(summary ?? "");
-                      setEditing(false);
-                    }}
-                  >
-                    Cancel
-                  </SmallButton>
-                ) : (
-                  <SmallButton
-                    type="button"
-                    onClick={() => {
-                      setDraft(summary ?? "");
-                      setEditing(true);
-                    }}
-                  >
-                    Edit
-                  </SmallButton>
-                ))}
-            </SectionHeader>
-            {editing ? (
-              <SummaryInput
-                aria-label="Summary"
-                maxLength={10000}
-                value={draft}
-                onChange={event => setDraft(event.target.value)}
-                disabled={pending}
-              />
-            ) : (
-              <SummaryText>{summary || "No summary yet."}</SummaryText>
+    <Page aria-labelledby="incident-title">
+      <Breadcrumb aria-label="Breadcrumb">
+        <Link href="/library">Research library</Link>
+        <span aria-hidden="true">/</span>
+        <Link href="/library?view=items">Incidents</Link>
+      </Breadcrumb>
+      <TitleRow>
+        <TitleBlock>
+          {edit.editing ? (
+            <TitleInput
+              autoFocus
+              aria-label="Title"
+              id="incident-title"
+              maxLength={500}
+              {...edit.field("title")}
+            />
+          ) : (
+            <Title id="incident-title">{incident.title}</Title>
+          )}
+          <Subtitle>
+            {describeIncident(incident)}
+            {incident.updatedAt && (
+              <span>Updated {ago(incident.updatedAt, now)}</span>
             )}
-          </SummarySection>
-          <SourcesSection aria-labelledby="sources-heading">
-            <SectionHeader>
-              <SourceHeading>
-                <h2 id="sources-heading">Sources</h2>
-                <span>1</span>
-              </SourceHeading>
-              {/* TODO: Enable source association when that workflow is available. */}
-              <ActionButton type="button" disabled>
-                Add source
-              </ActionButton>
-            </SectionHeader>
-            <OpenSourceForm itemId={item.itemId}>
-              <SourceRow
-                type="submit"
-                aria-label={`Open source: ${item.sourceName}`}
-              >
-                <SourceText>
-                  <strong>{item.sourceName}</strong>
-                  <span>
-                    {[item.sourceType, formatDate(item.publishedAt, false)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </SourceText>
-                <Chevron aria-hidden="true">
-                  <Image
-                    src={ChevronDownSmallIcon}
-                    alt=""
-                    width={12}
-                    height={12}
-                  />
-                </Chevron>
-              </SourceRow>
-            </OpenSourceForm>
-          </SourcesSection>
-          <PatternsSection aria-labelledby="patterns-heading">
-            <h2 id="patterns-heading">Used in patterns</h2>
-            {/* TODO: Populate this section once pattern associations are available. */}
-            <EmptyPatterns />
-          </PatternsSection>
-        </Column>
-      </DetailCard>
-      <Toast toast={toast} />
-    </>
+          </Subtitle>
+        </TitleBlock>
+        <HeaderActions>
+          <HeaderButton
+            aria-label="Save to group"
+            title={COMING_SOON}
+            type="button"
+          >
+            <BookmarkIcon filled={false} />
+            <span>Save to group</span>
+          </HeaderButton>
+          {isAdmin && (
+            <EditButton
+              $active={edit.editing}
+              aria-label="Edit"
+              aria-pressed={edit.editing}
+              onClick={edit.toggle}
+              type="button"
+            >
+              <Image src={EditIcon} alt="" width={16} height={16} />
+              <span>Edit</span>
+            </EditButton>
+          )}
+          <MoreMenu
+            busy={isPending}
+            items={menuItems}
+            label="More incident actions"
+          />
+        </HeaderActions>
+      </TitleRow>
+      <Space $height={28} />
+      <section aria-label="Sources">
+        <Cards>
+          {sources.map(source => (
+            <SourceCard
+              key={source.id}
+              $selected={source.id === documentId}
+              aria-current={source.id === documentId || undefined}
+              data-source-id={source.id}
+              onClick={() => openSource(source.id)}
+              type="button"
+            >
+              <Site>
+                <SourceIcon
+                  domain={sourceDomain(source.url, source.url)}
+                  name={source.publisher}
+                  size={16}
+                />
+                {source.format === "pdf"
+                  ? "PDF"
+                  : sourceDomain(source.url, source.url)}
+              </Site>
+              <CardTitle>
+                {source.title?.trim() || sourceDomain(source.url, source.url)}
+              </CardTitle>
+              <CardMeta>{cardLine(source, now) || "Source"}</CardMeta>
+            </SourceCard>
+          ))}
+          {isAdmin && (
+            <AddCard title={COMING_SOON} type="button">
+              + Add source
+            </AddCard>
+          )}
+        </Cards>
+      </section>
+      <Space $height={24} />
+      {edit.editing ? (
+        <TextArea
+          aria-label="Summary"
+          maxLength={10000}
+          {...edit.field("summary")}
+        />
+      ) : incident.summary ? (
+        <Summary>{incident.summary}</Summary>
+      ) : (
+        <Muted>No summary yet.</Muted>
+      )}
+      <Space $height={28} />
+      <Facts>
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt id={`incident-fact-${label.toLowerCase()}`}>{label}</dt>
+            <dd>
+              {edit.editing && label === "Type" ? (
+                <SelectMenu
+                  aria-labelledby="incident-fact-type"
+                  onChange={type => edit.set("type", type)}
+                  options={typeOptions}
+                  value={edit.draft.type}
+                  variant="atlas-field"
+                />
+              ) : edit.editing && label === "Date" ? (
+                <SmallInput
+                  aria-labelledby="incident-fact-date"
+                  type="date"
+                  {...edit.field("date")}
+                />
+              ) : (
+                value
+              )}
+            </dd>
+          </div>
+        ))}
+      </Facts>
+      <Space $height={44} />
+      <section aria-labelledby="patterns-heading">
+        <ColumnLabels>
+          <SectionHeading id="patterns-heading">
+            Patterns <span>{incident.patterns.length}</span>
+          </SectionHeading>
+          <Column $width={150} $hideBelow={700} aria-hidden="true">
+            Priority
+          </Column>
+          <Column $width={120} $hideBelow={900} aria-hidden="true">
+            Incidents
+          </Column>
+          <Column $width={110} $align="right" aria-hidden="true">
+            Updated
+          </Column>
+        </ColumnLabels>
+        {incident.patterns.length ? (
+          <Rows>
+            {incident.patterns.map(pattern => (
+              <li key={pattern.id}>
+                <PatternLink href={`/patterns/${pattern.id}`}>
+                  <PatternText>
+                    <strong>{pattern.title}</strong>
+                    {pattern.emergedAt && (
+                      <small>
+                        Surfaced {formatShortDate(pattern.emergedAt, now)}
+                      </small>
+                    )}
+                  </PatternText>
+                  <Column $width={150} $hideBelow={700}>
+                    <PriorityTag priority={pattern.priority} />
+                  </Column>
+                  <Column $width={120} $hideBelow={900}>
+                    {pattern.incidentCount}{" "}
+                    {pattern.incidentCount === 1 ? "incident" : "incidents"}
+                  </Column>
+                  <Column $width={110} $align="right" $muted>
+                    {ago(pattern.updatedAt, now) ?? "—"}
+                  </Column>
+                </PatternLink>
+              </li>
+            ))}
+          </Rows>
+        ) : (
+          <Empty>
+            <strong>Not in a pattern yet</strong>
+            <span>Add it to a pattern when it fits an emerging trend.</span>
+          </Empty>
+        )}
+        {isAdmin && (
+          <ChecklistPopover
+            busy={isPending}
+            checkedIds={incident.patterns.map(pattern => pattern.id)}
+            newLabel="New pattern"
+            onDone={changePatterns}
+            placeholder="Find a pattern"
+            search={async query =>
+              (await findPatterns(query)).map(option => ({
+                id: option.id,
+                title: option.title,
+                meta: `${option.priority}, ${option.incidentCount} ${
+                  option.incidentCount === 1 ? "incident" : "incidents"
+                }`,
+              }))
+            }
+            title="Add to pattern"
+            triggerLabel="Add to pattern"
+          />
+        )}
+      </section>
+      {document && (
+        <SourcePanel
+          document={document}
+          evidenceUses={evidenceUses}
+          incident={incident}
+          nowIso={now}
+          onClose={closePanel}
+        />
+      )}
+      {edit.editing && (
+        <SaveBar
+          dirty={edit.dirty}
+          error={edit.error}
+          leaveMessage={edit.leaveMessage}
+          leaving={edit.leaving}
+          onCancel={edit.cancel}
+          onLeave={edit.answerLeave}
+          onSave={edit.leaving ? edit.saveAndLeave : edit.save}
+          saving={edit.saving}
+        />
+      )}
+      <Toast onHold={holdToast} toast={toast} variant="atlas" />
+    </Page>
   );
 }
 
-const DetailCard = styled(Card)`
-  align-items: center;
-  padding: 32px 60px 80px;
-  @media (max-width: 700px) {
-    padding: 24px 20px 60px;
-  }
-`;
-const Column = styled.div`
-  width: min(760px, 100%);
+const Subtitle = styled.p`
   display: flex;
-  flex-direction: column;
-  gap: 28px;
-`;
-const TopRow = styled.div`
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
   flex-wrap: wrap;
-`;
-const Breadcrumb = styled.nav`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: ${COLORS.mutedText};
-  font-size: 13px;
-  line-height: 18px;
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
-  [aria-current] {
-    color: ${COLORS.secondaryText};
-  }
-`;
-const Actions = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
-const ActionButton = styled.button`
-  min-height: 40px;
-  padding: 10px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: #f3f5f9;
-  color: ${COLORS.inkText};
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
-  &:disabled {
-    cursor: default;
-  }
-`;
-const PatternButton = styled(ActionButton)`
-  background: #dce1fb;
-  color: #2a3799;
-`;
-const MoreButton = styled(ActionButton)`
-  width: 40px;
-  height: 40px;
-  padding: 4px;
-`;
-const TitleBlock = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  h1 {
-    margin: 0;
-    color: ${COLORS.inkText};
-    font-size: 26px;
-    font-weight: 500;
-    line-height: 32px;
-    letter-spacing: -0.5px;
-  }
-`;
-const Meta = styled.p`
-  margin: 0;
-  color: ${COLORS.mutedText};
-  font-size: 13px;
-  line-height: 18px;
-`;
-const SummarySection = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-`;
-const SectionHeader = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  gap: 12px;
-  h2 {
-    margin: 0;
-    color: ${COLORS.inkText};
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-  }
-`;
-const SmallButton = styled(ActionButton)`
-  min-height: 28px;
-  padding: 5px 12px;
-  font-size: 13px;
-  line-height: 18px;
-`;
-const SummaryText = styled.p`
-  margin: 0;
-  color: ${COLORS.secondaryText};
-  font-size: 14px;
-  line-height: 20px;
-  white-space: pre-wrap;
-`;
-const SummaryInput = styled.textarea`
-  width: 100%;
-  min-height: 120px;
-  padding: 12px;
-  border: 1px solid ${COLORS.borderControl};
-  border-radius: 10px;
-  color: ${COLORS.inkText};
-  font: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  resize: vertical;
-`;
-const SourcesSection = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-`;
-const SourceHeading = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 4px 16px;
+  color: ${COLORS.rdTextSubtle};
+  font-size: 13.5px;
+
   span {
-    color: ${COLORS.mutedText};
-    font-size: 14px;
+    color: ${COLORS.rdTextFaint};
   }
 `;
-const SourceRow = styled.button`
+
+const Cards = styled.div`
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 70px;
-  padding: 14px 0;
-  border: 0;
-  border-top: 1px solid ${COLORS.divider};
-  border-bottom: 1px solid ${COLORS.divider};
-  background: transparent;
+  flex-wrap: wrap;
+  gap: 12px;
+`;
+
+const cardBase = css`
+  border-radius: 14px;
   font: inherit;
   text-align: left;
-  cursor: pointer;
 `;
-const SourceText = styled.span`
+
+const SourceCard = styled.button<{ $selected?: boolean }>`
+  ${cardBase}
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  max-width: 340px;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 0;
+  background: ${({ $selected }) =>
+    $selected ? COLORS.rdActionTint : COLORS.atlasPanel};
+  color: ${COLORS.rdTextInk};
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ $selected }) =>
+      $selected ? COLORS.rdActionTint : COLORS.rdTintNeutral};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+    outline-offset: 2px;
+  }
+`;
+
+const Site = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  color: ${COLORS.rdTextSubtle};
+  font-size: 12.5px;
+  white-space: nowrap;
+`;
+
+const CardTitle = styled.span`
+  max-width: 100%;
+  color: ${COLORS.rdTextInk};
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+`;
+
+const CardMeta = styled.span`
+  color: ${COLORS.rdTextSubtle};
+  font-size: 12.5px;
+`;
+
+const AddCard = styled.button`
+  ${cardBase}
+  display: flex;
+  flex: 0 0 120px;
+  align-items: center;
+  justify-content: center;
+  min-height: 94px;
+  border: 1px dashed ${COLORS.rdBorderStrong};
+  background: none;
+  color: ${COLORS.rdActionText};
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    background: ${COLORS.rdPanelRail};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+    outline-offset: 2px;
+  }
+`;
+
+const Summary = styled.p`
+  color: #27272a;
+  font-size: 15px;
+  line-height: 24px;
+  white-space: pre-line;
+`;
+
+const Muted = styled.p`
+  color: ${COLORS.rdTextSubtle};
+  font-size: 14px;
+`;
+
+const Rows = styled.ul`
+  list-style: none;
+`;
+
+const PatternLink = styled(Link)`
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 8px;
+  border-bottom: 1px solid ${COLORS.rdRowDivider};
+  color: ${COLORS.rdTextBody};
+  font-size: 13.5px;
+  text-decoration: none;
+
+  &:hover strong {
+    text-decoration: underline;
+  }
+`;
+
+const PatternText = styled.span`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+
+  strong {
+    overflow: hidden;
+    color: ${COLORS.rdTextInk};
+    font-size: 14px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: ${COLORS.rdTextSubtle};
+    font-size: 12.5px;
+  }
+`;
+
+const Column = styled.span<{
+  $width: number;
+  $align?: "right";
+  $hideBelow?: number;
+  $muted?: boolean;
+}>`
+  flex-shrink: 0;
+  width: ${({ $width }) => $width}px;
+  overflow: hidden;
+  color: ${({ $muted }) => ($muted ? COLORS.rdTextSubtle : "inherit")};
+  text-align: ${({ $align }) => $align ?? "left"};
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @media (max-width: ${({ $hideBelow }) => $hideBelow ?? 0}px) {
+    display: ${({ $hideBelow }) => ($hideBelow ? "none" : "inline")};
+  }
+
+  @media (max-width: 600px) {
+    width: auto;
+  }
+`;
+
+const Empty = styled.div`
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
+  padding: 16px 8px 4px;
+  font-size: 13.5px;
+
   strong {
-    color: ${COLORS.inkText};
-    font-size: 14px;
+    color: ${COLORS.rdTextInk};
     font-weight: 500;
-    line-height: 20px;
   }
+
   span {
-    color: ${COLORS.mutedText};
-    font-size: 13px;
-    line-height: 18px;
+    color: ${COLORS.rdTextSubtle};
+    font-size: 12.5px;
   }
-`;
-const Chevron = styled.span`
-  display: flex;
-  width: 12px;
-  height: 12px;
-  transform: rotate(-90deg);
-`;
-const PatternsSection = styled.section`
-  h2 {
-    margin: 0 0 10px;
-    color: ${COLORS.inkText};
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-  }
-`;
-const EmptyPatterns = styled.div`
-  border-top: 1px solid ${COLORS.divider};
 `;

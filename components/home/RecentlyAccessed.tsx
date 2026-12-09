@@ -79,7 +79,7 @@ export default function RecentlyAccessed({
                 className={styles.recentLink}
                 href={
                   item.kind === "pattern"
-                    ? `/library?pattern=${item.id}`
+                    ? `/patterns/${item.id}`
                     : `/accidents/${item.id}`
                 }
               >

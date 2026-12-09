@@ -10,7 +10,7 @@ import { locationPath } from "./locations.ts";
 import { patternSearchValues } from "./pattern-filters.ts";
 
 export type LibrarySection = "patterns" | "incidents";
-export type TagTone = "high" | "moderate" | "neutral";
+export type TagTone = "high" | "moderate" | "low" | "neutral";
 export type TopicGroup = "exploitation" | "platforms" | "populations";
 export type DateField = "published" | "incident" | "edited" | "emerged";
 
@@ -99,6 +99,7 @@ export function sourceDomain(url: string, fallback: string): string {
 const priorityTone: Record<EmergingPattern["priority"], TagTone> = {
   High: "high",
   Moderate: "moderate",
+  Low: "low",
   Unassessed: "neutral",
 };
 
@@ -108,7 +109,7 @@ export function toPatternRow(pattern: EmergingPattern, now: Date): LibraryRow {
     kind: "pattern",
     title: pattern.title,
     meta: joinMeta([formatShortDate(pattern.surfacedAt), pattern.description]),
-    href: `/library?pattern=${pattern.id}`,
+    href: `/patterns/${pattern.id}`,
     searchValues: patternSearchValues(pattern),
     supportingItemCount: pattern.supportingItemCount,
     reviewStatus: pattern.reviewStatus,

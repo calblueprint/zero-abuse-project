@@ -4,8 +4,8 @@ import type { SourceRecord } from "./view";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import styled from "styled-components";
+import SourceIcon from "@/components/SourceIcon";
 import { getSourceRelatedItems } from "./actions";
-import SourceIcon from "./SourceIcon";
 import { getCredibilityLabel } from "./validation";
 import { displayUrl, formatTimeAgo, getCrawlHealth } from "./view";
 

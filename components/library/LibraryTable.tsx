@@ -207,6 +207,7 @@ const tagTones: Record<TagTone, { background: string; color: string }> = {
     background: COLORS.rdTagModerateTint,
     color: COLORS.rdTagModerateText,
   },
+  low: { background: COLORS.tagBlueTint, color: COLORS.tagBlueText },
   neutral: {
     background: COLORS.rdTagNeutralTint,
     color: COLORS.rdTagNeutralText,

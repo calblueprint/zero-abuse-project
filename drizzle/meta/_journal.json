@@ -99,6 +99,13 @@
       "when": 1796539240077,
       "tag": "0013_add_pattern_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796596414358,
+      "tag": "0014_add_pattern_updated_at_and_low_priority",
+      "breakpoints": true
     }
   ]
 }
