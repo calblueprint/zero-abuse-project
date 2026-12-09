@@ -4,9 +4,9 @@ import type {
   PatternEvidence,
   PatternPriority,
 } from "@/lib/library/pattern-filters";
-import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lte, notExists, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accidents, patterns } from "@/db/schema";
+import { accidents, patterns, patternViews } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { evidenceOptions, reviewOptions } from "@/lib/library/pattern-filters";
 import { toIsoTimestamp } from "@/lib/utils";
@@ -15,7 +15,6 @@ export type LatestPattern = {
   patternId: string;
   title: string;
   itemCount: number;
-  newItemCount: number;
   evidence: PatternEvidence | null;
   priority: PatternPriority | null;
 };
@@ -41,33 +40,34 @@ export function getActivePatternCount() {
   return db.$count(patterns, notArchived);
 }
 
-export const getLatestPatterns = async (
+const unviewedBy = (userId: string) =>
+  notExists(
+    db
+      .select({ id: patternViews.patternId })
+      .from(patternViews)
+      .where(
+        and(
+          eq(patternViews.userId, userId),
+          eq(patternViews.patternId, patterns.patternId),
+        ),
+      ),
+  );
+
+export const getLatestUnviewedPatterns = async (
+  userId: string,
   limit: number,
-  since: string | null,
   through: string,
 ) => {
   const rows = await db
     .select({
       ...patternSelection,
       evidence: patterns.evidenceStatus,
-      newItemCount: since
-        ? sql<number>`(
-            select count(*) from ${accidents}
-            where ${accidents.itemId} = any(${patterns.itemIds})
-              and ${accidents.addedAt} > ${since}
-              and ${accidents.addedAt} <= ${through}
-          )`.mapWith(Number)
-        : sql<number>`0`,
       // Window functions run before LIMIT, so this counts every pattern.
       total: sql<number>`count(*) over ()`.mapWith(Number),
     })
     .from(patterns)
     .where(
-      and(
-        notArchived,
-        since ? gt(patterns.emergedAt, since) : undefined,
-        lte(patterns.emergedAt, through),
-      ),
+      and(notArchived, unviewedBy(userId), lte(patterns.emergedAt, through)),
     )
     // The ID breaks ties between patterns inserted in the same transaction.
     .orderBy(...newestFirst)
@@ -77,7 +77,6 @@ export const getLatestPatterns = async (
     patternId: row.patternId,
     title: row.title,
     itemCount: row.itemCount,
-    newItemCount: row.newItemCount,
     evidence: storedEvidenceLabel(row.evidence) ?? null,
     priority: row.priority,
   }));
@@ -88,9 +87,11 @@ export const getLatestPatterns = async (
 export async function getEmergingPatterns({
   since,
   through,
+  unviewedFor,
 }: {
   since?: string;
   through?: string;
+  unviewedFor?: string;
 } = {}): Promise<EmergingPattern[]> {
   const rows = await db
     .select({
@@ -116,7 +117,8 @@ export async function getEmergingPatterns({
       and(
         since ? gt(patterns.emergedAt, since) : undefined,
         through ? lte(patterns.emergedAt, through) : undefined,
-        through ? notArchived : undefined,
+        through || unviewedFor ? notArchived : undefined,
+        unviewedFor ? unviewedBy(unviewedFor) : undefined,
       ),
     )
     .groupBy(patterns.patternId)

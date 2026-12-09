@@ -7,8 +7,6 @@ import { EmptyState } from "./RecentlyAccessed";
 export type Activity = {
   patterns: LatestPattern[];
   total: number;
-  since: string | null;
-  through: string;
 };
 
 export default function NewPatterns({
@@ -19,12 +17,6 @@ export default function NewPatterns({
   failed: boolean;
 }) {
   const newCount = activity?.total ?? 0;
-  const filters = new URLSearchParams();
-  if (activity) {
-    filters.set("through", activity.through);
-    if (activity.since) filters.set("since", activity.since);
-  }
-  const allPatternsHref = `/library?${filters}`;
 
   return (
     <section
@@ -38,7 +30,7 @@ export default function NewPatterns({
           {newCount > 0 && <span className={styles.count}>{newCount}</span>}
         </h2>
         {newCount > 0 && (
-          <Link className={styles.panelLink} href={allPatternsHref}>
+          <Link className={styles.panelLink} href="/library?unviewed=1">
             View all
           </Link>
         )}
@@ -65,7 +57,6 @@ export default function NewPatterns({
                 <span className={styles.meta}>
                   {pattern.itemCount}{" "}
                   {pattern.itemCount === 1 ? "incident" : "incidents"}
-                  {pattern.newItemCount > 0 && `, ${pattern.newItemCount} new`}
                 </span>
               </Link>
             </li>
@@ -81,7 +72,7 @@ export default function NewPatterns({
           ) : activity ? (
             <EmptyState
               title="No new patterns"
-              detail="New patterns show up here as soon as they are detected."
+              detail="Patterns stay here until you open them."
             />
           ) : (
             <EmptyState title="Loading new patterns…" />

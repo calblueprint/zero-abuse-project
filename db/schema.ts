@@ -136,6 +136,22 @@ export const patternMetrics = pgTable(
   ],
 ).enableRLS();
 
+export const patternViews = pgTable(
+  "pattern_views",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.userId, { onDelete: "cascade" }),
+    patternId: uuid("trend_id")
+      .notNull()
+      .references(() => patterns.patternId, { onDelete: "cascade" }),
+  },
+  table => [
+    primaryKey({ columns: [table.userId, table.patternId] }),
+    index("pattern_views_trend_id_idx").on(table.patternId),
+  ],
+).enableRLS();
+
 export const accidents = pgTable(
   "itel_items",
   {

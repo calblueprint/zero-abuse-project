@@ -122,7 +122,7 @@ function Dashboard({
 
   useEffect(() => {
     let active = true;
-    request.current ??= fetch("/home/activity", { method: "POST" }).then(
+    request.current ??= fetch("/home/activity", { cache: "no-store" }).then(
       response => {
         if (!response.ok) throw new Error("Could not load new patterns");
         return response.json() as Promise<Activity>;
@@ -145,7 +145,7 @@ function Dashboard({
   const sourcesNeedingAttention = crawl.needsAttention.length;
   const hasUpdates =
     newCount > 0 || sourcesNeedingAttention > 0 || pendingApprovals > 0;
-  const returning = Boolean(activity?.since || recent.length);
+  const returning = recent.length > 0;
 
   return (
     <>
@@ -165,10 +165,10 @@ function Dashboard({
           {newCount > 0 && (
             <span>
               <a className={styles.patternChip} href="#new-patterns">
-                <HomeIcon name="pattern-summary" /> {newCount} new{" "}
+                <HomeIcon name="pattern-summary" /> {newCount} unviewed{" "}
                 {newCount === 1 ? "pattern" : "patterns"}
               </a>
-              {activity?.since ? " since your last visit." : "."}
+              .
             </span>
           )}
           {sourcesNeedingAttention > 0 && (

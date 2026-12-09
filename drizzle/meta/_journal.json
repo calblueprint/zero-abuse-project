@@ -113,6 +113,13 @@
       "when": 1796796070076,
       "tag": "0015_add_incident_archived_at",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796797876943,
+      "tag": "0016_add_pattern_views",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import "server-only";
 import type { RecentVisit } from "@/lib/library/recently-accessed-history";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accidents, patterns, users } from "@/db/schema";
+import { accidents, patterns, patternViews, users } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
 import {
   parseRecentVisits,
@@ -26,10 +26,13 @@ export async function recordRecentlyAccessed(
       ? sql`exists (select 1 from ${patterns} where ${patterns.patternId} = ${id}::uuid)`
       : sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${id}::uuid and ${accidents.archivedAt} is null)`;
 
-  const [updatedUser] = await db
-    .update(users)
-    .set({
-      recentlyAccessed: sql`(
+  const updateRecent = (
+    client: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0],
+  ) =>
+    client
+      .update(users)
+      .set({
+        recentlyAccessed: sql`(
         jsonb_build_array(jsonb_build_object(
           'id', ${id}::text, 'kind', ${kind}::text, 'openedAt', ${new Date().toISOString()}::text
         )) || coalesce(
@@ -56,11 +59,21 @@ export async function recordRecentlyAccessed(
           '[]'::jsonb
         )
       )::json`,
-    })
-    .where(and(eq(users.userId, user.userId), exists))
-    .returning({ userId: users.userId });
+      })
+      .where(and(eq(users.userId, user.userId), exists))
+      .returning({ userId: users.userId });
 
-  return Boolean(updatedUser);
+  if (kind !== "pattern") return (await updateRecent(db)).length > 0;
+
+  return db.transaction(async tx => {
+    const [updatedUser] = await updateRecent(tx);
+    if (!updatedUser) return false;
+    await tx
+      .insert(patternViews)
+      .values({ userId: user.userId, patternId: id })
+      .onConflictDoNothing();
+    return true;
+  });
 }
 
 export async function getRecentVisits(): Promise<RecentVisit[]> {
