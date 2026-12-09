@@ -1,9 +1,8 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { signOut, updatePassword } from "@/actions/auth/actions";
+import { updatePassword } from "@/actions/auth/actions";
 import {
-  CenterButton,
   ErrorText,
   Eyebrow,
   Field,
@@ -34,11 +33,6 @@ export function UpdatePasswordForm({
   const passwordInvalid = submitted && !passwordIsValid(password);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter?.getAttribute("name") === "cancel") {
-      return;
-    }
-
     const mismatch = password !== confirmPassword;
     if (!passwordIsValid(password) || mismatch) {
       event.preventDefault();
@@ -106,14 +100,6 @@ export function UpdatePasswordForm({
       >
         {invited ? "Continue" : "Reset password"}
       </SubmitButton>
-      <CenterButton
-        type="submit"
-        name="cancel"
-        formAction={signOut}
-        formNoValidate
-      >
-        Back to log in
-      </CenterButton>
     </form>
   );
 }
