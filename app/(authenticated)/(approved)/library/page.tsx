@@ -50,7 +50,7 @@ export default async function LibraryPage({
 
   if (view === "incidents") {
     const [items, groups, totals] = await Promise.all([
-      getAccidents({ ...filters, search: "" }),
+      getAccidents({ ...filters, search: "" }, { includeArchived: true }),
       getSavedGroups(),
       libraryTotals,
     ]);

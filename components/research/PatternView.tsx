@@ -42,6 +42,7 @@ import IncidentPanel from "./IncidentPanel";
 import MoreMenu from "./MoreMenu";
 import PriorityTag, { PriorityMenu } from "./PriorityTag";
 import {
+  ArchivedTag,
   Breadcrumb,
   ColumnLabels,
   EditButton,
@@ -56,9 +57,8 @@ import {
   Title,
   TitleBlock,
   TitleRow,
+  unavailableAction,
 } from "./styles";
-
-const COMING_SOON = "Coming soon";
 
 function updatedLabel(iso: string | null, nowIso: string) {
   if (!iso) return null;
@@ -297,23 +297,8 @@ export default function PatternView({
     );
   };
 
-  // Add to brief and change history are placeholders for now.
   const menuItems: MoreMenuItem[] = [
     { label: "Copy link", shortcut: "L", onSelect: copyLink },
-    {
-      label: "Add to brief",
-
-      shortcut: "B",
-      hint: COMING_SOON,
-      onSelect: () => {},
-    },
-    {
-      label: "View change history",
-
-      dividerBefore: true,
-      hint: COMING_SOON,
-      onSelect: () => {},
-    },
   ];
   // Restoring belongs in the library's Archived view; here only Undo.
   if (canEdit) {
@@ -388,8 +373,9 @@ export default function PatternView({
         </TitleBlock>
         <HeaderActions>
           <HeaderButton
+            aria-disabled="true"
             aria-label="Save to group"
-            title={COMING_SOON}
+            title="Saving to groups is coming later"
             type="button"
           >
             <BookmarkIcon filled={false} />
@@ -521,8 +507,9 @@ export default function PatternView({
                     type="checkbox"
                   />
                   <BookmarkButton
+                    aria-disabled="true"
                     aria-label={`Save ${incident.title} to a group`}
-                    title={COMING_SOON}
+                    title="Saving to groups is coming later"
                     type="button"
                   >
                     <BookmarkIcon filled={false} />
@@ -654,20 +641,12 @@ const BookmarkButton = styled.button`
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
+  ${unavailableAction}
 
   &:focus-visible {
     outline: 2px solid ${COLORS.rdAccent};
     outline-offset: 2px;
   }
-`;
-
-const ArchivedTag = styled.span`
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: ${COLORS.rdTagNeutralTint};
-  color: ${COLORS.rdTagNeutralText};
-  font-size: 13px;
 `;
 
 const Summary = styled.p`

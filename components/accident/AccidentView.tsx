@@ -14,6 +14,7 @@ import styled, { css } from "styled-components";
 import {
   findPatterns,
   recordAccidentVisit,
+  setIncidentArchived,
   setIncidentPatterns,
   updateIncident,
 } from "@/app/(authenticated)/(approved)/accidents/[itemId]/actions";
@@ -31,6 +32,7 @@ import { SourcePanel } from "@/components/research/IncidentPanel";
 import MoreMenu from "@/components/research/MoreMenu";
 import PriorityTag from "@/components/research/PriorityTag";
 import {
+  ArchivedTag,
   Breadcrumb,
   ColumnLabels,
   EditButton,
@@ -192,14 +194,27 @@ export default function AccidentView({
 
   const menuItems: MoreMenuItem[] = [
     { label: "Copy link", shortcut: "L", onSelect: copyLink },
-    {
-      label: "Add to brief",
-
-      shortcut: "B",
-      hint: COMING_SOON,
-      onSelect: () => {},
-    },
   ];
+
+  if (isAdmin) {
+    menuItems.push({
+      label: incident.archived ? "Restore incident" : "Archive incident",
+      danger: !incident.archived,
+      onSelect: () => {
+        startTransition(async () => {
+          const archived = !incident.archived;
+          const result = await setIncidentArchived(incident.id, archived);
+          showToast(
+            result.ok
+              ? archived
+                ? "Incident archived"
+                : "Incident restored"
+              : result.message,
+          );
+        });
+      },
+    });
+  }
 
   const sources = incident.sources;
 
@@ -232,15 +247,19 @@ export default function AccidentView({
           )}
           <Subtitle>
             {describeIncident(incident)}
+            {incident.archived && <ArchivedTag>Archived</ArchivedTag>}
             {incident.updatedAt && (
-              <span>Updated {ago(incident.updatedAt, now)}</span>
+              <UpdatedLabel>
+                Updated {ago(incident.updatedAt, now)}
+              </UpdatedLabel>
             )}
           </Subtitle>
         </TitleBlock>
         <HeaderActions>
           <HeaderButton
+            aria-disabled="true"
             aria-label="Save to group"
-            title={COMING_SOON}
+            title="Saving to groups is coming later"
             type="button"
           >
             <BookmarkIcon filled={false} />
@@ -441,10 +460,11 @@ const Subtitle = styled.p`
   gap: 4px 16px;
   color: ${COLORS.rdTextSubtle};
   font-size: 13.5px;
+  align-items: center;
+`;
 
-  span {
-    color: ${COLORS.rdTextFaint};
-  }
+const UpdatedLabel = styled.span`
+  color: ${COLORS.rdTextFaint};
 `;
 
 const Cards = styled.div`

@@ -1,6 +1,6 @@
 import "server-only";
 import type { RecentVisit } from "@/lib/library/recently-accessed-history";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accidents, patterns, users } from "@/db/schema";
 import { requireApprovedUser } from "@/lib/auth/access";
@@ -24,7 +24,7 @@ export async function recordRecentlyAccessed(
   const exists =
     kind === "pattern"
       ? sql`exists (select 1 from ${patterns} where ${patterns.patternId} = ${id}::uuid)`
-      : sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${id}::uuid)`;
+      : sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${id}::uuid and ${accidents.archivedAt} is null)`;
 
   const [updatedUser] = await db
     .update(users)
@@ -87,7 +87,12 @@ export async function getRecentlyAccessedItems(): Promise<RecentItem[]> {
       ? db
           .select({ id: accidents.itemId, title: accidents.title })
           .from(accidents)
-          .where(inArray(accidents.itemId, accidentIds))
+          .where(
+            and(
+              inArray(accidents.itemId, accidentIds),
+              isNull(accidents.archivedAt),
+            ),
+          )
       : [],
     patternIds.length
       ? db

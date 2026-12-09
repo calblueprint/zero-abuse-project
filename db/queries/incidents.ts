@@ -87,6 +87,7 @@ export async function getIncidentDetails(
         platform: accidents.platform,
         publishedAt: accidents.publishedAt,
         editedAt: accidents.editedAt,
+        archivedAt: accidents.archivedAt,
         addedAt: accidents.addedAt,
         sourceUrl: accidents.sourceUrl,
         publisher: sources.name,
@@ -112,6 +113,7 @@ export async function getIncidentDetails(
       locations: placed,
       platforms: parseClassificationLabels(row.platform),
       publishedAt: iso(row.publishedAt),
+      archived: row.archivedAt !== null,
       editedAt: iso(row.editedAt),
       updatedAt: iso(row.editedAt ?? row.addedAt),
       // One source per incident until multi-source incidents land.

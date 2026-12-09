@@ -148,6 +148,10 @@ export const accidents = pgTable(
     }),
     addedAt: timestamp("added_at", { withTimezone: true, mode: "string" }),
     editedAt: timestamp("edited_at", { withTimezone: true, mode: "string" }),
+    archivedAt: timestamp("archived_at", {
+      withTimezone: true,
+      mode: "string",
+    }),
     title: varchar(),
     tldr: text(),
     embeddings: json(),

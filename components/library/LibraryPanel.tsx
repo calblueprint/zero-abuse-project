@@ -123,7 +123,7 @@ export default function LibraryPanel({
   ) =>
     rows.filter(
       row =>
-        !row.archived &&
+        row.archived === (tab === "archived") &&
         matchesFilters(row, filters, view, referenceDate, category) &&
         predicate(row),
     ).length;
@@ -179,11 +179,9 @@ export default function LibraryPanel({
       label: view === "patterns" ? "Needs review" : "Recently updated",
     },
     ...(view === "patterns"
-      ? ([
-          { value: "confirmed", label: "Confirmed" },
-          { value: "archived", label: "Archived" },
-        ] as const)
+      ? ([{ value: "confirmed", label: "Confirmed" }] as const)
       : ([{ value: "saved", label: "Saved" }] as const)),
+    { value: "archived", label: "Archived" },
   ];
 
   return (
@@ -192,7 +190,9 @@ export default function LibraryPanel({
         <Toolbar>
           <LibrarySearch
             view={view}
-            rows={filteredRows.filter(row => !row.archived)}
+            rows={filteredRows.filter(
+              row => row.archived === (tab === "archived"),
+            )}
             value={search}
             onSearch={query => {
               setSearch(query);
@@ -277,7 +277,7 @@ export default function LibraryPanel({
                 : tab === "saved"
                   ? "No saved incidents."
                   : tab === "archived"
-                    ? "No archived patterns."
+                    ? `No archived ${noun.many}.`
                     : `No ${noun.many} here yet.`
             }
           />

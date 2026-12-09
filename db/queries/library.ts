@@ -11,6 +11,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   notExists,
@@ -30,6 +31,7 @@ export type Accident = {
   sourceUrl: string;
   publishedAt: string | null;
   updatedAt: string | null;
+  archivedAt: string | null;
   title: string | null;
   tldr: string | null;
   exploitationType: string | null;
@@ -51,6 +53,7 @@ export const accidentSelection = {
   updatedAt: sql<
     string | null
   >`coalesce(${accidents.editedAt}, ${accidents.addedAt}, ${accidents.publishedAt})`,
+  archivedAt: accidents.archivedAt,
   title: accidents.title,
   tldr: accidents.tldr,
   exploitationType: accidents.exploitationType,
@@ -82,14 +85,16 @@ const beginningOfFollowingUtcDay = (date: Date) => {
 };
 
 export function getIncidentCount() {
-  return db.$count(accidents);
+  return db.$count(accidents, isNull(accidents.archivedAt));
 }
 
 export const getAccidents = async (
   filters: IntelligenceFilters,
+  { includeArchived = false }: { includeArchived?: boolean } = {},
 ): Promise<Accident[]> => {
   const searchPattern = `%${filters.search.replace(/[\\%_]/g, "\\$&")}%`;
   const conditions = [
+    includeArchived ? undefined : isNull(accidents.archivedAt),
     filters.search
       ? or(
           ...incidentSearchFields.map(field =>
