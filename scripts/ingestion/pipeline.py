@@ -312,6 +312,7 @@ def ingest_source(
     repository: Repository | None = None, client=None, model: str = "openrouter/free",
     screening_model: str | None = None, embedder: Embedder | None = None,
     similarity: SimilaritySettings = DEFAULT_SIMILARITY,
+    diagnostics: bool = False,
 ) -> IngestionSummary:
     """Collect a source by its ``collection_method``, then process each article independently.
 
@@ -331,8 +332,11 @@ def ingest_source(
                 source.base_url, max_pages=max_pages, max_depth=max_depth,
                 request_delay=request_delay, article_filter=article_filter,
                 follow_filter=follow_filter, include_seed=False,
+                diagnostics=diagnostics,
             )
-        summary = IngestionSummary(source_id, visited_urls=crawled.visited_urls)
+        summary = IngestionSummary(
+            source_id, visited_urls=crawled.visited_urls, diagnostics=crawled.diagnostics,
+        )
         summary.pages.extend(
             PageOutcome(failure.url, "failed", failure.stage, failure.message)
             for failure in crawled.failures

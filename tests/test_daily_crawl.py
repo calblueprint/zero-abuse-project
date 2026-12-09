@@ -30,7 +30,7 @@ class DailyCrawlTests(unittest.TestCase):
 
     def test_page_failure_logs_stage_and_continues_to_empty_source(self):
         failed = IngestionSummary("0", pages=[
-            PageOutcome("https://example.com/private", "failed", "access", "Blocked by robots.txt"),
+            PageOutcome("https://example.com/private?token=hidden#secret", "failed", "access", "Blocked by robots.txt"),
         ], visited_urls=["https://example.com/private"])
         status, events, raw = self.run_batch([failed, IngestionSummary("1")])
         self.assertEqual(status, 1)
@@ -38,6 +38,8 @@ class DailyCrawlTests(unittest.TestCase):
         self.assertEqual(failure["source_name"], "Publisher 0")
         self.assertEqual(failure["stage"], "access")
         self.assertEqual(failure["message"], "Blocked by robots.txt")
+        self.assertEqual(failure["page"], "example.com/private")
+        self.assertNotIn("hidden", raw)
         self.assertNotIn("https://example.com/private", raw)
         self.assertTrue(any(event["event"] == "no_articles_discovered" for event in events))
 
