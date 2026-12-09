@@ -96,6 +96,7 @@ def ingest_source(
     source_id: str, *, max_pages: int = 20, max_depth: int = 1,
     request_delay: float = 1.0, article_filter=None, follow_filter=None,
     repository: Repository | None = None, client=None, model: str = "openrouter/free",
+    diagnostics: bool = False,
 ) -> IngestionSummary:
     """Finish a bounded crawl, then process each article independently.
 
@@ -110,8 +111,11 @@ def ingest_source(
             source.base_url, max_pages=max_pages, max_depth=max_depth,
             request_delay=request_delay, article_filter=article_filter,
             follow_filter=follow_filter, include_seed=False,
+            diagnostics=diagnostics,
         )
-        summary = IngestionSummary(source_id, visited_urls=crawled.visited_urls)
+        summary = IngestionSummary(
+            source_id, visited_urls=crawled.visited_urls, diagnostics=crawled.diagnostics,
+        )
         summary.pages.extend(
             PageOutcome(failure.url, "failed", failure.stage, failure.message)
             for failure in crawled.failures

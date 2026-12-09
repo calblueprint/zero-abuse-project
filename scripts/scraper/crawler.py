@@ -5,6 +5,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable
+from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
@@ -19,7 +20,8 @@ from .fetcher import (
     ensure_public_url,
     read_limited_body,
 )
-from .models import CrawlFailure, CrawlResult
+from .diagnostics import page_address, safe_message
+from .models import CrawlFailure, CrawlResult, ScrapeResult
 from .scraper import scrape_url
 
 
@@ -251,6 +253,7 @@ def crawl_site(
     article_filter: Callable[[str], bool] | None = None,
     follow_filter: Callable[[str], bool] | None = None,
     include_seed: bool = True,
+    diagnostics: bool = False,
     session: requests.Session | None = None,
 ) -> CrawlResult:
     """Crawl matching article links on the seed hostname in breadth-first order.
@@ -262,6 +265,7 @@ def crawl_site(
     errors are always recorded; extraction errors are recorded for article
     candidates and the seed. Set ``include_seed=False`` to treat the seed like
     other pages: only return it if it matches the article filter.
+    Set ``diagnostics=True`` to record sanitized page and link decisions.
     """
     seed = normalize_url(start_url)
     if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
@@ -295,6 +299,10 @@ def crawl_site(
             if url in rules.requested:
                 continue
             result.visited_urls.append(url)
+            # Only appended (and later filled in) when diagnostics are enabled.
+            diagnostic = {"event": "page_diagnostic", "page": page_address(url), "depth": depth}
+            if diagnostics:
+                result.diagnostics.append(diagnostic)
             try:
                 scraped = scrape_url(
                     url,
@@ -304,17 +312,22 @@ def crawl_site(
                     max_response_bytes=max_response_bytes,
                 )
             except _AlreadyVisited:
+                diagnostic["status"] = "already_visited"
                 continue
             except FetchError as exc:
                 stage = "access" if isinstance(exc, _AccessError) else "fetch"
                 result.failures.append(CrawlFailure(url, stage, str(exc)))
+                diagnostic.update(status="failed", stage=stage, message=safe_message(exc))
                 continue
             except Exception as exc:
                 # Isolate unexpected parser/validation failures to this page too.
                 result.failures.append(CrawlFailure(url, "extract", type(exc).__name__))
+                diagnostic.update(status="failed", stage="extract", message=type(exc).__name__)
                 continue
             final_url = normalize_url(scraped.url)
             include_page = include_candidate or select_article(final_url)
+            if diagnostics:
+                diagnostic.update(_page_details(scraped, final_url, include_page))
             if scraped.page is not None and include_page:
                 result.pages.append(scraped.page)
             elif scraped.page is None and include_page:
@@ -323,14 +336,57 @@ def crawl_site(
                 ))
             if depth >= max_depth:
                 continue
+            counts = {}
+            samples = {}
             for link in discover_links(scraped.html, final_url):
-                if urlsplit(link).hostname != host or link in queued or link in rules.requested:
-                    continue
-                article_candidate = select_article(link)
-                if article_candidate or follow_link(link):
+                article_candidate = False
+                if urlsplit(link).hostname != host:
+                    decision = "outside_hostname"
+                elif link in queued or link in rules.requested:
+                    decision = "already_seen"
+                else:
+                    article_candidate = select_article(link)
+                    if article_candidate:
+                        decision = "article"
+                    elif follow_link(link):
+                        decision = "listing"
+                    else:
+                        decision = "filtered_out"
+                if decision in {"article", "listing"}:
                     queued.add(link)
                     queue.append((link, depth + 1, article_candidate))
+                if diagnostics:
+                    counts[decision] = counts.get(decision, 0) + 1
+                    examples = samples.setdefault(decision, [])
+                    if len(examples) < 5:
+                        examples.append(page_address(link))
+            if diagnostics:
+                diagnostic.update(link_counts=counts, link_samples=samples)
+        if diagnostics:
+            result.diagnostics.append({
+                "event": "crawl_limits",
+                "max_pages": max_pages,
+                "max_depth": max_depth,
+                "page_budget_reached": len(result.visited_urls) >= max_pages,
+                "queued_pages_remaining": len(queue),
+            })
     finally:
         if session is None:
             client.close()
     return result
+
+
+def _page_details(scraped: ScrapeResult, final_url: str, include_page: bool) -> dict:
+    """Summarize a fetched page for logs without its content or query string."""
+    title = re.search(r"<title\b[^>]*>(.*?)</title\s*>", scraped.html, re.I | re.S)
+    return {
+        "final_page": page_address(final_url),
+        "page_kind": "article_candidate" if include_page else "listing",
+        "status": "fetched",
+        "http_status": scraped.status_code,
+        "content_type": safe_message(scraped.content_type or "unknown"),
+        "page_title": safe_message(" ".join(unescape(title.group(1)).split()))[:200] if title else None,
+        "html_characters": len(scraped.html),
+        "extracted_characters": len(scraped.page.article_text) if scraped.page else 0,
+        "text_extraction": "succeeded" if scraped.page else "empty",
+    }
