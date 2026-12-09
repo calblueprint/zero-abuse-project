@@ -9,6 +9,7 @@ import {
   RECENT_HISTORY_LIMIT,
 } from "@/lib/library/recently-accessed-history";
 import { isUuid } from "@/lib/validation/uuid";
+import { incidentVisibility } from "./incident-access";
 
 export type RecentItem = RecentVisit & { title: string };
 
@@ -24,7 +25,7 @@ export async function recordRecentlyAccessed(
   const exists =
     kind === "pattern"
       ? sql`exists (select 1 from ${patterns} where ${patterns.patternId} = ${id}::uuid)`
-      : sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${id}::uuid and ${accidents.archivedAt} is null)`;
+      : sql`exists (select 1 from ${accidents} where ${accidents.itemId} = ${id}::uuid and ${accidents.archivedAt} is null and ${await incidentVisibility()})`;
 
   const updateRecent = (
     client: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0],
@@ -104,6 +105,7 @@ export async function getRecentlyAccessedItems(): Promise<RecentItem[]> {
             and(
               inArray(accidents.itemId, accidentIds),
               isNull(accidents.archivedAt),
+              await incidentVisibility(),
             ),
           )
       : [],

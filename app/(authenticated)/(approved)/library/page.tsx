@@ -72,6 +72,7 @@ export default async function LibraryPage({
         key={JSON.stringify(params)}
         view={view}
         totals={totals}
+        canUploadPdf={user.isAdmin}
         rows={items.map(item =>
           toIncidentRow(
             item,

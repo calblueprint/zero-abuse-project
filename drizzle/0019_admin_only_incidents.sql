@@ -1,0 +1,1 @@
+ALTER TABLE "itel_items" ADD COLUMN "admin_only" boolean DEFAULT false NOT NULL;

@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { ComponentPropsWithRef, KeyboardEvent, ReactNode } from "react";
 import { Fragment, useEffect, useRef } from "react";
 import Image from "next/image";
 import styled from "styled-components";
@@ -20,17 +20,20 @@ export type MoreMenuItem = {
   dividerBefore?: boolean;
   // Shown on hover, e.g. "Coming soon".
   hint?: string;
+  disabled?: boolean;
 };
 
-// The ··· menu in a pattern or incident page header.
+// Anchored action menu. Defaults to the ··· trigger in research headers.
 export default function MoreMenu({
   label,
   items,
   busy,
+  renderTrigger,
 }: {
   label: string;
   items: MoreMenuItem[];
   busy?: boolean;
+  renderTrigger?: (props: ComponentPropsWithRef<"button">) => ReactNode;
 }) {
   const menu = useAnchoredPopover({ align: "end" });
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -40,6 +43,7 @@ export default function MoreMenu({
   }, [menu.isOpen]);
 
   const select = (item: MoreMenuItem) => {
+    if (item.disabled) return;
     menu.close();
     menu.anchorRef.current?.focus();
     item.onSelect();
@@ -71,18 +75,24 @@ export default function MoreMenu({
     }
   };
 
+  const triggerProps = {
+    ...menu.anchorProps,
+    "aria-disabled": busy || undefined,
+    "aria-expanded": menu.isOpen,
+    "aria-haspopup": "menu",
+    "aria-label": label,
+    type: "button",
+  } satisfies ComponentPropsWithRef<"button">;
+
   return (
     <>
-      <Trigger
-        {...menu.anchorProps}
-        aria-disabled={busy || undefined}
-        aria-expanded={menu.isOpen}
-        aria-haspopup="menu"
-        aria-label={label}
-        type="button"
-      >
-        <Image src={MoreIcon} alt="" width={24} height={24} />
-      </Trigger>
+      {renderTrigger ? (
+        renderTrigger(triggerProps)
+      ) : (
+        <Trigger {...triggerProps}>
+          <Image src={MoreIcon} alt="" width={24} height={24} />
+        </Trigger>
+      )}
       <Menu
         {...menu.popoverProps}
         aria-label={label}
@@ -99,6 +109,7 @@ export default function MoreMenu({
                 itemRefs.current[index] = element;
               }}
               $danger={item.danger}
+              aria-disabled={item.disabled || undefined}
               aria-keyshortcuts={item.shortcut}
               onClick={() => select(item)}
               role="menuitem"
@@ -107,6 +118,7 @@ export default function MoreMenu({
               type="button"
             >
               {item.label}
+              {item.disabled && item.hint && <Shortcut>{item.hint}</Shortcut>}
               {item.shortcut && <Shortcut>{item.shortcut}</Shortcut>}
             </Item>
           </Fragment>
@@ -174,6 +186,11 @@ const Item = styled.button<{ $danger?: boolean }>`
   &:hover,
   &:focus-visible {
     background: ${COLORS.rdTintNeutral};
+  }
+
+  &[aria-disabled="true"] {
+    color: ${COLORS.rdTextSubtle};
+    cursor: default;
   }
 `;
 

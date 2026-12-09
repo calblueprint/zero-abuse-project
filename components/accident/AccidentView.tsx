@@ -374,7 +374,12 @@ export default function AccidentView({
             Updated
           </Column>
         </ColumnLabels>
-        {incident.patterns.length ? (
+        {incident.adminOnly ? (
+          <Empty>
+            <strong>ZAP only · Admins only</strong>
+            <span>This incident can’t be added to shared patterns.</span>
+          </Empty>
+        ) : incident.patterns.length ? (
           <Rows>
             {incident.patterns.map(pattern => (
               <li key={pattern.id}>
@@ -407,7 +412,7 @@ export default function AccidentView({
             <span>Add it to a pattern when it fits an emerging trend.</span>
           </Empty>
         )}
-        {isAdmin && (
+        {isAdmin && !incident.adminOnly && (
           <ChecklistPopover
             busy={isPending}
             checkedIds={incident.patterns.map(pattern => pattern.id)}

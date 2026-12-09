@@ -23,12 +23,13 @@ import { accidents, itemLocations, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
+import { incidentVisibility } from "./incident-access";
 
 export type Accident = {
   itemId: string;
   sourceId: string;
   sourceName: string;
-  sourceUrl: string;
+  sourceUrl: string | null;
   publishedAt: string | null;
   updatedAt: string | null;
   archivedAt: string | null;
@@ -84,8 +85,11 @@ const beginningOfFollowingUtcDay = (date: Date) => {
   return followingDay;
 };
 
-export function getIncidentCount() {
-  return db.$count(accidents, isNull(accidents.archivedAt));
+export async function getIncidentCount() {
+  return db.$count(
+    accidents,
+    and(isNull(accidents.archivedAt), await incidentVisibility()),
+  );
 }
 
 export const getAccidents = async (
@@ -94,6 +98,7 @@ export const getAccidents = async (
 ): Promise<Accident[]> => {
   const searchPattern = `%${filters.search.replace(/[\\%_]/g, "\\$&")}%`;
   const conditions = [
+    await incidentVisibility(),
     includeArchived ? undefined : isNull(accidents.archivedAt),
     filters.search
       ? or(
@@ -205,7 +210,13 @@ export async function getItemLocations(
       rawCountry: sql<string | null>`${itemLocations.rawExtracted}->>'country'`,
     })
     .from(itemLocations)
-    .where(sql`${itemLocations.itemId} = any(${sql.param(itemIds)}::uuid[])`);
+    .innerJoin(accidents, eq(itemLocations.itemId, accidents.itemId))
+    .where(
+      and(
+        sql`${itemLocations.itemId} = any(${sql.param(itemIds)}::uuid[])`,
+        await incidentVisibility(),
+      ),
+    );
 }
 
 export async function getAccidentSourceUrl(
@@ -214,24 +225,27 @@ export async function getAccidentSourceUrl(
   const [item] = await db
     .select({ sourceUrl: accidents.sourceUrl })
     .from(accidents)
-    .where(eq(accidents.itemId, itemId))
+    .where(and(eq(accidents.itemId, itemId), await incidentVisibility()))
     .limit(1);
 
   return item?.sourceUrl ?? null;
 }
 
 const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
+  const visible = await incidentVisibility();
   const locationValues = await db.execute<{ value: string }>(sql`
-      SELECT DISTINCT value FROM ${itemLocations}, LATERAL unnest(
+      SELECT DISTINCT value FROM ${itemLocations}
+      INNER JOIN ${accidents} ON ${itemLocations.itemId} = ${accidents.itemId}, LATERAL unnest(
         ARRAY[${itemLocations.countryCode}, ${itemLocations.rawExtracted}->>'country', ${itemLocations.stateCode},
           ${itemLocations.countyName}, ${itemLocations.city}] || ${itemLocations.regions}
-      ) AS locations(value) WHERE value IS NOT NULL AND value <> '' ORDER BY value
+      ) AS locations(value) WHERE ${visible} AND value IS NOT NULL AND value <> '' ORDER BY value
     `);
   const legacyGeographies = await db
     .selectDistinct({ value: accidents.geography })
     .from(accidents)
     .where(
       and(
+        visible,
         isNotNull(accidents.geography),
         ne(accidents.geography, ""),
         notExists(
@@ -252,7 +266,8 @@ const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
   ].sort();
   const relevanceRows = await db
     .selectDistinct({ value: accidents.zapRelevance })
-    .from(accidents);
+    .from(accidents)
+    .where(visible);
   const zapRelevances = [
     ...new Set(
       relevanceRows.flatMap(row => parseClassificationLabels(row.value)),
@@ -262,6 +277,7 @@ const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
     .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
     .from(sources)
     .innerJoin(accidents, eq(sources.sourceId, accidents.sourceId))
+    .where(visible)
     .orderBy(asc(sources.name));
 
   return {

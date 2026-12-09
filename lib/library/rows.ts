@@ -157,8 +157,10 @@ export function toIncidentRow(
     href: `/accidents/${item.itemId}`,
     searchValues: incidentSearchFields.flatMap(field => item[field] ?? []),
     detail: {
-      primary: sourceDomain(item.sourceUrl, item.sourceName),
-      secondary: item.sourceName,
+      primary: item.sourceUrl
+        ? sourceDomain(item.sourceUrl, item.sourceName)
+        : item.sourceName,
+      secondary: item.sourceUrl ? item.sourceName : "",
     },
     tag: { label: "1 source", tone: "neutral" },
     date: formatShortDate(item.publishedAt) ?? "No date",

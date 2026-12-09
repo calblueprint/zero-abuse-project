@@ -17,6 +17,7 @@ import {
   formatIncidentType,
 } from "@/lib/library/incidents";
 import { toIsoTimestamp } from "@/lib/utils";
+import { incidentVisibility, sharedIncident } from "./incident-access";
 import { getItemLocations } from "./library";
 import { notArchived } from "./patterns";
 
@@ -77,6 +78,7 @@ export async function getIncidentDetails(
 ): Promise<IncidentDetail[]> {
   if (!itemIds.length) return [];
 
+  const visible = await incidentVisibility();
   const [rows, locations, containing] = await Promise.all([
     db
       .select({
@@ -88,6 +90,7 @@ export async function getIncidentDetails(
         publishedAt: accidents.publishedAt,
         editedAt: accidents.editedAt,
         archivedAt: accidents.archivedAt,
+        adminOnly: sql<boolean>`not (${sharedIncident})`,
         addedAt: accidents.addedAt,
         sourceUrl: accidents.sourceUrl,
         publisher: sources.name,
@@ -96,7 +99,7 @@ export async function getIncidentDetails(
       })
       .from(accidents)
       .leftJoin(sources, eq(accidents.sourceId, sources.sourceId))
-      .where(inArray(accidents.itemId, itemIds)),
+      .where(and(inArray(accidents.itemId, itemIds), visible)),
     getLocations(itemIds),
     getPatternsContaining(itemIds),
   ]);
@@ -114,26 +117,31 @@ export async function getIncidentDetails(
       platforms: parseClassificationLabels(row.platform),
       publishedAt: iso(row.publishedAt),
       archived: row.archivedAt !== null,
+      adminOnly: row.adminOnly,
       editedAt: iso(row.editedAt),
       updatedAt: iso(row.editedAt ?? row.addedAt),
       // One source per incident until multi-source incidents land.
-      sources: [
-        {
-          id: row.id,
-          itemId: row.id,
-          url: row.sourceUrl,
-          title: row.title?.trim() || null,
-          docType: row.siteType,
-          format: /\.pdf$/i.test(row.sourceUrl) ? "pdf" : "web",
-          publishedAt: iso(row.publishedAt),
-          addedAt: iso(row.addedAt),
-          publisher: row.publisher,
-          credibility: credibilityFromTier(row.tier),
-        } satisfies SourceDocument,
-      ],
-      patterns: containing
-        .filter(pattern => pattern.itemIds.includes(row.id))
-        .map(pattern => pattern.ref),
+      sources: row.sourceUrl
+        ? [
+            {
+              id: row.id,
+              itemId: row.id,
+              url: row.sourceUrl,
+              title: row.title?.trim() || null,
+              docType: row.siteType,
+              format: /\.pdf$/i.test(row.sourceUrl) ? "pdf" : "web",
+              publishedAt: iso(row.publishedAt),
+              addedAt: iso(row.addedAt),
+              publisher: row.publisher,
+              credibility: credibilityFromTier(row.tier),
+            } satisfies SourceDocument,
+          ]
+        : [],
+      patterns: row.adminOnly
+        ? []
+        : containing
+            .filter(pattern => pattern.itemIds.includes(row.id))
+            .map(pattern => pattern.ref),
     };
   });
 }
@@ -153,11 +161,12 @@ export async function getEvidenceUses(
       publishedAt: accidents.publishedAt,
     })
     .from(accidents)
-    .where(inArray(accidents.sourceUrl, urls));
+    .where(and(inArray(accidents.sourceUrl, urls), await incidentVisibility()));
 
   const locations = await getLocations([...new Set(rows.map(row => row.id))]);
   const uses: Record<string, IncidentRef[]> = {};
   for (const row of rows) {
+    if (!row.url) continue;
     (uses[row.url] ??= []).push({
       id: row.id,
       title: row.title?.trim() || "Untitled incident",

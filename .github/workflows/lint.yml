@@ -69,3 +69,23 @@ jobs:
       ################################
       - name: Run TypeScript compiler (tsc)
         run: pnpm run tsc
+
+  python-ingestion:
+    name: Test document and crawler ingestion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run offline ingestion suites
+        env:
+          OPENAI_API_KEY: ''
+        run: |
+          python -m unittest tests.documents.test_documents tests.documents.test_persistence
+          for suite in ingestion scraper intelligence; do
+            python -m unittest discover -s "tests/$suite" || exit 1
+          done

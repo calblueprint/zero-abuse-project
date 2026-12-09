@@ -90,14 +90,18 @@ export default function AccidentsView({
                 </td>
                 <td>
                   <EvidenceLabel>Single source</EvidenceLabel>
-                  <OpenSourceForm itemId={item.itemId}>
-                    <SourceBadge
-                      type="submit"
-                      aria-label={`View source: ${item.sourceName}`}
-                    >
-                      {item.sourceName}
-                    </SourceBadge>
-                  </OpenSourceForm>
+                  {item.sourceUrl ? (
+                    <OpenSourceForm itemId={item.itemId}>
+                      <SourceBadge
+                        type="submit"
+                        aria-label={`View source: ${item.sourceName}`}
+                      >
+                        {item.sourceName}
+                      </SourceBadge>
+                    </OpenSourceForm>
+                  ) : (
+                    item.sourceName
+                  )}
                 </td>
                 <td>{formatIntelType(item.intelType) ?? "—"}</td>
                 <td>

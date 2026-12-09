@@ -41,6 +41,7 @@ export type IncidentRef = {
 
 export type IncidentDetail = IncidentRef & {
   archived: boolean;
+  adminOnly: boolean;
   // The taxonomy label behind type, e.g. "research finding".
   typeValue: string | null;
   summary: string;

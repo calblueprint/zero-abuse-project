@@ -5,12 +5,17 @@ import type {
   LibraryFilters,
 } from "@/lib/library/filters";
 import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
+import Modal from "@/components/Modal";
+import MoreMenu from "@/components/research/MoreMenu";
 import COLORS from "@/styles/colors";
 import { SoftButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
+import DocumentUpload from "./DocumentUpload";
+import { useDocumentUpload } from "./DocumentUploadProvider";
 import LibraryPanel from "./LibraryPanel";
 
 const views = [
@@ -30,6 +35,7 @@ export default function LibraryView({
   totals,
   rows,
   newPatternsOnly,
+  canUploadPdf = false,
   initialSearch,
   initialSort,
   initialFilters,
@@ -39,12 +45,15 @@ export default function LibraryView({
   totals: Record<LibrarySection, number>;
   rows: LibraryRow[];
   newPatternsOnly?: boolean;
+  canUploadPdf?: boolean;
   initialSearch: string;
   initialSort: IntelligenceFilters["sort"];
   initialFilters: LibraryFilters;
   now: string;
 }) {
   const router = useRouter();
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const { uploading } = useDocumentUpload();
 
   return (
     <Root className={onest.className}>
@@ -64,12 +73,52 @@ export default function LibraryView({
               </ViewButton>
             ))}
           </ViewSwitch>
-          <CreateButton type="button" disabled>
-            <span aria-hidden="true">+</span>
-            {view === "incidents" ? "New incident" : "New pattern"}
-          </CreateButton>
+          {view === "incidents" ? (
+            <MoreMenu
+              label="New incident"
+              items={[
+                {
+                  label: "Via URL",
+                  disabled: true,
+                  hint: "Coming soon",
+                  onSelect: () => {},
+                },
+                {
+                  label: "Via PDF",
+                  disabled: !canUploadPdf || uploading,
+                  hint: !canUploadPdf
+                    ? "Unavailable"
+                    : uploading
+                      ? "Processing…"
+                      : undefined,
+                  onSelect: () => setPdfOpen(true),
+                },
+              ]}
+              renderTrigger={props => (
+                <CreateButton {...props}>
+                  <span aria-hidden="true">+</span>
+                  New incident
+                </CreateButton>
+              )}
+            />
+          ) : (
+            <CreateButton type="button" disabled>
+              <span aria-hidden="true">+</span>
+              New pattern
+            </CreateButton>
+          )}
         </HeadingRow>
       </Header>
+      {view === "incidents" && canUploadPdf && (
+        <Modal
+          open={pdfOpen}
+          onClose={() => setPdfOpen(false)}
+          title="Import an incident via PDF"
+          description="Upload a text-based PDF up to 4 MiB. Extracted text is sent to the configured model provider."
+        >
+          <DocumentUpload onStart={() => setPdfOpen(false)} />
+        </Modal>
+      )}
       {newPatternsOnly && <Link href="/library">Back to all patterns</Link>}
       <LibraryPanel
         view={view}
@@ -132,8 +181,12 @@ const CreateButton = styled(SoftButton)`
   color: ${COLORS.rdActionText};
   font-size: 12.5px;
 
-  > span {
+  > span:first-child {
     font-size: 16px;
+  }
+
+  &[aria-expanded="true"] {
+    outline: 1px solid ${COLORS.rdActionText};
   }
 `;
 

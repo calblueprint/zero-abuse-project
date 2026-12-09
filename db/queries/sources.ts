@@ -1,10 +1,11 @@
 import "server-only";
 import type { SourceRecord } from "@/app/(authenticated)/(approved)/admin/sources/view";
-import { and, asc, count, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, gte, lte, or, sql } from "drizzle-orm";
 import { getCrawlHealth } from "@/app/(authenticated)/(approved)/admin/sources/view";
 import { db } from "@/db";
 import { accidents, sourceCrawlRuns, sources, users } from "@/db/schema";
 import { toIsoTimestamp } from "@/lib/utils";
+import { incidentVisibility } from "./incident-access";
 
 export async function getSources() {
   const rows = await db
@@ -23,6 +24,22 @@ export async function getSources() {
       addedAt: sources.addedAt,
     })
     .from(sources)
+    .where(
+      or(
+        sql`${sources.type} is distinct from 'document'`,
+        exists(
+          db
+            .select({ id: accidents.itemId })
+            .from(accidents)
+            .where(
+              and(
+                eq(accidents.sourceId, sources.sourceId),
+                await incidentVisibility(),
+              ),
+            ),
+        ),
+      ),
+    )
     .orderBy(asc(sources.name));
 
   return rows.map(source => ({

@@ -5,9 +5,16 @@ import Image from "next/image";
 import styled, { css } from "styled-components";
 import CheckSuccessIcon from "@/assets/icons/check-success.svg";
 import COLORS from "@/styles/colors";
+import { AtlasPrimaryButton } from "@/styles/controls";
 
-type ToastAction = { label: string; onClick: () => void };
-type ToastState = { id: number; message: string; action?: ToastAction };
+type ToastAction = { label: string; onClick: () => void; primary?: boolean };
+type ToastTone = "success" | "info" | "error";
+type ToastState = {
+  id: number;
+  message: string;
+  action?: ToastAction;
+  tone: ToastTone;
+};
 
 const TOAST_MS = 4000;
 const ACTION_TOAST_MS = 8000;
@@ -17,9 +24,18 @@ export function useToast() {
   // Paused while the pointer or keyboard focus is on the toast.
   const [held, setHeld] = useState(false);
 
-  const showToast = useCallback((message: string, action?: ToastAction) => {
-    setToast(current => ({ id: (current?.id ?? 0) + 1, message, action }));
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: ToastAction, tone: ToastTone = "success") => {
+      setHeld(false);
+      setToast(current => ({
+        id: (current?.id ?? 0) + 1,
+        message,
+        action,
+        tone,
+      }));
+    },
+    [],
+  );
 
   const hideToast = useCallback(() => {
     setToast(null);
@@ -42,15 +58,21 @@ export function useToast() {
 type ToastProps = {
   toast: ToastState | null;
   variant?: "dark" | "atlas";
+  placement?: "bottom-center" | "bottom-right";
   onHold?: (held: boolean) => void;
 };
 
 // The live region stays mounted so screen readers announce each new message.
-export default function Toast({ toast, variant = "dark", onHold }: ToastProps) {
+export default function Toast({
+  toast,
+  variant = "dark",
+  placement = "bottom-center",
+  onHold,
+}: ToastProps) {
   const isAtlas = variant === "atlas";
 
   return (
-    <Region role="status" aria-live="polite">
+    <Region $placement={placement} role="status" aria-live="polite">
       {toast && (
         <Message
           key={toast.id}
@@ -61,31 +83,44 @@ export default function Toast({ toast, variant = "dark", onHold }: ToastProps) {
           onMouseEnter={() => onHold?.(true)}
           onMouseLeave={() => onHold?.(false)}
         >
-          {isAtlas && (
+          {isAtlas && toast.tone === "success" && (
             <Image src={CheckSuccessIcon} alt="" width={16} height={16} />
           )}
           <span>{toast.message}</span>
-          {toast.action && (
-            <Action
-              type="button"
-              $atlas={isAtlas}
-              onClick={toast.action.onClick}
-            >
-              {toast.action.label}
-            </Action>
-          )}
+          {toast.action &&
+            (toast.action.primary ? (
+              <PrimaryAction type="button" onClick={toast.action.onClick}>
+                {toast.action.label}
+              </PrimaryAction>
+            ) : (
+              <Action
+                type="button"
+                $atlas={isAtlas}
+                onClick={toast.action.onClick}
+              >
+                {toast.action.label}
+              </Action>
+            ))}
         </Message>
       )}
     </Region>
   );
 }
 
-const Region = styled.div`
+const Region = styled.div<{ $placement: NonNullable<ToastProps["placement"]> }>`
   position: fixed;
-  bottom: 46px;
-  left: 50%;
   z-index: 10;
-  transform: translateX(-50%);
+  ${({ $placement }) =>
+    $placement === "bottom-right"
+      ? css`
+          right: max(16px, env(safe-area-inset-right));
+          bottom: max(16px, env(safe-area-inset-bottom));
+        `
+      : css`
+          bottom: 46px;
+          left: 50%;
+          transform: translateX(-50%);
+        `}
   pointer-events: none;
 `;
 
@@ -124,6 +159,17 @@ const Message = styled.p<{ $atlas: boolean; $interactive: boolean }>`
       -webkit-font-smoothing: auto;
       font-weight: 500;
     `}
+`;
+
+const PrimaryAction = styled(AtlasPrimaryButton)`
+  flex-shrink: 0;
+  pointer-events: auto;
+  background: ${COLORS.rdAccent};
+  color: ${COLORS.surface};
+
+  &:hover:not(:disabled) {
+    background: ${COLORS.rdActionText};
+  }
 `;
 
 const Action = styled.button<{ $atlas: boolean }>`
