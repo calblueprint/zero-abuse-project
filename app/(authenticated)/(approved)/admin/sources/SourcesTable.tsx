@@ -1,70 +1,72 @@
 "use client";
 
-import type { StaticImageData } from "next/image";
-import type { SourceType } from "./validation";
+import type { KeyboardEvent } from "react";
 import type { CrawlHealth, SourceRecord } from "./view";
+import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import styled, { css } from "styled-components";
-import DelayedDot from "@/assets/icons/dot-delayed.svg";
-import HealthyDot from "@/assets/icons/dot-healthy.svg";
-import PausedDot from "@/assets/icons/dot-paused.svg";
+import EditIcon from "@/assets/icons/edit.svg";
 import MoreIcon from "@/assets/icons/more.svg";
+import CrawlIcon from "@/assets/icons/source-crawl.svg";
+import PauseIcon from "@/assets/icons/source-pause.svg";
+import RemoveIcon from "@/assets/icons/source-remove.svg";
+import ViewIcon from "@/assets/icons/source-view.svg";
 import LocalDate from "@/components/LocalDate";
+import SourceIcon from "@/components/SourceIcon";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
-import { SecondaryButton, Tag } from "@/styles/controls";
 import { popoverSurface } from "@/styles/popover";
+import CredibilityPopover from "./CredibilityPopover";
+import { getCredibilityLabel } from "./validation";
 import { displayUrl, formatTimeAgo, getCrawlHealth } from "./view";
 
 type SourcesTableProps = {
+  isAdmin: boolean;
   rows: SourceRecord[];
   now: number;
   // Disables every row's action while a status change is saving.
   pendingId: string | null;
   onDeactivate: (source: SourceRecord) => void;
   onReactivate: (source: SourceRecord) => void;
-};
-
-const TYPE_COLORS: Record<SourceType, { tint: string; text: string }> = {
-  Agency: { tint: COLORS.agencyTint, text: COLORS.agencyText },
-  News: { tint: COLORS.newsTint, text: COLORS.newsText },
-  Research: { tint: COLORS.researchTint, text: COLORS.researchText },
-  Platform: { tint: COLORS.platformTint, text: COLORS.platformText },
-};
-
-const HEALTH_DOTS: Record<CrawlHealth["status"], StaticImageData> = {
-  healthy: HealthyDot,
-  delayed: DelayedDot,
-  "not-crawled": PausedDot,
-  paused: PausedDot,
+  onView: (source: SourceRecord) => void;
+  onEdit: (source: SourceRecord) => void;
 };
 
 export default function SourcesTable({
+  isAdmin,
   rows,
   now,
   pendingId,
   onDeactivate,
   onReactivate,
+  onView,
+  onEdit,
 }: SourcesTableProps) {
+  const [removingId, setRemovingId] = useState<string | null>(null);
   return (
     <Scroller>
       <Table>
         <colgroup>
-          <col style={{ width: 282 }} />
-          <col style={{ width: 120 }} />
-          <col style={{ width: 88 }} />
-          <col style={{ width: 112 }} />
-          <col style={{ width: 194 }} />
-          <col style={{ width: 124 }} />
-          <col />
+          <col style={{ width: 264 }} />
+          <col style={{ width: 146 }} />
+          <col style={{ width: 116 }} />
+          <col style={{ width: 136 }} />
+          <col style={{ width: 186 }} />
+          <col style={{ width: 116 }} />
+          <col style={{ width: 100 }} />
         </colgroup>
         <thead>
           <tr>
-            <Th scope="col">Source</Th>
+            <Th scope="col">
+              <VisuallyHidden>Source</VisuallyHidden>
+            </Th>
             <Th scope="col">Type</Th>
-            <Th scope="col">Tier</Th>
+            <Th scope="col">
+              <CredibilityPopover />
+            </Th>
+            <Th scope="col">Used in</Th>
             <Th scope="col">Status</Th>
-            <Th scope="col">Crawl health</Th>
             <Th scope="col">Last crawled</Th>
             <Th scope="col">
               <VisuallyHidden>Actions</VisuallyHidden>
@@ -76,10 +78,16 @@ export default function SourcesTable({
             <SourceRow
               key={source.sourceId}
               source={source}
+              isAdmin={isAdmin}
               now={now}
               actionsDisabled={pendingId !== null}
               onDeactivate={onDeactivate}
               onReactivate={onReactivate}
+              onView={onView}
+              onEdit={onEdit}
+              removing={removingId === source.sourceId}
+              onRemove={() => setRemovingId(source.sourceId)}
+              onCancelRemove={() => setRemovingId(null)}
             />
           ))}
         </tbody>
@@ -89,26 +97,33 @@ export default function SourcesTable({
 }
 
 type SourceRowProps = {
+  isAdmin: boolean;
   source: SourceRecord;
   now: number;
   actionsDisabled: boolean;
   onDeactivate: (source: SourceRecord) => void;
   onReactivate: (source: SourceRecord) => void;
+  onView: (source: SourceRecord) => void;
+  onEdit: (source: SourceRecord) => void;
+  removing: boolean;
+  onRemove: () => void;
+  onCancelRemove: () => void;
 };
 
 function SourceRow({
+  isAdmin,
   source,
   now,
   actionsDisabled,
   onDeactivate,
   onReactivate,
+  onView,
+  onEdit,
+  removing,
+  onRemove,
+  onCancelRemove,
 }: SourceRowProps) {
   const health = getCrawlHealth(source, now);
-  // Rows saved with another type (or none) get the neutral tag.
-  const typeColors =
-    source.type && Object.hasOwn(TYPE_COLORS, source.type)
-      ? TYPE_COLORS[source.type as SourceType]
-      : undefined;
   const timeAgo = source.lastCrawledAt
     ? formatTimeAgo(source.lastCrawledAt, now)
     : null;
@@ -116,79 +131,102 @@ function SourceRow({
   return (
     <tr data-source-id={source.sourceId}>
       <Td>
-        <SourceName title={source.name}>{source.name}</SourceName>
-        {source.baseUrl && (
-          <SourceUrl href={source.baseUrl} target="_blank" rel="noreferrer">
-            {displayUrl(source.baseUrl)}
-          </SourceUrl>
-        )}
-      </Td>
-      <Td>
-        {source.type ? (
-          <Tag
-            $tint={typeColors?.tint ?? COLORS.tintNeutral}
-            $text={typeColors?.text ?? COLORS.secondaryText}
-          >
-            {source.type}
-          </Tag>
-        ) : (
-          <Muted>—</Muted>
-        )}
-      </Td>
-      <Td>
-        <Body>{source.tier ? `Tier ${source.tier}` : <Muted>—</Muted>}</Body>
-      </Td>
-      <Td>
-        {source.isActive ? (
-          <Tag $tint={COLORS.verifiedTint} $text={COLORS.verifiedText}>
-            Active
-          </Tag>
-        ) : (
-          <Tag $tint={COLORS.tintNeutral} $text={COLORS.secondaryText}>
-            Inactive
-          </Tag>
-        )}
-      </Td>
-      <Td>
-        <Health>
-          <Image src={HEALTH_DOTS[health.status]} alt="" width={8} height={8} />
-          {health.label}
-        </Health>
-      </Td>
-      <Td>
-        <Meta>
-          {!source.lastCrawledAt
-            ? "Never"
-            : (timeAgo ?? (
-                <LocalDate
-                  value={source.lastCrawledAt}
-                  locale="en-GB"
-                  options={{ day: "numeric", month: "short" }}
-                />
-              ))}
-        </Meta>
-      </Td>
-      <Td>
-        <Actions>
-          {source.isActive ? (
-            <RowMenu
-              source={source}
-              disabled={actionsDisabled}
-              onDeactivate={onDeactivate}
-            />
-          ) : (
-            <SecondaryButton
+        <SourceIdentity>
+          <SourceIcon name={source.name} baseUrl={source.baseUrl} />
+          <SourceText>
+            <SourceName
               type="button"
-              $compact
-              disabled={actionsDisabled}
-              aria-label={`Reactivate ${source.name}`}
-              onClick={() => onReactivate(source)}
+              title={source.name}
+              onClick={() => onView(source)}
             >
-              Reactivate
-            </SecondaryButton>
-          )}
-        </Actions>
+              {source.name}
+            </SourceName>
+            {source.baseUrl && (
+              <SourceUrl href={source.baseUrl} target="_blank" rel="noreferrer">
+                {displayUrl(source.baseUrl)}
+              </SourceUrl>
+            )}
+          </SourceText>
+        </SourceIdentity>
       </Td>
+      <Td>{source.type ? <Body>{source.type}</Body> : <Muted>—</Muted>}</Td>
+      <Td>
+        <Body>{getCredibilityLabel(source.tier) ?? <Muted>—</Muted>}</Body>
+      </Td>
+      {removing ? (
+        <ConfirmCell colSpan={4}>
+          <InlineConfirm>
+            <ConfirmText>
+              Remove {source.name}? Incidents will remain in library.
+            </ConfirmText>
+            <CancelRemove type="button" onClick={onCancelRemove}>
+              Cancel
+            </CancelRemove>
+            <RemoveButton
+              type="button"
+              disabled
+              title="Source removal is not available yet"
+            >
+              Remove
+            </RemoveButton>
+          </InlineConfirm>
+        </ConfirmCell>
+      ) : (
+        <>
+          <Td>
+            <UsageLink
+              href={`/library?view=items&sourceId=${encodeURIComponent(source.sourceId)}`}
+            >
+              {source.usageCount}{" "}
+              {source.usageCount === 1 ? "incident" : "incidents"}
+            </UsageLink>
+          </Td>
+          <Td>
+            <Health>
+              <StatusDot $status={health.status} />
+              {health.label}
+            </Health>
+          </Td>
+          <Td>
+            <Meta>
+              {!source.lastCrawledAt
+                ? "Never"
+                : (timeAgo ?? (
+                    <LocalDate
+                      value={source.lastCrawledAt}
+                      locale="en-GB"
+                      options={{ day: "numeric", month: "short" }}
+                    />
+                  ))}
+            </Meta>
+          </Td>
+          <Td>
+            {isAdmin && (
+              <Actions>
+                {source.isActive &&
+                  (health.status === "failing" ||
+                    health.status === "delayed") && (
+                    <TryAgainButton
+                      type="button"
+                      disabled
+                      title="Manual crawling is not available yet"
+                    >
+                      Try again
+                    </TryAgainButton>
+                  )}
+                <RowMenu
+                  source={source}
+                  disabled={actionsDisabled}
+                  onDeactivate={onDeactivate}
+                  onReactivate={onReactivate}
+                  onEdit={onEdit}
+                  onRemove={onRemove}
+                />
+              </Actions>
+            )}
+          </Td>
+        </>
+      )}
     </tr>
   );
 }
@@ -197,10 +235,30 @@ type RowMenuProps = {
   source: SourceRecord;
   disabled: boolean;
   onDeactivate: (source: SourceRecord) => void;
+  onReactivate: (source: SourceRecord) => void;
+  onEdit: (source: SourceRecord) => void;
+  onRemove: () => void;
 };
 
-function RowMenu({ source, disabled, onDeactivate }: RowMenuProps) {
+function RowMenu({
+  source,
+  disabled,
+  onDeactivate,
+  onReactivate,
+  onEdit,
+  onRemove,
+}: RowMenuProps) {
   const menu = useAnchoredPopover({ align: "end" });
+  const handleShortcut = (event: KeyboardEvent) => {
+    if (!menu.isOpen || disabled) return;
+    const key = event.key.toLowerCase();
+    if (key !== "e" && key !== "p") return;
+    event.preventDefault();
+    menu.close();
+    if (key === "e") onEdit(source);
+    else if (source.isActive) onDeactivate(source);
+    else onReactivate(source);
+  };
 
   return (
     <>
@@ -209,27 +267,59 @@ function RowMenu({ source, disabled, onDeactivate }: RowMenuProps) {
         type="button"
         disabled={disabled}
         aria-label={`Actions for ${source.name}`}
+        onKeyDown={handleShortcut}
       >
-        <Image src={MoreIcon} alt="" width={32} height={32} />
+        <Image src={MoreIcon} alt="" width={20} height={20} />
       </MoreButton>
-      <Menu {...menu.popoverProps}>
-        {/* Crawl logs and editing come with the source detail page. */}
-        <MenuItem type="button" disabled>
-          View crawl log
+      <Menu {...menu.popoverProps} onKeyDown={handleShortcut}>
+        <MenuItem
+          as={Link}
+          href={`/library?view=items&sourceId=${encodeURIComponent(source.sourceId)}`}
+          onClick={() => menu.close()}
+        >
+          <Image src={ViewIcon} alt="" width={16} height={16} />
+          View incidents
         </MenuItem>
-        <MenuItem type="button" disabled>
-          Edit details
+        <MenuItem
+          type="button"
+          onClick={() => {
+            menu.close();
+            onEdit(source);
+          }}
+        >
+          <Image src={EditIcon} alt="" width={16} height={16} />
+          Edit source
+          <Shortcut aria-hidden="true">E</Shortcut>
         </MenuItem>
+        <MenuItem type="button" disabled title="Crawl now is not available yet">
+          <Image src={CrawlIcon} alt="" width={16} height={16} />
+          Crawl now
+        </MenuItem>
+        <MenuDivider />
+        <MenuItem
+          type="button"
+          onClick={() => {
+            menu.close();
+            menu.anchorRef.current?.focus();
+            if (source.isActive) onDeactivate(source);
+            else onReactivate(source);
+          }}
+        >
+          <Image src={PauseIcon} alt="" width={16} height={16} />
+          {source.isActive ? "Pause crawling" : "Resume crawling"}
+          <Shortcut aria-hidden="true">P</Shortcut>
+        </MenuItem>
+        <MenuDivider />
         <MenuItem
           type="button"
           $danger
           onClick={() => {
             menu.close();
-            menu.anchorRef.current?.focus();
-            onDeactivate(source);
+            onRemove();
           }}
         >
-          Deactivate
+          <Image src={RemoveIcon} alt="" width={16} height={16} />
+          Remove source
         </MenuItem>
       </Menu>
     </>
@@ -244,27 +334,27 @@ const Scroller = styled.div`
 
 const Table = styled.table`
   width: 100%;
-  min-width: 960px;
+  min-width: 1064px;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
 `;
 
 const cell = css`
-  padding: 0 12px;
+  padding: 0 8px;
 
   &:first-child {
-    padding-left: 20px;
+    padding-left: 8px;
   }
 
   &:last-child {
-    padding-right: 20px;
+    padding-right: 8px;
   }
 `;
 
 const Th = styled.th`
   ${cell}
-  height: 40px;
+  height: 31px;
   color: ${COLORS.mutedText};
   font-size: 13px;
   font-weight: 400;
@@ -273,11 +363,12 @@ const Th = styled.th`
   white-space: nowrap;
 `;
 
-// Cell content is block-level so rows keep Figma's 69px height.
+// Match the design’s compact 60px source rows.
 const Td = styled.td`
   ${cell}
-  padding-top: 14px;
-  padding-bottom: 14px;
+  height: 60px;
+  padding-top: 10px;
+  padding-bottom: 10px;
   border-bottom: 1px solid ${COLORS.divider};
   font-size: 14px;
   line-height: 20px;
@@ -287,6 +378,21 @@ const Td = styled.td`
 const Actions = styled.div`
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+`;
+
+const TryAgainButton = styled.button`
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1c4ab8;
+  font: inherit;
+  font-size: 13px;
+  line-height: 17px;
+  opacity: 0.55;
+  cursor: not-allowed;
 `;
 
 const ellipsis = css`
@@ -296,13 +402,90 @@ const ellipsis = css`
   white-space: nowrap;
 `;
 
-const SourceName = styled.p`
+const SourceName = styled.button`
   ${ellipsis}
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: ${COLORS.inkText};
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 18px;
   letter-spacing: -0.1px;
+  text-align: left;
+  cursor: pointer;
+  &:hover {
+    text-decoration: underline;
+  }
+`;
+
+const SourceIdentity = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+`;
+
+const SourceText = styled.div`
+  min-width: 0;
+  flex: 1;
+`;
+
+const ConfirmCell = styled(Td)`
+  padding-right: 8px !important;
+`;
+
+const InlineConfirm = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+`;
+const ConfirmText = styled.span`
+  overflow: hidden;
+  color: #18181b;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+const CancelRemove = styled.button`
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #52525b;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+`;
+const RemoveButton = styled.button`
+  flex: 0 0 auto;
+  min-width: 68px;
+  height: 24px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #d64b35;
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.55;
+  cursor: not-allowed;
+`;
+
+const UsageLink = styled(Link)`
+  color: #1c4ab8;
+  font-size: 13px;
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
 const SourceUrl = styled.a`
@@ -363,28 +546,35 @@ const MoreButton = styled.button`
 
 const Menu = styled.div`
   ${popoverSurface}
-  width: 220px;
-  padding: 6px;
-  border-radius: 12px;
-  box-shadow: 0 12px 16px rgba(0, 0, 0, 0.14);
+  width: 230px;
+  padding: 6px 0;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 1.5px rgba(0, 0, 0, 0.04),
+    0 8px 12px rgba(0, 0, 0, 0.08);
 
   &:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0;
   }
 `;
 
 const MenuItem = styled.button<{ $danger?: boolean }>`
-  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 7px 14px;
   border: none;
-  border-radius: 8px;
   background: none;
-  color: ${({ $danger }) => ($danger ? COLORS.flagCoral : COLORS.inkText)};
+  color: ${({ $danger }) => ($danger ? "#b42318" : "#18181b")};
   font: inherit;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 18px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 
   &:hover:not(:disabled),
@@ -394,9 +584,21 @@ const MenuItem = styled.button<{ $danger?: boolean }>`
   }
 
   &:disabled {
-    color: ${COLORS.mutedText};
+    opacity: 0.55;
     cursor: not-allowed;
   }
+`;
+
+const Shortcut = styled.span`
+  margin-left: auto;
+  color: #a1a1aa;
+  font-size: 13px;
+`;
+
+const MenuDivider = styled.div`
+  height: 1px;
+  margin: 6px 0;
+  background: #eeeef0;
 `;
 
 const VisuallyHidden = styled.span`
@@ -406,4 +608,19 @@ const VisuallyHidden = styled.span`
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+`;
+
+const StatusDot = styled.span<{ $status: CrawlHealth["status"] }>`
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: ${({ $status }) =>
+    $status === "healthy"
+      ? "#16a34a"
+      : $status === "failing"
+        ? "#dc2626"
+        : $status === "delayed"
+          ? "#d97706"
+          : COLORS.mutedText};
 `;

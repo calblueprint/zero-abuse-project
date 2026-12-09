@@ -82,8 +82,50 @@
     {
       "idx": 11,
       "version": "7",
-      "when": 1794973774009,
-      "tag": "0011_cache_processed_pages",
+      "when": 1796537494664,
+      "tag": "0011_add_source_crawl_outcome",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796538566856,
+      "tag": "0012_add_source_crawl_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796539240077,
+      "tag": "0013_add_pattern_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796596414358,
+      "tag": "0014_add_pattern_updated_at_and_low_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796796070076,
+      "tag": "0015_add_incident_archived_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796797876943,
+      "tag": "0016_add_pattern_views",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796838309438,
+      "tag": "0017_cache_processed_pages",
       "breakpoints": true
     }
   ]

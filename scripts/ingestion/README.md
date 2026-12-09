@@ -87,11 +87,12 @@ Irrelevant pages have a separate `irrelevant` status and count, with the
 assessment's reason. They never reach the database insert. The repository also
 rejects irrelevant results if called directly.
 
-`ingest_source()` updates `sources.last_crawled_at` to a timezone-aware UTC time
-after article processing finishes, even if all attempted pages failed or no
-articles were found. It means the source crawl attempt completed. A failed
-timestamp write is returned in `run_errors`, leaving page counts intact.
-`ingest_url()` never updates this source-wide timestamp. Invalid source IDs,
+`ingest_source()` records a UTC completion timestamp in `sources.last_crawled_at`
+after article processing finishes. It writes `sources.last_crawl_succeeded` in
+the same transaction as the run record in `source_crawl_runs`. A completed run
+succeeds if no pages failed, including when
+the crawl found no articles. A failed write is returned in `run_errors`, leaving
+page counts intact. `ingest_url()` leaves the source-wide fields alone. Invalid source IDs,
 missing sources/base URLs, inactive sources, invalid limits, and configuration
 errors raise before a completed crawl and do not advance the timestamp.
 
@@ -140,10 +141,8 @@ are reclassified or deleted.
 
 ## Persistence boundaries
 
-
-
-Apply the Drizzle `0010_item_locations` migration before deploying ingestion or
-library queries. Geography is written to `item_locations` in the same transaction
+Apply the Drizzle migrations through `0017_cache_processed_pages` before deploying
+this ingestion worker. Geography is written to `item_locations` in the same transaction
 as the item. Each row preserves raw JSON and the supported standardized fields;
 uncertain locations keep their resolution status. The original `geography`
 column remains intact for compatibility. Other classification lists still use
@@ -179,7 +178,7 @@ that locking convention; there is no new database uniqueness constraint.
 
 ## Processing cache
 
-Apply the new `0011_cache_processed_pages` migration with `pnpm db:migrate` before
+Apply the new `0017_cache_processed_pages` migration with `pnpm db:migrate` before
 using this version of ingestion. The migration creates a table with RLS enabled
 and no browser-client policies; use the existing trusted backend database connection.
 No tables are created automatically by the Python code.
@@ -228,8 +227,10 @@ No credentials are loaded, connections opened, or requests made on import.
 ## Offline verification
 
 ```bash
-python -B -m unittest tests.ingestion.test_ingestion tests.scraper.test_scraper tests.intelligence.test_intelligence_unit tests.intelligence.test_screening -v
+for suite in ingestion scraper intelligence; do
+  python -B -m unittest discover -s "tests/$suite" || exit
+done
 ```
 
 These tests use fixture HTTP responses, mocked intelligence extraction, and test
-repositories. They do not make provider calls or modify a live database.
+repositories. Live integration tests are skipped by default.

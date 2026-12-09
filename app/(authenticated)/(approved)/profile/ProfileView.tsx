@@ -1,20 +1,14 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
-import type { ProfileTab } from "./tabs";
-import { useId, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 import styled from "styled-components";
+import { signOut } from "@/actions/auth/actions";
 import { Card } from "@/components/AppShell";
-import { TabButton, TabRow } from "@/components/Tabs";
 import Toast, { useToast } from "@/components/Toast";
 import { getInitials } from "@/lib/utils";
-import { toSearchParams } from "@/lib/validation/search-params";
-import COLORS from "@/styles/colors";
 import AccessTab, { AccessTag } from "./AccessTab";
-import AiProcessingTab from "./AiProcessingTab";
 import DetailsTab from "./DetailsTab";
-import { parseProfileTab, PROFILE_TAB_LABELS, PROFILE_TABS } from "./tabs";
+import { QuietButton } from "./styles";
 
 export type ProfileDetails = {
   firstName: string;
@@ -33,193 +27,178 @@ type ProfileViewProps = {
   approvedBy: string | null;
 };
 
-const ARROW_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
-
 export default function ProfileView({
   profile,
   isAdmin,
   approvedAt,
   approvedBy,
 }: ProfileViewProps) {
-  const searchParams = useSearchParams();
-  const selected = parseProfileTab(toSearchParams(searchParams));
-  const id = useId();
-  const tabRefs = useRef<Partial<Record<ProfileTab, HTMLButtonElement>>>({});
+  const [editing, setEditing] = useState(false);
+  const editRef = useRef<HTMLButtonElement>(null);
   const { toast, showToast } = useToast();
-  const tabId = (tab: ProfileTab) => `${id}-${tab}-tab`;
-  const panelId = (tab: ProfileTab) => `${id}-${tab}-panel`;
 
-  const select = (tab: ProfileTab) => {
-    const params = new URLSearchParams(searchParams.toString());
-
-    if (tab === "details") {
-      params.delete("tab");
-    } else {
-      params.set("tab", tab);
-    }
-
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      query ? `?${query}` : window.location.pathname,
-    );
+  const finishEditing = () => {
+    setEditing(false);
+    editRef.current?.focus();
   };
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const count = PROFILE_TABS.length;
-    const current = PROFILE_TABS.indexOf(selected);
-    const index =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? count - 1
-          : event.key in ARROW_STEPS
-            ? (current + ARROW_STEPS[event.key] + count) % count
-            : null;
-
-    if (index === null) return;
-
-    event.preventDefault();
-    const tab = PROFILE_TABS[index];
-    select(tab);
-    tabRefs.current[tab]?.focus();
-  };
-
-  const panelProps = (tab: ProfileTab) => ({
-    role: "tabpanel",
-    id: panelId(tab),
-    "aria-labelledby": tabId(tab),
-    hidden: tab !== selected,
-  });
 
   return (
-    <ProfileCard>
-      <Title>Profile</Title>
-      <Identity>
+    <ProfileCard aria-label="Profile">
+      <Header>
         <Avatar aria-hidden="true">
           {getInitials(profile.firstName, profile.lastName)}
         </Avatar>
-        <IdentityText>
-          <NameLine>
+        <Identity>
+          <NameRow>
             <Name>
               {profile.firstName} {profile.lastName}
             </Name>
             <AccessTag isAdmin={isAdmin} />
-          </NameLine>
+          </NameRow>
           <Email>{profile.email}</Email>
-        </IdentityText>
-      </Identity>
-      <TabRow
-        role="tablist"
-        aria-label="Profile sections"
-        onKeyDown={handleTabKeyDown}
-      >
-        {PROFILE_TABS.map(tab => (
-          <TabButton
-            key={tab}
-            ref={element => {
-              if (element) tabRefs.current[tab] = element;
-            }}
-            type="button"
-            role="tab"
-            id={tabId(tab)}
-            aria-selected={tab === selected}
-            aria-controls={panelId(tab)}
-            tabIndex={tab === selected ? 0 : -1}
-            $selected={tab === selected}
-            onClick={() => select(tab)}
-          >
-            {PROFILE_TAB_LABELS[tab]}
-          </TabButton>
-        ))}
-      </TabRow>
-      {/* Panels stay mounted so an unsaved edit survives a tab switch. */}
-      <div {...panelProps("details")}>
-        <DetailsTab profile={profile} onNotice={showToast} />
-      </div>
-      <div {...panelProps("access")}>
+        </Identity>
+        <EditButton
+          ref={editRef}
+          type="button"
+          aria-pressed={editing}
+          onClick={() => setEditing(true)}
+        >
+          Edit
+        </EditButton>
+      </Header>
+      <Cards>
+        <DetailsTab
+          profile={profile}
+          editing={editing}
+          onFinishEditing={finishEditing}
+          onNotice={showToast}
+        />
         <AccessTab
           isAdmin={isAdmin}
-          organization={profile.organization}
           approvedAt={approvedAt}
           approvedBy={approvedBy}
         />
-      </div>
-      <div {...panelProps("ai-processing")}>
-        <AiProcessingTab isAdmin={isAdmin} />
-      </div>
+      </Cards>
+      <Footer>
+        <form action={signOut}>
+          <QuietButton type="submit">Sign out</QuietButton>
+        </form>
+      </Footer>
       <Toast toast={toast} />
     </ProfileCard>
   );
 }
 
 const ProfileCard = styled(Card)`
-  gap: 24px;
-  padding: 36px 48px 24px;
+  --profile-surface: #fff;
+  --profile-text: #18181b;
+  --profile-muted: #71717a;
+  --profile-error: #a12e2f;
+  --profile-secondary: #3f3f46;
+  --profile-line: #e7e7ea;
+  --profile-track: #f4f4f5;
+  --profile-input-line: #d4d4d8;
+  --profile-avatar: #e9d5ff;
+  --profile-avatar-text: #3f3f46;
+  --profile-tag: #d3e5ef;
+  --profile-tag-text: #183347;
+  --profile-action: #e7eefc;
+  --profile-action-text: #1c4ab8;
+  color-scheme: light;
+  gap: 20px;
+  padding: 72px 60px 100px;
+  background: var(--profile-surface);
+  color: var(--profile-text);
+  font-family: var(--font-profile), sans-serif;
 
+  @media (max-width: 1000px) {
+    padding: 40px 28px 100px;
+  }
   @media (max-width: 600px) {
-    padding: 28px 20px 24px;
+    padding: 28px 20px 110px;
   }
 `;
 
-const Title = styled.h1`
-  color: ${COLORS.inkText};
-  font-size: 34px;
-  font-weight: 400;
-  line-height: 42px;
-  letter-spacing: -0.4px;
-`;
-
-const Identity = styled.div`
+const Header = styled.header`
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
-`;
+  gap: 16px;
+  margin-bottom: 12px;
 
+  @media (max-width: 600px) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    > button {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+`;
 const Avatar = styled.div`
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 26px;
-  background: ${COLORS.surfaceChip};
-  color: ${COLORS.secondaryText};
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 24px;
-  letter-spacing: -0.15px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--profile-avatar);
+  color: var(--profile-avatar-text);
+  font-size: 22px;
+  font-weight: 600;
+  @media (max-width: 600px) {
+    width: 48px;
+    height: 48px;
+    font-size: 18px;
+  }
 `;
-
-const IdentityText = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+const Identity = styled.div`
+  flex: 1;
   min-width: 0;
 `;
-
-const NameLine = styled.div`
+const NameRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 `;
-
-const Name = styled.p`
-  color: ${COLORS.inkText};
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-  letter-spacing: -0.2px;
+const Name = styled.h1`
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 500;
   overflow-wrap: anywhere;
+  @media (max-width: 600px) {
+    font-size: 23px;
+  }
 `;
-
 const Email = styled.p`
-  color: ${COLORS.secondaryText};
-  font-size: 13px;
-  line-height: 18px;
+  margin-top: 4px;
+  color: var(--profile-muted);
+  font-size: 14px;
   overflow-wrap: anywhere;
+`;
+const EditButton = styled(QuietButton)`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  &[aria-pressed="true"] {
+    background: var(--profile-track);
+  }
+`;
+const Cards = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`;
+const Footer = styled.footer`
+  padding-top: 8px;
 `;

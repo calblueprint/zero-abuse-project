@@ -1,11 +1,15 @@
 import styled, { css } from "styled-components";
 import COLORS from "@/styles/colors";
 
-const buttonBase = css`
+const buttonLayout = css`
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+`;
+
+const buttonBase = css`
+  ${buttonLayout}
   border: 1px solid transparent;
   border-radius: 13px;
   font: inherit;
@@ -84,4 +88,100 @@ export const Tag = styled.span<{ $tint: string; $text: string }>`
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
+`;
+
+const atlasButtonBase = css`
+  ${buttonLayout}
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid ${COLORS.rdAccent};
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Busy: unavailable for now, but keeps focus (unlike disabled). */
+  &[aria-disabled="true"] {
+    cursor: progress;
+    opacity: 0.5;
+  }
+`;
+
+export const AtlasPrimaryButton = styled.button`
+  ${atlasButtonBase}
+  background: ${COLORS.rdActionTint};
+  color: ${COLORS.rdActionText};
+
+  &:hover:not(:disabled) {
+    background: #dbe6fb;
+  }
+`;
+
+export const AtlasQuietButton = styled.button`
+  ${atlasButtonBase}
+  background: ${COLORS.rdTintNeutral};
+  color: ${COLORS.rdTextInk};
+
+  &:hover:not(:disabled) {
+    background: ${COLORS.rdBorder};
+  }
+`;
+
+export const AtlasTextButton = styled.button`
+  ${atlasButtonBase}
+  padding: 4px 8px;
+  background: none;
+  color: ${COLORS.rdTextQuiet};
+
+  &:hover:not(:disabled) {
+    background: ${COLORS.rdTintNeutral};
+  }
+`;
+
+export const AtlasDangerButton = styled.button`
+  ${atlasButtonBase}
+  background: ${COLORS.atlasDanger};
+  color: #fff;
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: #c2412d;
+  }
+`;
+
+export const atlasFieldBox = css`
+  padding: 6px 10px;
+  border: 1px solid ${COLORS.rdBorderStrong};
+  border-radius: 8px;
+  background: ${COLORS.surface};
+  color: ${COLORS.rdTextInk};
+  font: inherit;
+  font-size: 13.5px;
+  line-height: normal;
+
+  &:hover {
+    border-color: ${COLORS.rdTextFaint};
+    background: ${COLORS.rdPanelRail};
+  }
+
+  &:focus,
+  &:focus-visible {
+    border-color: ${COLORS.atlasFocus};
+    outline: none;
+    box-shadow: 0 0 0 0.5px ${COLORS.atlasFocus};
+    background: ${COLORS.surface};
+  }
 `;

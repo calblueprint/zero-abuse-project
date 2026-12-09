@@ -2,10 +2,22 @@ export const SOURCE_TIERS = ["1", "2", "3"] as const;
 
 export type SourceTier = (typeof SOURCE_TIERS)[number];
 
+export const CREDIBILITY_LABELS: Record<SourceTier, string> = {
+  "1": "High",
+  "2": "Medium",
+  "3": "Low",
+};
+
+export function getCredibilityLabel(tier: string | null): string | null {
+  return tier !== null && (SOURCE_TIERS as readonly string[]).includes(tier)
+    ? CREDIBILITY_LABELS[tier as SourceTier]
+    : null;
+}
+
 export const TIER_DESCRIPTIONS: Record<SourceTier, string> = {
-  "1": "Official agencies and primary records, like NCMEC, FBI and DOJ.",
-  "2": "Major news outlets and established research groups.",
-  "3": "Everything else. ZAP trusts these sources the least.",
+  "1": "Official agencies, courts and law enforcement",
+  "2": "Established news and research",
+  "3": "Everything else",
 };
 
 export const SOURCE_TYPES = ["Agency", "News", "Research", "Platform"] as const;
@@ -21,7 +33,7 @@ export type SourceFields = {
 
 export type SourceFormState = {
   // Set once the source is saved; the dialog closes on it.
-  status?: "added" | "reactivated";
+  status?: "added" | "reactivated" | "updated";
   fields?: SourceFields;
   errors?: Partial<Record<keyof SourceFields, string>>;
   message?: string;
@@ -76,7 +88,7 @@ export function parseSourceFormData(formData: FormData): SourceParseResult {
   }
 
   if (!(SOURCE_TIERS as readonly string[]).includes(fields.tier)) {
-    errors.tier = "Choose a tier.";
+    errors.tier = "Choose a level.";
   }
 
   if (!(SOURCE_TYPES as readonly string[]).includes(fields.type)) {
