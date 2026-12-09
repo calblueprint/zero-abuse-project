@@ -27,6 +27,7 @@ class IngestionSummary:
     visited_urls: list[str] = field(default_factory=list)
     last_crawled_at_updated: bool = False
     run_errors: list[str] = field(default_factory=list)
+    diagnostics: list[dict] = field(default_factory=list)
 
     @property
     def saved(self) -> int:

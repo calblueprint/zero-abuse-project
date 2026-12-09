@@ -175,6 +175,7 @@ def fetch_page_result(
                     url=response.url or current_url,
                     html=_decode_html(body, content_type),
                     content_type=content_type,
+                    status_code=response.status_code,
                 )
     except requests.RequestException as exc:
         raise FetchError(f"Failed to fetch {url!r}: {exc}") from exc

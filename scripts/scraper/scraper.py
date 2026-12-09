@@ -33,5 +33,11 @@ def scrape_url(
     try:
         page = extract_page(fetched.html, fetched.url)
     except ExtractionError as exc:
-        return ScrapeResult(fetched.url, fetched.html, None, str(exc))
-    return ScrapeResult(fetched.url, fetched.html, page)
+        return ScrapeResult(
+            fetched.url, fetched.html, None, str(exc),
+            content_type=fetched.content_type, status_code=fetched.status_code,
+        )
+    return ScrapeResult(
+        fetched.url, fetched.html, page,
+        content_type=fetched.content_type, status_code=fetched.status_code,
+    )

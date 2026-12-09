@@ -1,22 +1,11 @@
 import json
-import os
-import re
 import sys
 
 from dotenv import load_dotenv
 
 from scripts.ingestion import ingest_source
 from scripts.ingestion.repository import PostgresRepository
-
-
-def safe_message(message):
-    """Keep credentials and embedded URLs out of public Actions logs."""
-    text = str(message)
-    for key in ("DATABASE_URL", "OPENAI_API_KEY"):
-        secret = os.getenv(key)
-        if secret:
-            text = text.replace(secret, "[REDACTED]")
-    return re.sub(r"https?://[^\s<>\"']+", "[URL omitted]", text)[:1000]
+from scripts.scraper.diagnostics import page_address, safe_message
 
 
 def main():
@@ -50,9 +39,13 @@ def main():
                 max_pages=20,
                 max_depth=1,
                 request_delay=1.0,
+                diagnostics=True,
             )
 
-            # Log counts without publishing article content or URLs.
+            for diagnostic in summary.diagnostics:
+                print(json.dumps({**diagnostic, **context}), flush=True)
+
+            # Log counts without publishing article content or full URLs.
             print(json.dumps({
                 "event": "crawl_completed",
                 **context,
@@ -68,6 +61,7 @@ def main():
                     print(json.dumps({
                         "event": "page_failed",
                         **context,
+                        "page": page_address(page.url),
                         "stage": page.stage,
                         "message": safe_message(page.message or "No error detail available."),
                     }), flush=True)
