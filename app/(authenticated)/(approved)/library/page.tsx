@@ -1,7 +1,6 @@
 import type { ItemLocation } from "@/lib/library/locations";
 import type { SearchParams } from "@/lib/validation/search-params";
 import { redirect } from "next/navigation";
-import DocumentUpload from "@/components/library/DocumentUpload";
 import LibraryView from "@/components/library/LibraryView";
 import {
   getAccidents,
@@ -74,9 +73,7 @@ export default async function LibraryPage({
         key={JSON.stringify(params)}
         view={view}
         totals={totals}
-        documentUpload={
-          user.isAdmin && documentUploadsEnabled() ? <DocumentUpload /> : null
-        }
+        canUploadPdf={user.isAdmin && documentUploadsEnabled()}
         rows={items.map(item =>
           toIncidentRow(
             item,

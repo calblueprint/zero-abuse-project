@@ -1,6 +1,8 @@
 # Temporary document imports
 
-Approved admins can import one PDF, TXT, DOCX, or EPUB from the intelligence library.
+Approved admins can import a PDF from Library → Incidents → New incident → Via PDF.
+The upload endpoint and parser also support TXT, DOCX, and EPUB. Via URL is a
+separate Library option and does not yet have an import workflow.
 Every successfully processed document produces one intel item, regardless of topic.
 Uploaded documents bypass relevance checking.
 
