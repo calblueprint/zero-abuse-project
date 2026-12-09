@@ -22,6 +22,8 @@ def main():
             SELECT source_id, name, collection_method
             FROM sources
             WHERE is_active = true
+              -- Upload and URL-import sources have nothing to crawl.
+              AND base_url IS NOT NULL
             ORDER BY source_id
             """
         ).fetchall()
