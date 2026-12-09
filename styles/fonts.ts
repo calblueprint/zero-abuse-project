@@ -13,4 +13,5 @@ export const dmSans = DM_Sans({
 export const onest = Onest({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
+  variable: "--font-atlas",
 });
