@@ -35,7 +35,6 @@ def main():
             summary = ingest_source(
                 source_id,
                 max_pages=20,
-                max_depth=1,
                 request_delay=1.0,
             )
 
@@ -44,6 +43,7 @@ def main():
                 "source_id": source_id,
                 "saved": summary.saved,
                 "skipped": summary.skipped,
+                "irrelevant": summary.irrelevant,
                 "failed": summary.failed,
                 "run_errors": summary.run_errors,
             }), flush=True)
