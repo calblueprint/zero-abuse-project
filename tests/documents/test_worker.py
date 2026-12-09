@@ -96,6 +96,28 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         self.process.assert_not_called()
 
+    def test_url_import_reaches_the_url_processor(self):
+        def post(body, token=SECRET):
+            request = urllib.request.Request(self.url, data=body, method="POST", headers={
+                "Authorization": f"Bearer {token}", "X-Import-Kind": "url"})
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    return response.status, json.loads(response.read())
+            except urllib.error.HTTPError as error:
+                return error.code, json.loads(error.read())
+
+        body = json.dumps({"url": "https://example.org/a", "uploaded_by": UPLOADER, "admin_only": False}).encode()
+        with patch("scripts.documents.url_cli.ingest_url_import",
+                   return_value={"status": "saved", "message": "Incident created.", "itemId": "url-item"}) as ingest:
+            self.assertEqual(post(body, token="wrong")[0], 401)
+            ingest.assert_not_called()
+            self.assertEqual(post(body), (200, {"status": "saved", "message": "Incident created.", "itemId": "url-item"}))
+            self.assertEqual(str(ingest.call_args.args[0].url), "https://example.org/a")
+            self.assertEqual(post(b"x" * 9000)[0], 413)
+            self.assertEqual(post(b"{}")[1]["status"], "failed")
+            self.assertEqual(ingest.call_count, 1)
+        self.process.assert_not_called()
+
     def test_processor_crash_returns_generic_failure(self):
         self.process.side_effect = RuntimeError("provider secret leaked in message")
         status, result = self.post()

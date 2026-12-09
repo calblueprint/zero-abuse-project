@@ -3,6 +3,7 @@ import { restrictedUploadsAvailable } from "@/db/queries/incident-access";
 import { requireAdmin } from "@/lib/auth/access";
 import {
   DocumentProcessingError,
+  importModelConfigured,
   processDocument,
 } from "@/lib/library/process-document";
 
@@ -17,8 +18,7 @@ export async function POST(request: Request) {
     return json({ message: "Forbidden" }, 403);
   }
   const user = await requireAdmin();
-  // Imports use the daily crawl's Gemini settings (CRAWL_INTEL_*).
-  if (!process.env.CRAWL_INTEL_API_KEY?.trim()) {
+  if (!importModelConfigured()) {
     return json(
       {
         status: "failed",
