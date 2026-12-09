@@ -96,6 +96,15 @@ page counts intact. `ingest_url()` leaves the source-wide fields alone. Invalid 
 missing sources/base URLs, inactive sources, invalid limits, and configuration
 errors raise before a completed crawl and do not advance the timestamp.
 
+## Per-page model deadline
+
+On a cache miss, screening and full assessment share a 30-second wall-clock
+budget, including provider retries and response parsing. The budget excludes
+crawling and database writes. A timed-out page is reported as failed and is not
+cached; the crawler continues and can retry the page if it rediscovers it later.
+Run synchronous ingestion on the main thread on macOS or Linux, without an
+active `ITIMER_REAL` timer.
+
 ## Short screening
 
 On a cache miss, `screen_article()` sends only the title (up to 256 characters),

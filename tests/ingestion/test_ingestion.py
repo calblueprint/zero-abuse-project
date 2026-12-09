@@ -1,9 +1,11 @@
 """Offline ingestion tests: no live database, provider, or website requests."""
 
 import json
+import signal
 import unittest
 from contextlib import contextmanager
 from datetime import timezone
+from time import sleep
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -86,6 +88,39 @@ class PipelineTests(unittest.TestCase):
         summary = ingest_source("source-id", **self.options)
         self.assertEqual((summary.saved, summary.irrelevant, summary.failed), (1, 1, 0))
         self.repository.save_intelligence.assert_called_once_with("source-id", extraction(relevant))
+
+    @patch("scripts.ingestion.pipeline.PAGE_ASSESSMENT_TIMEOUT_SECONDS", 0.2)
+    @patch("scripts.ingestion.pipeline.crawl_site")
+    @patch("scripts.ingestion.pipeline.extract_intelligence")
+    def test_model_deadline_leaves_page_uncached_and_continues(self, extract, crawl):
+        slow, fast = article("slow"), article("fast")
+        crawl.return_value = CrawlResult("https://example.com", pages=[slow, fast])
+        handler = signal.getsignal(signal.SIGALRM)
+
+        def screen(page, **kwargs):
+            if page == slow:
+                sleep(0.05)
+            return self.screen.return_value
+
+        def assess(page, **kwargs):
+            if page == slow:
+                remaining, _ = signal.getitimer(signal.ITIMER_REAL)
+                self.assertLess(remaining, 0.18)  # Screening used part of the same deadline.
+                sleep(1)
+            return extraction(page)
+
+        self.screen.side_effect = screen
+        extract.side_effect = assess
+        summary = ingest_source("source-id", **self.options)
+        self.assertEqual((summary.saved, summary.failed), (1, 1))
+        self.assertEqual(summary.pages[0].stage, "intelligence")
+        self.assertIn("exceeded 0.2s", summary.pages[0].message)
+        self.repository.save_intelligence.assert_called_once_with("source-id", extraction(fast))
+        self.repository.record_processing.assert_called_once()
+        self.assertEqual(self.repository.record_processing.call_args.args[0], str(fast.url))
+        self.assertFalse(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0.0, 0.0))
+        self.assertEqual(signal.getsignal(signal.SIGALRM), handler)
 
     @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=ExtractionError("Missing relevance decision"))
     @patch("scripts.ingestion.pipeline.scrape_url")

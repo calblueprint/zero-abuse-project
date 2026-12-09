@@ -2,6 +2,7 @@
 
 import logging
 import os
+import signal
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 
@@ -16,6 +17,29 @@ from .models import IngestionSummary, PageOutcome, ProcessedPage
 from .repository import PostgresRepository, Repository
 
 logger = logging.getLogger(__name__)
+PAGE_ASSESSMENT_TIMEOUT_SECONDS = 30.0
+
+
+class _PageAssessmentTimedOut(BaseException):
+    """Escape the model client's retry handlers; caught at the page boundary."""
+
+
+@contextmanager
+def _assessment_deadline():
+    """Bound synchronous model work in the POSIX main-thread ingestion runner."""
+    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
+        raise RuntimeError("Page assessment requires an unused real-time timer.")
+
+    def expire(_signum, _frame):
+        raise _PageAssessmentTimedOut()
+
+    previous_handler = signal.signal(signal.SIGALRM, expire)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, PAGE_ASSESSMENT_TIMEOUT_SECONDS)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
 
 
 @contextmanager
@@ -67,23 +91,25 @@ def process_article(
             if repository.article_exists(url):
                 return PageOutcome(url, "skipped", stage, "Unchanged article already processed.")
         stage = "screening"
-        try:
-            screening = screen_article(
-                article, client=client,
-                model=screening_model if screening_model is not None else model,
-            )
-        except ExtractionError:
-            # A failed/invalid preview must never discard potentially useful text.
-            logger.debug("Screening failed; continuing to full assessment", exc_info=True)
-        else:
-            if screening.decision == "irrelevant":
-                stage = "cache_save"
-                repository.record_processing(url, ProcessedPage(
-                    fingerprint, configuration, "irrelevant", screening.reason,
-                ))
-                return PageOutcome(url, "irrelevant", "screening", screening.reason)
-        stage = "intelligence"
-        result = extract_intelligence(article, client=client, model=model)
+        with _assessment_deadline():
+            try:
+                screening = screen_article(
+                    article, client=client,
+                    model=screening_model if screening_model is not None else model,
+                )
+            except ExtractionError:
+                # A failed/invalid preview must never discard potentially useful text.
+                logger.debug("Screening failed; continuing to full assessment", exc_info=True)
+                screening = None
+            if screening is None or screening.decision != "irrelevant":
+                stage = "intelligence"
+                result = extract_intelligence(article, client=client, model=model)
+        if screening is not None and screening.decision == "irrelevant":
+            stage = "cache_save"
+            repository.record_processing(url, ProcessedPage(
+                fingerprint, configuration, "irrelevant", screening.reason,
+            ))
+            return PageOutcome(url, "irrelevant", "screening", screening.reason)
         processed = ProcessedPage(
             fingerprint, configuration, result.relevance, result.relevance_reason,
         )
@@ -104,6 +130,11 @@ def process_article(
         if item_id is None:
             return PageOutcome(url, "skipped", stage, message or "Article already saved.")
         return PageOutcome(url, "saved", stage, message, item_id=item_id)
+    except _PageAssessmentTimedOut:
+        return PageOutcome(
+            url, "failed", stage,
+            f"Model assessment exceeded {PAGE_ASSESSMENT_TIMEOUT_SECONDS:g}s; will retry if rediscovered.",
+        )
     except Exception as exc:
         return _failure(url, stage, exc)
 

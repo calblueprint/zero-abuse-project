@@ -4,11 +4,12 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
+from instructor.core.exceptions import IncompleteOutputException
 from pydantic import ValidationError
 
 from scripts.ingestion import ingest_url
 from scripts.intelligence.extractor import ExtractionError
-from scripts.intelligence.models import ScreeningDecision
+from scripts.intelligence.models import ExtractedIntelligenceAssessment, ScreeningDecision
 from scripts.intelligence.screening import PREVIEW_LIMITS, screen_article
 from scripts.models import Article
 from scripts.scraper.models import ScrapeResult
@@ -116,6 +117,26 @@ class ScreeningTests(unittest.TestCase):
         summary, repository = self.ingest(["{", json.dumps(valid_assessment())])
         self.assertEqual((summary.saved, summary.failed), (1, 0))
         self.assertEqual(len(self.requests), 2)
+        repository.save_intelligence.assert_called_once()
+
+    def test_truncated_screen_falls_through_to_full_assessment(self):
+        client = Mock()
+        client.chat.completions.create.side_effect = [
+            IncompleteOutputException(),
+            ExtractedIntelligenceAssessment.model_validate(valid_assessment()),
+        ]
+        repository = Mock()
+        repository.get_processed_page.return_value = None
+        repository.article_exists.return_value = False
+        repository.save_intelligence.return_value = "item-id"
+        with patch("scripts.ingestion.pipeline.scrape_url", return_value=ScrapeResult(
+            str(self.article.url), "html", self.article,
+        )):
+            summary = ingest_url(
+                str(self.article.url), "source-id", repository=repository, client=client,
+            )
+        self.assertEqual((summary.saved, summary.failed), (1, 0))
+        self.assertEqual(client.chat.completions.create.call_count, 2)
         repository.save_intelligence.assert_called_once()
 
     def test_screen_acceptance_does_not_bypass_full_relevance_gate(self):

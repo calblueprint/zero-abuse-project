@@ -2,7 +2,9 @@ import logging
 from typing import TypeVar
 
 import instructor
-from instructor.core.exceptions import InstructorRetryException, ResponseParsingError
+from instructor.core.exceptions import (
+    IncompleteOutputException, InstructorRetryException, ResponseParsingError,
+)
 from openai import APIError, OpenAI, RateLimitError
 from pydantic import BaseModel, ValidationError
 
@@ -186,6 +188,7 @@ def _request_structured(
             )
             break
         except (
+            IncompleteOutputException,
             InstructorRetryException,
             APIError,
             ValidationError,
