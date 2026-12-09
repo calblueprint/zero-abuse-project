@@ -37,6 +37,7 @@ export async function recordPatternVisit(patternId: string): Promise<void> {
     (await recordRecentlyAccessed(patternId, "pattern"))
   ) {
     revalidatePath("/");
+    revalidatePath("/library");
   }
 }
 

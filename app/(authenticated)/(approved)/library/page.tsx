@@ -26,7 +26,7 @@ export default async function LibraryPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireApprovedUser();
+  const user = await requireApprovedUser();
   const params = await searchParams;
   // Patterns used to open here; keep old links working.
   if (isUuid(params.pattern)) {
@@ -37,12 +37,15 @@ export default async function LibraryPage({
       ? "incidents"
       : "patterns";
   const filters = parseIntelligenceFilters(params);
-  const through =
-    toIsoTimestamp(getValues(params, "through")[0] ?? null) ?? undefined;
-  const since = through
-    ? (toIsoTimestamp(getValues(params, "since")[0] ?? null) ?? undefined)
-    : undefined;
+  const unviewed = getValues(params, "unviewed")[0] === "1";
   const now = new Date();
+  const through = unviewed
+    ? now.toISOString()
+    : (toIsoTimestamp(getValues(params, "through")[0] ?? null) ?? undefined);
+  const since =
+    !unviewed && through
+      ? (toIsoTimestamp(getValues(params, "since")[0] ?? null) ?? undefined)
+      : undefined;
   const libraryTotals = Promise.all([
     getActivePatternCount(),
     getIncidentCount(),
@@ -86,7 +89,11 @@ export default async function LibraryPage({
   }
 
   const [patterns, totals] = await Promise.all([
-    getEmergingPatterns({ since, through }),
+    getEmergingPatterns({
+      since,
+      through,
+      unviewedFor: unviewed ? user.userId : undefined,
+    }),
     libraryTotals,
   ]);
 
