@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/document_worker.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{node_modules/**,.next/**,.git/**,.venv/**,app/**,components/**,lib/**,db/**,drizzle/**,styles/**,assets/**,public/**,actions/**,tests/**,**/test_*.py,**/*.png,**/*.md}"
+    }
+  }
+}
