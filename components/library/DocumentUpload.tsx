@@ -75,7 +75,7 @@ export default function DocumentUpload({ onStart }: { onStart: () => void }) {
   );
 }
 
-const Fields = styled.fieldset`
+export const Fields = styled.fieldset`
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -84,7 +84,7 @@ const Fields = styled.fieldset`
   border: 0;
 `;
 
-const Field = styled.label`
+export const Field = styled.label`
   display: grid;
   gap: 5px;
   color: ${COLORS.rdTextInk};
@@ -92,23 +92,23 @@ const Field = styled.label`
   font-weight: 500;
 `;
 
-const Input = styled.input`
+export const Input = styled.input`
   ${atlasFieldBox}
   min-width: 0;
 `;
 
-const Help = styled.p`
+export const Help = styled.p`
   color: ${COLORS.rdTextSubtle};
   font-size: 13px;
 `;
 
-const Actions = styled.div`
+export const Actions = styled.div`
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 `;
 
-const VisibilityOption = styled.label`
+export const VisibilityOption = styled.label`
   display: flex;
   gap: 8px;
   align-items: flex-start;
@@ -129,7 +129,7 @@ const VisibilityOption = styled.label`
   }
 `;
 
-const Status = styled(Help)`
+export const Status = styled(Help)`
   &:not(:empty) {
     margin-top: 8px;
   }
