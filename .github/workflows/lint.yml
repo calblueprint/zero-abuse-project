@@ -85,7 +85,7 @@ jobs:
         env:
           OPENAI_API_KEY: ''
         run: |
-          python -m unittest tests.documents.test_documents tests.documents.test_persistence
+          python -m unittest tests.documents.test_documents tests.documents.test_persistence tests.documents.test_worker
           for suite in ingestion scraper intelligence; do
             python -m unittest discover -s "tests/$suite" || exit 1
           done

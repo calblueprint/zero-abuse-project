@@ -128,18 +128,26 @@ def apply_resource_limits():
         resource.setrlimit(resource_id, (limit, limit))
 
 
+def process(data, filename, metadata_json):
+    """One JSON-safe result for the CLI and the hosted worker alike."""
+    try:
+        metadata = DocumentMetadata.model_validate_json(metadata_json)
+        return ingest_document(data, filename, metadata)
+    except DocumentError as exc:
+        return {"status": "failed", "message": str(exc)}
+    except Exception:
+        # Never log source contents, provider exceptions, or file bytes.
+        return {"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}
+
+
 def main():
     try:
         apply_resource_limits()
         data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        metadata = DocumentMetadata.model_validate_json(sys.argv[2])
-        result = ingest_document(data, sys.argv[1], metadata)
-        print(json.dumps(result))
-    except DocumentError as exc:
-        print(json.dumps({"status": "failed", "message": str(exc)}))
+        result = process(data, sys.argv[1], sys.argv[2])
     except Exception:
-        # Never log source contents, provider exceptions, or file bytes.
-        print(json.dumps({"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}))
+        result = {"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
