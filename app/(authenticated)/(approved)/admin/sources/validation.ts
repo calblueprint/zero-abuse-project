@@ -15,9 +15,9 @@ export function getCredibilityLabel(tier: string | null): string | null {
 }
 
 export const TIER_DESCRIPTIONS: Record<SourceTier, string> = {
-  "1": "Official agencies, courts and law enforcement",
-  "2": "Established news and research",
-  "3": "Everything else",
+  "1": "Agencies, courts, research, platforms",
+  "2": "Trusted field organizations, task forces and experts",
+  "3": "News, newsletters, blogs, social media",
 };
 
 export const SOURCE_TYPES = ["Agency", "News", "Research", "Platform"] as const;
