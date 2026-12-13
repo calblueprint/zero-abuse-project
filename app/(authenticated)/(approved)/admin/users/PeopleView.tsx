@@ -381,10 +381,36 @@ export default function PeopleView({
       },
     );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The queries the field has asked for, newest last. Only a query from
+  // somewhere else (Back, a link) is written into the field, so results
+  // arriving for earlier keystrokes never replace what is being typed.
+  const asked = useRef([view.q]);
+  useEffect(() => {
+    if (!asked.current.includes(view.q)) {
+      if (searchRef.current) searchRef.current.value = view.q;
+      asked.current = [view.q];
+    } else if (asked.current.at(-1) === view.q) {
+      asked.current = [view.q];
+    }
+  }, [view.q]);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
+
+  // Searching replaces the history entry, as it does on Sources, so Back
+  // doesn't step through every keystroke.
+  const search = (value: string) => {
+    const q = value.trim();
+    clearTimeout(searchTimer.current);
+    if (q === asked.current.at(-1)) return;
+    asked.current.push(q);
+    guard(() => router.replace(href({ q }), { scroll: false }));
+  };
+
   const submitSearch = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const q = new FormData(event.currentTarget).get("q");
-    navigate(href({ q: typeof q === "string" ? q : "" }));
+    search(typeof q === "string" ? q : "");
   };
 
   const filtered = Boolean(view.q.trim() || view.access.length);
@@ -399,12 +425,20 @@ export default function PeopleView({
         <SearchForm onSubmit={submitSearch} role="search">
           <Image src={SearchIcon} alt="" width={18} height={18} />
           <input
-            key={view.q}
+            ref={searchRef}
             aria-label="Search people"
             defaultValue={view.q}
             name="q"
             placeholder="Search by name, email or organization"
             type="search"
+            // Filter while typing, after a short pause. Emptying the field
+            // shows everyone again at once.
+            onChange={event => {
+              const { value } = event.target;
+              clearTimeout(searchTimer.current);
+              if (!value.trim()) search("");
+              else searchTimer.current = setTimeout(() => search(value), 250);
+            }}
           />
         </SearchForm>
         <AccessFilters
