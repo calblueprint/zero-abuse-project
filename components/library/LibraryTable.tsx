@@ -1,8 +1,15 @@
 "use client";
 
-import type { LibraryRow, LibrarySection, TagTone } from "@/lib/library/rows";
+import type {
+  LibraryRow,
+  LibrarySection,
+  LibrarySort,
+  LibrarySortKey,
+  TagTone,
+} from "@/lib/library/rows";
 import Link from "next/link";
 import styled, { css } from "styled-components";
+import SortHeader from "@/components/SortHeader";
 import COLORS from "@/styles/colors";
 import OpenSourceForm from "./OpenSourceForm";
 import { BookmarkIcon } from "./styles";
@@ -16,22 +23,33 @@ export default function LibraryTable({
   view,
   rows,
   emptyMessage,
+  sort,
+  onSort,
 }: {
   view: LibrarySection;
   rows: LibraryRow[];
   emptyMessage: string;
+  sort: LibrarySort;
+  onSort: (column: LibrarySortKey) => void;
 }) {
   const [detailLabel, tagLabel, dateLabel] = COLUMN_LABELS[view];
+  const header = (column: LibrarySortKey, label: string) => (
+    <SortHeader
+      label={label}
+      direction={sort.sort === column ? sort.dir : null}
+      onSort={() => onSort(column)}
+    />
+  );
 
   if (rows.length === 0) return <Empty>{emptyMessage}</Empty>;
 
   return (
     <div>
-      <ColumnLabels aria-hidden>
-        <NameCell />
-        <DetailCell>{detailLabel}</DetailCell>
-        <TagCell>{tagLabel}</TagCell>
-        <DateCell>{dateLabel}</DateCell>
+      <ColumnLabels>
+        <NameCell>{header("title", "Title")}</NameCell>
+        <DetailCell>{header("detail", detailLabel)}</DetailCell>
+        <TagCell>{header("tag", tagLabel)}</TagCell>
+        <DateCell>{header("date", dateLabel)}</DateCell>
       </ColumnLabels>
       <List>
         {rows.map(row => (

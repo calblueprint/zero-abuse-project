@@ -14,7 +14,11 @@ import {
 import { getSavedGroups } from "@/db/queries/saved-groups";
 import { requireApprovedUser } from "@/lib/auth/access";
 import { parseFilters, parseIntelligenceFilters } from "@/lib/library/filters";
-import { toIncidentRow, toPatternRow } from "@/lib/library/rows";
+import {
+  parseLibrarySort,
+  toIncidentRow,
+  toPatternRow,
+} from "@/lib/library/rows";
 import { toIsoTimestamp } from "@/lib/utils";
 import { getValues } from "@/lib/validation/search-params";
 import { isUuid } from "@/lib/validation/uuid";
@@ -82,7 +86,7 @@ export default async function LibraryPage({
           ),
         )}
         initialSearch={filters.search}
-        initialSort={filters.sort}
+        initialSort={parseLibrarySort(params, view)}
         initialFilters={parseFilters(params, view)}
         now={now.toISOString()}
       />
@@ -106,7 +110,7 @@ export default async function LibraryPage({
       rows={patterns.map(pattern => toPatternRow(pattern, now))}
       newPatternsOnly={Boolean(through)}
       initialSearch={filters.search}
-      initialSort={filters.sort}
+      initialSort={parseLibrarySort(params, view)}
       initialFilters={parseFilters(params, view)}
       now={now.toISOString()}
     />

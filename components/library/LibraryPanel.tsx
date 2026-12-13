@@ -1,10 +1,13 @@
 "use client";
 
 import type { FilterCategory, LibraryFilters } from "@/lib/library/filters";
-import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
+import type {
+  LibraryRow,
+  LibrarySection,
+  LibrarySort,
+} from "@/lib/library/rows";
 import { useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
-import SelectMenu from "@/components/SelectMenu";
 import {
   activeCategories,
   CATEGORY_LABELS,
@@ -12,13 +15,17 @@ import {
   describeNoResults,
   emptyFilters,
   filterChips,
-  intelligenceSortOptions,
   matchesFilters,
   mostLimitingCategory,
   writeFilterParams,
 } from "@/lib/library/filters";
 import { buildLocationTree } from "@/lib/library/locations";
-import { matchesSearch } from "@/lib/library/rows";
+import {
+  compareLibraryRows,
+  LIBRARY_SORT_DIRS,
+  matchesSearch,
+} from "@/lib/library/rows";
+import { nextSort } from "@/lib/validation/search-params";
 import COLORS from "@/styles/colors";
 import { FilterChips, NoResults } from "./FilterControls";
 import FilterPanel from "./FilterPanel";
@@ -27,19 +34,8 @@ import LibraryStatusTabs from "./LibraryStatusTabs";
 import LibraryTable from "./LibraryTable";
 
 type Tab = "all" | "new" | "confirmed" | "saved" | "archived";
-const supportingItemsSort = "Most supporting accidents";
-type Sort =
-  (typeof intelligenceSortOptions)[number] | typeof supportingItemsSort;
 
 const PAGE_SIZE = 10;
-const SORT_OPTIONS = intelligenceSortOptions.map(value => ({
-  value,
-  label: value,
-}));
-const PATTERN_SORT_OPTIONS = [
-  ...SORT_OPTIONS,
-  { value: supportingItemsSort, label: supportingItemsSort },
-];
 
 const NOUNS: Record<LibrarySection, { one: string; many: string }> = {
   patterns: { one: "pattern", many: "patterns" },
@@ -68,7 +64,7 @@ export default function LibraryPanel({
   rows: LibraryRow[];
   initialFilters: LibraryFilters;
   initialSearch: string;
-  initialSort: Sort;
+  initialSort: LibrarySort;
   onSearchOtherView: (query: string) => void;
   /** ISO time the server rendered at, so date filters agree on both sides. */
   now: string;
@@ -86,9 +82,12 @@ export default function LibraryPanel({
     writeFilterParams(url.searchParams, filters, view);
     if (search) url.searchParams.set("q", search);
     else url.searchParams.delete("q");
-    if (sort === "Most recent" || sort === supportingItemsSort)
-      url.searchParams.delete("sort");
-    else url.searchParams.set("sort", sort);
+    // Newest first is the default, so it stays out of the address.
+    if (sort.sort === "date") url.searchParams.delete("sort");
+    else url.searchParams.set("sort", sort.sort);
+    if (sort.dir === LIBRARY_SORT_DIRS[view][sort.sort])
+      url.searchParams.delete("dir");
+    else url.searchParams.set("dir", sort.dir);
     if (url.href !== window.location.href) {
       window.history.replaceState(null, "", url);
     }
@@ -134,17 +133,7 @@ export default function LibraryPanel({
   );
   const visibleRows = useMemo(() => {
     const matches = searchedRows.filter(row => inTab(row, tab));
-    const direction = sort === "Oldest" ? 1 : -1;
-    return matches.sort((a, b) => {
-      if (sort === "Title") return a.title.localeCompare(b.title);
-      if (sort === supportingItemsSort) {
-        return (b.supportingItemCount ?? 0) - (a.supportingItemCount ?? 0);
-      }
-      if (!a.sortDate || !b.sortDate) {
-        return a.sortDate ? -1 : b.sortDate ? 1 : 0;
-      }
-      return a.sortDate.localeCompare(b.sortDate) * direction;
-    });
+    return matches.sort((a, b) => compareLibraryRows(a, b, sort));
   }, [searchedRows, tab, sort]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
@@ -208,20 +197,6 @@ export default function LibraryPanel({
             countFor={countFor}
             locationTree={locationTree}
           />
-          <SortSlot>
-            <SelectMenu
-              variant="pill"
-              pillLabel="Sort"
-              options={
-                view === "patterns" ? PATTERN_SORT_OPTIONS : SORT_OPTIONS
-              }
-              value={sort}
-              onChange={value => {
-                setSort(value as Sort);
-                resetView();
-              }}
-            />
-          </SortSlot>
         </Toolbar>
         {search.trim() && (
           <SearchElsewhere
@@ -271,6 +246,11 @@ export default function LibraryPanel({
           <LibraryTable
             view={view}
             rows={pageRows}
+            sort={sort}
+            onSort={column => {
+              setSort(nextSort(sort, column, LIBRARY_SORT_DIRS[view][column]));
+              resetView();
+            }}
             emptyMessage={
               search.trim()
                 ? `No ${noun.many} match “${search.trim()}”.`
@@ -321,27 +301,6 @@ const Toolbar = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-`;
-
-const SortSlot = styled.div`
-  display: flex;
-  flex: none;
-
-  > button {
-    height: 40px;
-    padding: 0 14px;
-    border-color: ${COLORS.rdBorder};
-    background: ${COLORS.surface};
-    font-family: inherit;
-
-    > span:first-child {
-      color: ${COLORS.rdTextSecondary};
-    }
-
-    > span:nth-child(2) {
-      color: ${COLORS.rdTextInk};
-    }
-  }
 `;
 
 const Results = styled.div`

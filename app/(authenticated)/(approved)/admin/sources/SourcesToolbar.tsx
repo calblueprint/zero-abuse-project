@@ -1,6 +1,6 @@
 "use client";
 
-import type { SourceSort, SourceView } from "./view";
+import type { SourceView } from "./view";
 import { useState } from "react";
 import Image from "next/image";
 import styled from "styled-components";
@@ -8,12 +8,11 @@ import CheckedIcon from "@/assets/icons/check.svg";
 import RemoveIcon from "@/assets/icons/close.svg";
 import SearchIcon from "@/assets/icons/search.svg";
 import AtlasIcon from "@/components/AtlasIcon";
-import SelectMenu from "@/components/SelectMenu";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import { popoverSurface } from "@/styles/popover";
 import { CREDIBILITY_LABELS, SOURCE_TIERS, SOURCE_TYPES } from "./validation";
-import { SORT_LABELS, SOURCE_SORTS, SOURCE_STATUSES } from "./view";
+import { SOURCE_STATUSES } from "./view";
 
 type Filters = Pick<SourceView, "tiers" | "types" | "statuses">;
 
@@ -28,11 +27,6 @@ const statusLabel = (status: SourceView["statuses"][number]) =>
   status === "not-crawled"
     ? "Not crawled yet"
     : status[0].toUpperCase() + status.slice(1);
-
-const SORT_OPTIONS = SOURCE_SORTS.map(sort => ({
-  value: sort,
-  label: SORT_LABELS[sort],
-}));
 
 export default function SourcesToolbar({
   view,
@@ -66,14 +60,6 @@ export default function SourcesToolbar({
           }}
           onApply={onChange}
           countWith={countWith}
-        />
-
-        <SelectMenu
-          variant="pill"
-          pillLabel="Sort"
-          options={SORT_OPTIONS}
-          value={view.sort}
-          onChange={sort => onChange({ sort: sort as SourceSort })}
         />
       </Toolbar>
       {(view.statuses.length > 0 ||

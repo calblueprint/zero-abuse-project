@@ -15,6 +15,7 @@ import people from "@/assets/icons/people.svg";
 import search from "@/assets/icons/search.svg";
 import sidebar from "@/assets/icons/sidebar-toggle.svg";
 import sliders from "@/assets/icons/sliders.svg";
+import sort from "@/assets/icons/sort.svg";
 import statusDot from "@/assets/icons/status-dot.svg";
 
 const icons = {
@@ -39,6 +40,7 @@ const icons = {
   "search-large": search,
   sidebar,
   sliders,
+  sort,
   "status-dot": statusDot,
 };
 

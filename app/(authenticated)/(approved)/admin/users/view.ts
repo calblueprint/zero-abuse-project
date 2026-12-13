@@ -1,6 +1,13 @@
-import type { SearchParams } from "@/lib/validation/search-params";
+import type {
+  SearchParams,
+  SortDirection,
+} from "@/lib/validation/search-params";
 import { validateEmail } from "@/lib/validation/email";
-import { getAllowedValues, getValues } from "@/lib/validation/search-params";
+import {
+  getAllowedValues,
+  getValues,
+  SORT_DIRECTIONS,
+} from "@/lib/validation/search-params";
 
 export type PersonRecord = {
   userId: string;
@@ -50,13 +57,21 @@ export const PEOPLE_TABS = [
 
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 
-export const PEOPLE_SORTS = ["name", "joined"] as const;
+export const PEOPLE_SORTS = [
+  "name",
+  "organization",
+  "access",
+  "joined",
+] as const;
 
 export type PeopleSort = (typeof PEOPLE_SORTS)[number];
 
-export const SORT_LABELS: Record<PeopleSort, string> = {
-  name: "Name",
-  joined: "Date joined",
+// The order a column starts in when it is first clicked.
+export const SORT_DEFAULT_DIRS: Record<PeopleSort, SortDirection> = {
+  name: "asc",
+  organization: "asc",
+  access: "asc",
+  joined: "desc",
 };
 
 export const PAGE_SIZE = 25;
@@ -80,6 +95,7 @@ export type PeopleView = {
   q: string;
   access: AccessStatus[];
   sort: PeopleSort;
+  dir: SortDirection;
   page: number;
 };
 
@@ -127,11 +143,17 @@ export function parsePeopleView(params: SearchParams): PeopleView {
     value.split(",").map(item => item.trim()),
   );
 
+  const sort =
+    getAllowedValues(params, "sort", PEOPLE_SORTS)[0] ?? DEFAULT_SORT;
+
   return {
     tab: getAllowedValues(params, "tab", PEOPLE_TABS)[0] ?? DEFAULT_TAB,
     q: getValues(params, "q")[0] ?? "",
     access: ACCESS_STATUSES.filter(status => access.includes(status)),
-    sort: getAllowedValues(params, "sort", PEOPLE_SORTS)[0] ?? DEFAULT_SORT,
+    sort,
+    dir:
+      getAllowedValues(params, "dir", SORT_DIRECTIONS)[0] ??
+      SORT_DEFAULT_DIRS[sort],
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };
 }
@@ -152,6 +174,7 @@ export function peopleQuery(
   if (q) params.set("q", q);
   if (next.access.length) params.set("access", next.access.join(","));
   if (next.sort !== DEFAULT_SORT) params.set("sort", next.sort);
+  if (next.dir !== SORT_DEFAULT_DIRS[next.sort]) params.set("dir", next.dir);
   if (next.page > 1) params.set("page", String(next.page));
 
   const query = params.toString();
@@ -178,6 +201,18 @@ const byDateDesc = (tab: PeopleTab) => (a: PersonRecord, b: PersonRecord) => {
   const bTime = bDate ? Date.parse(bDate) : -Infinity;
   return bTime - aTime || byName(a, b);
 };
+
+// People without an organization go after those with one.
+const byOrganization = (a: PersonRecord, b: PersonRecord) =>
+  (a.organization?.trim() || "\uffff").localeCompare(
+    b.organization?.trim() || "\uffff",
+    "en",
+    { sensitivity: "base" },
+  ) || byName(a, b);
+
+const byAccess = (a: PersonRecord, b: PersonRecord) =>
+  ACCESS_STATUSES.indexOf(accessStatus(a)) -
+    ACCESS_STATUSES.indexOf(accessStatus(b)) || byName(a, b);
 
 function matchesQuery(person: PersonRecord, query: string) {
   if (!query) return true;
@@ -222,10 +257,17 @@ export function applyPeopleView(people: PersonRecord[], view: PeopleView) {
     );
   });
 
+  // Each comparator is in its column's default order.
+  const comparator = {
+    name: byName,
+    organization: byOrganization,
+    access: byAccess,
+    joined: byDateDesc(view.tab === "invited" ? "invited" : "all"),
+  }[view.sort];
   const sorted = matches.sort(
-    view.sort === "name"
-      ? byName
-      : byDateDesc(view.tab === "invited" ? "invited" : "all"),
+    view.dir === SORT_DEFAULT_DIRS[view.sort]
+      ? comparator
+      : (a, b) => comparator(b, a),
   );
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(view.page, pageCount);

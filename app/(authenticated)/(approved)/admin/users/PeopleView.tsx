@@ -20,8 +20,10 @@ import styled from "styled-components";
 import CloseIcon from "@/assets/icons/close.svg";
 import SearchIcon from "@/assets/icons/search.svg";
 import { Card } from "@/components/AppShell";
+import SortHeader from "@/components/SortHeader";
 import { TabButton, TabRow } from "@/components/Tabs";
 import Toast, { useToast } from "@/components/Toast";
+import { nextSort } from "@/lib/validation/search-params";
 import COLORS from "@/styles/colors";
 import { AtlasQuietButton } from "@/styles/controls";
 import { onest } from "@/styles/fonts";
@@ -41,7 +43,6 @@ import {
 } from "./actions";
 import InvitePanel from "./InvitePanel";
 import InvitePerson from "./InvitePerson";
-import PeopleSortDropdown from "./PeopleSortDropdown";
 import PersonAvatar from "./PersonAvatar";
 import PersonPanel from "./PersonPanel";
 import PersonRow from "./PersonRow";
@@ -51,6 +52,7 @@ import {
   displayName,
   PEOPLE_NOTICES,
   peopleQuery,
+  SORT_DEFAULT_DIRS,
 } from "./view";
 
 const TABS: { tab: PeopleTab; label: string }[] = [
@@ -410,7 +412,6 @@ export default function PeopleView({
           navigate={navigate}
           view={view}
         />
-        <PeopleSortDropdown navigate={navigate} view={view} />
       </Toolbar>
       {view.access.length > 0 && (
         <Chips aria-label="Applied filters">
@@ -492,11 +493,27 @@ export default function PeopleView({
         {rows.length > 0 ? (
           <ListScroll>
             <List aria-label="People">
-              <ColumnLabels aria-hidden="true">
-                <span />
-                <span>Organization</span>
-                <span>Access</span>
-                <span>{DATE_LABELS[view.tab]}</span>
+              <ColumnLabels>
+                {(
+                  [
+                    ["name", "Name"],
+                    ["organization", "Organization"],
+                    ["access", "Access"],
+                    ["joined", DATE_LABELS[view.tab]],
+                  ] as const
+                ).map(([sort, label]) => (
+                  <span key={sort}>
+                    <SortHeader
+                      label={label}
+                      direction={view.sort === sort ? view.dir : null}
+                      onSort={() =>
+                        navigate(
+                          href(nextSort(view, sort, SORT_DEFAULT_DIRS[sort])),
+                        )
+                      }
+                    />
+                  </span>
+                ))}
                 <span />
               </ColumnLabels>
               {rows.map(person => (

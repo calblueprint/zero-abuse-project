@@ -1,10 +1,11 @@
 "use client";
 
+import type { LibraryFilters } from "@/lib/library/filters";
 import type {
-  IntelligenceFilters,
-  LibraryFilters,
-} from "@/lib/library/filters";
-import type { LibraryRow, LibrarySection } from "@/lib/library/rows";
+  LibraryRow,
+  LibrarySection,
+  LibrarySort,
+} from "@/lib/library/rows";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,7 +48,7 @@ export default function LibraryView({
   newPatternsOnly?: boolean;
   canUploadPdf?: boolean;
   initialSearch: string;
-  initialSort: IntelligenceFilters["sort"];
+  initialSort: LibrarySort;
   initialFilters: LibraryFilters;
   now: string;
 }) {
