@@ -11,7 +11,7 @@ import EmptySearchIcon from "@/assets/icons/empty-search.svg";
 import { Card } from "@/components/AppShell";
 import Modal from "@/components/Modal";
 import Toast, { useToast } from "@/components/Toast";
-import { toSearchParams } from "@/lib/validation/search-params";
+import { nextSort, toSearchParams } from "@/lib/validation/search-params";
 import COLORS from "@/styles/colors";
 import { PrimaryButton, SecondaryButton, TextButton } from "@/styles/controls";
 import { deactivateSource, reactivateSource } from "./actions";
@@ -24,6 +24,7 @@ import {
   applySourceView,
   countSourceView,
   parseSourceView,
+  SORT_DEFAULT_DIRS,
   toQueryString,
 } from "./view";
 
@@ -279,6 +280,11 @@ export default function SourcesView({
           onReactivate={source => changeStatus(source, reactivateSource)}
           onView={setDetails}
           onEdit={setEditing}
+          sort={view.sort}
+          dir={view.dir}
+          onSort={sort =>
+            updateView(nextSort(view, sort, SORT_DEFAULT_DIRS[sort]))
+          }
         />
       ) : (
         emptyState()

@@ -1,6 +1,13 @@
-import type { SearchParams } from "@/lib/validation/search-params";
+import type {
+  SearchParams,
+  SortDirection,
+} from "@/lib/validation/search-params";
 import type { SourceTier, SourceType } from "./validation";
-import { getAllowedValues, getValues } from "@/lib/validation/search-params";
+import {
+  getAllowedValues,
+  getValues,
+  SORT_DIRECTIONS,
+} from "@/lib/validation/search-params";
 import { SOURCE_TIERS, SOURCE_TYPES } from "./validation";
 
 type BaseSourceRecord = {
@@ -15,6 +22,7 @@ type BaseSourceRecord = {
   lastCrawledAt: string | null;
   lastCrawlSucceeded: boolean | null;
   addedAt: string | null;
+  usageCount?: number;
 };
 
 export type SourceRecord = BaseSourceRecord & {
@@ -35,28 +43,33 @@ export const PAGE_SIZE = 9;
 
 export type SourceTab = (typeof SOURCE_TABS)[number];
 
+// One per sortable column. "status" puts sources with problems first.
 export const SOURCE_SORTS = [
-  "problems-first",
-  "last-crawled",
+  "status",
   "name",
+  "type",
   "tier",
-  "added",
+  "used",
+  "last-crawled",
 ] as const;
 
 export type SourceSort = (typeof SOURCE_SORTS)[number];
 
-export const SORT_LABELS: Record<SourceSort, string> = {
-  "problems-first": "Problems first",
-  "last-crawled": "Last crawled",
-  name: "Name",
-  tier: "Credibility",
-  added: "Recently added",
+// The order a column starts in when it is first clicked.
+export const SORT_DEFAULT_DIRS: Record<SourceSort, SortDirection> = {
+  status: "asc",
+  name: "asc",
+  type: "asc",
+  tier: "asc",
+  used: "desc",
+  "last-crawled": "desc",
 };
 
 export type SourceView = {
   q: string;
   tab: SourceTab;
   sort: SourceSort;
+  dir: SortDirection;
   tiers: SourceTier[];
   types: SourceType[];
   statuses: SourceStatus[];
@@ -64,13 +77,19 @@ export type SourceView = {
 };
 
 const DEFAULT_TAB: SourceTab = "all";
-const DEFAULT_SORT: SourceSort = "problems-first";
+const DEFAULT_SORT: SourceSort = "status";
 
 export function parseSourceView(params: SearchParams): SourceView {
+  const sort =
+    getAllowedValues(params, "sort", SOURCE_SORTS)[0] ?? DEFAULT_SORT;
+
   return {
     q: getValues(params, "q")[0] ?? "",
     tab: getAllowedValues(params, "tab", SOURCE_TABS)[0] ?? DEFAULT_TAB,
-    sort: getAllowedValues(params, "sort", SOURCE_SORTS)[0] ?? DEFAULT_SORT,
+    sort,
+    dir:
+      getAllowedValues(params, "dir", SORT_DIRECTIONS)[0] ??
+      SORT_DEFAULT_DIRS[sort],
     tiers: getAllowedValues(params, "tier", SOURCE_TIERS),
     types: getAllowedValues(params, "type", SOURCE_TYPES),
     statuses: getAllowedValues(params, "status", SOURCE_STATUSES),
@@ -89,6 +108,7 @@ export function toQueryString(view: SourceView): string {
   if (q) params.set("q", q);
   if (view.tab !== DEFAULT_TAB) params.set("tab", view.tab);
   if (view.sort !== DEFAULT_SORT) params.set("sort", view.sort);
+  if (view.dir !== SORT_DEFAULT_DIRS[view.sort]) params.set("dir", view.dir);
   SOURCE_TIERS.filter(tier => view.tiers.includes(tier)).forEach(tier =>
     params.append("tier", tier),
   );
@@ -199,14 +219,19 @@ const tierRank = (source: BaseSourceRecord) => {
   return index === -1 ? SOURCE_TIERS.length : index;
 };
 
+// Each comparator is in its column's default order.
 const comparators: Record<
-  Exclude<SourceSort, "problems-first">,
+  Exclude<SourceSort, "status">,
   (a: BaseSourceRecord, b: BaseSourceRecord) => number
 > = {
   "last-crawled": byDateDesc("lastCrawledAt"),
   name: byName,
+  // Sources without a type go after those with one.
+  type: (a, b) =>
+    (a.type ?? "\uffff").localeCompare(b.type ?? "\uffff", "en") ||
+    byName(a, b),
   tier: (a, b) => tierRank(a) - tierRank(b) || byName(a, b),
-  added: byDateDesc("addedAt"),
+  used: (a, b) => (b.usageCount ?? 0) - (a.usageCount ?? 0) || byName(a, b),
 };
 
 // Search (name or URL; a pasted URL matches too) plus the Tier/Type filters.
@@ -260,26 +285,30 @@ export function applySourceView<T extends BaseSourceRecord>(
       matched.filter(source => matchesTab[tab](source, now)).length,
     ]),
   ) as Record<SourceTab, number>;
+  const comparator =
+    view.sort === "status"
+      ? (a: BaseSourceRecord, b: BaseSourceRecord) => {
+          const rank = (source: BaseSourceRecord) => {
+            const status = getCrawlHealth(source, now).status;
+            return status === "failing"
+              ? 0
+              : status === "delayed"
+                ? 1
+                : status === "not-crawled"
+                  ? 2
+                  : status === "paused"
+                    ? 4
+                    : 3;
+          };
+          return rank(a) - rank(b) || byName(a, b);
+        }
+      : comparators[view.sort];
   const rows = matched
     .filter(source => matchesTab[view.tab](source, now))
     .sort(
-      view.sort === "problems-first"
-        ? (a, b) => {
-            const rank = (source: BaseSourceRecord) => {
-              const status = getCrawlHealth(source, now).status;
-              return status === "failing"
-                ? 0
-                : status === "delayed"
-                  ? 1
-                  : status === "not-crawled"
-                    ? 2
-                    : status === "paused"
-                      ? 4
-                      : 3;
-            };
-            return rank(a) - rank(b) || byName(a, b);
-          }
-        : comparators[view.sort],
+      view.dir === SORT_DEFAULT_DIRS[view.sort]
+        ? comparator
+        : (a, b) => comparator(b, a),
     );
 
   const total = rows.length;

@@ -1,7 +1,8 @@
 "use client";
 
+import type { SortDirection } from "@/lib/validation/search-params";
 import type { KeyboardEvent } from "react";
-import type { CrawlHealth, SourceRecord } from "./view";
+import type { CrawlHealth, SourceRecord, SourceSort } from "./view";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import PauseIcon from "@/assets/icons/source-pause.svg";
 import RemoveIcon from "@/assets/icons/source-remove.svg";
 import ViewIcon from "@/assets/icons/source-view.svg";
 import LocalDate from "@/components/LocalDate";
+import SortHeader from "@/components/SortHeader";
 import SourceIcon from "@/components/SourceIcon";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
@@ -31,7 +33,19 @@ type SourcesTableProps = {
   onReactivate: (source: SourceRecord) => void;
   onView: (source: SourceRecord) => void;
   onEdit: (source: SourceRecord) => void;
+  sort: SourceSort;
+  dir: SortDirection;
+  onSort: (sort: SourceSort) => void;
 };
+
+const COLUMNS: [SourceSort, string][] = [
+  ["name", "Source"],
+  ["type", "Type"],
+  ["tier", "Credibility"],
+  ["used", "Used in"],
+  ["status", "Status"],
+  ["last-crawled", "Last crawled"],
+];
 
 export default function SourcesTable({
   isAdmin,
@@ -42,6 +56,9 @@ export default function SourcesTable({
   onReactivate,
   onView,
   onEdit,
+  sort,
+  dir,
+  onSort,
 }: SourcesTableProps) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   return (
@@ -58,16 +75,34 @@ export default function SourcesTable({
         </colgroup>
         <thead>
           <tr>
-            <Th scope="col">
-              <VisuallyHidden>Source</VisuallyHidden>
-            </Th>
-            <Th scope="col">Type</Th>
-            <Th scope="col">
-              <CredibilityPopover />
-            </Th>
-            <Th scope="col">Used in</Th>
-            <Th scope="col">Status</Th>
-            <Th scope="col">Last crawled</Th>
+            {COLUMNS.map(([column, label]) => {
+              const header = (
+                <SortHeader
+                  label={label}
+                  direction={sort === column ? dir : null}
+                  onSort={() => onSort(column)}
+                />
+              );
+              return (
+                <Th
+                  key={column}
+                  scope="col"
+                  aria-sort={
+                    sort !== column
+                      ? undefined
+                      : dir === "asc"
+                        ? "ascending"
+                        : "descending"
+                  }
+                >
+                  {column === "tier" ? (
+                    <CredibilityPopover heading={header} />
+                  ) : (
+                    header
+                  )}
+                </Th>
+              );
+            })}
             <Th scope="col">
               <VisuallyHidden>Actions</VisuallyHidden>
             </Th>

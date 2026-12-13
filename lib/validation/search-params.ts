@@ -26,3 +26,18 @@ export const toSearchParams = (params: URLSearchParams): SearchParams =>
   Object.fromEntries(
     [...new Set(params.keys())].map(key => [key, params.getAll(key)]),
   );
+
+export const SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
+// Clicking the sorted column reverses it; another column starts in its own
+// natural order.
+export const nextSort = <Sort extends string>(
+  current: { sort: Sort; dir: SortDirection },
+  sort: Sort,
+  defaultDir: SortDirection,
+): { sort: Sort; dir: SortDirection } => ({
+  sort,
+  dir:
+    current.sort !== sort ? defaultDir : current.dir === "asc" ? "desc" : "asc",
+});

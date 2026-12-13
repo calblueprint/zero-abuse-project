@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import styled from "styled-components";
 import InfoIcon from "@/assets/icons/info.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
@@ -15,8 +16,11 @@ const explanations = {
 
 export default function CredibilityPopover({
   triggerLabel,
+  heading = "Credibility",
 }: {
   triggerLabel?: string;
+  /** Shown before the info button, such as the column's sort control. */
+  heading?: ReactNode;
 } = {}) {
   const popover = useAnchoredPopover({ offset: 10 });
   const titleId = `${popover.id}-title`;
@@ -24,7 +28,7 @@ export default function CredibilityPopover({
   return (
     <>
       <Heading>
-        {!triggerLabel && "Credibility"}
+        {!triggerLabel && heading}
         <InfoButton
           {...popover.anchorProps}
           $text={Boolean(triggerLabel)}

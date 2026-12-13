@@ -1,13 +1,22 @@
 import type { Accident } from "@/db/queries/library";
 import type { EmergingPattern } from "@/lib/library/pattern-filters";
+import type {
+  SearchParams,
+  SortDirection,
+} from "../validation/search-params.ts";
 import type { ItemLocation, LocationNode } from "./locations.ts";
+import {
+  getAllowedValues,
+  getValues,
+  SORT_DIRECTIONS,
+} from "../validation/search-params.ts";
 import {
   formatIntelType,
   parseClassificationLabels,
 } from "./format-intel-type.ts";
 import { incidentSearchFields } from "./incident-search.ts";
 import { locationPath } from "./locations.ts";
-import { patternSearchValues } from "./pattern-filters.ts";
+import { patternSearchValues, priorityOptions } from "./pattern-filters.ts";
 
 export type LibrarySection = "patterns" | "incidents";
 export type TagTone = "high" | "moderate" | "low" | "neutral";
@@ -32,6 +41,7 @@ export type LibraryRow = {
   href: string;
   searchValues: string[];
   supportingItemCount?: number;
+  sourceCount?: number;
   reviewStatus?: EmergingPattern["reviewStatus"];
   detail: { primary: string; secondary: string };
   tag: { label: string; tone: TagTone };
@@ -42,6 +52,69 @@ export type LibraryRow = {
   archived: boolean;
   facets: RowFacets;
 };
+
+// One per column: the title, the detail and tag columns, and the date.
+export const LIBRARY_SORTS = ["title", "detail", "tag", "date"] as const;
+export type LibrarySortKey = (typeof LIBRARY_SORTS)[number];
+export type LibrarySort = { sort: LibrarySortKey; dir: SortDirection };
+
+// The order a column starts in when it is first clicked.
+export const LIBRARY_SORT_DIRS: Record<
+  LibrarySection,
+  Record<LibrarySortKey, SortDirection>
+> = {
+  patterns: { title: "asc", detail: "desc", tag: "desc", date: "desc" },
+  incidents: { title: "asc", detail: "asc", tag: "desc", date: "desc" },
+};
+
+export function parseLibrarySort(
+  params: SearchParams,
+  view: LibrarySection,
+): LibrarySort {
+  const dirs = LIBRARY_SORT_DIRS[view];
+  const value = getValues(params, "sort")[0];
+  // Links saved while sorting was a menu.
+  if (value === "Oldest") return { sort: "date", dir: "asc" };
+  if (value === "Title") return { sort: "title", dir: "asc" };
+
+  const sort = LIBRARY_SORTS.find(key => key === value) ?? "date";
+  return {
+    sort,
+    dir: getAllowedValues(params, "dir", SORT_DIRECTIONS)[0] ?? dirs[sort],
+  };
+}
+
+const compareTitles = (a: LibraryRow, b: LibraryRow) =>
+  a.title.localeCompare(b.title);
+
+// priorityOptions lists the highest priority first.
+const priorityRank = (row: LibraryRow) =>
+  -(priorityOptions as readonly string[]).indexOf(row.facets.priority ?? "");
+
+export function compareLibraryRows(
+  a: LibraryRow,
+  b: LibraryRow,
+  { sort, dir }: LibrarySort,
+): number {
+  const sign = dir === "asc" ? 1 : -1;
+  if (sort === "date") {
+    // Rows without a date stay last in either order.
+    if (!a.sortDate || !b.sortDate) return a.sortDate ? -1 : b.sortDate ? 1 : 0;
+    return a.sortDate.localeCompare(b.sortDate) * sign;
+  }
+
+  const order =
+    sort === "title"
+      ? compareTitles(a, b)
+      : a.kind === "pattern"
+        ? sort === "tag"
+          ? priorityRank(a) - priorityRank(b)
+          : (a.supportingItemCount ?? 0) - (b.supportingItemCount ?? 0)
+        : sort === "tag"
+          ? (a.sourceCount ?? 0) - (b.sourceCount ?? 0)
+          : a.detail.primary.localeCompare(b.detail.primary);
+  return order * sign || compareTitles(a, b);
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEW_INCIDENT_WINDOW_DAYS = 7;
@@ -146,6 +219,8 @@ export function toIncidentRow(
   saved = false,
 ): LibraryRow {
   const updated = parseDate(item.updatedAt);
+  // One source per incident until multi-source incidents land.
+  const sourceCount = 1;
   return {
     id: item.itemId,
     kind: "incident",
@@ -162,7 +237,8 @@ export function toIncidentRow(
         : item.sourceName,
       secondary: item.sourceUrl ? item.sourceName : "",
     },
-    tag: { label: "1 source", tone: "neutral" },
+    sourceCount,
+    tag: { label: plural(sourceCount, "source"), tone: "neutral" },
     date: formatShortDate(item.publishedAt) ?? "No date",
     sortDate: item.publishedAt,
     isNew:
