@@ -219,8 +219,8 @@ export function toIncidentRow(
   saved = false,
 ): LibraryRow {
   const updated = parseDate(item.updatedAt);
-  // One source per incident until multi-source incidents land.
-  const sourceCount = 1;
+  // An upload with no link still counts as its own source.
+  const sourceCount = Math.max(item.sourceCount, 1);
   return {
     id: item.itemId,
     kind: "incident",

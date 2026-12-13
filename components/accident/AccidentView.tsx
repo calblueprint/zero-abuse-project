@@ -6,14 +6,16 @@ import type {
   IncidentRef,
   SourceDocument,
 } from "@/lib/library/incidents";
-import { useEffect, useTransition } from "react";
+import type { FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import styled, { css } from "styled-components";
 import {
   findPatterns,
   recordAccidentVisit,
+  removeIncidentSource,
   setIncidentArchived,
   setIncidentPatterns,
   updateIncident,
@@ -58,8 +60,9 @@ import {
 import { sourceDomain } from "@/lib/library/rows";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import COLORS from "@/styles/colors";
+import { atlasFieldBox, AtlasQuietButton } from "@/styles/controls";
 
-const COMING_SOON = "Coming soon";
+const ADD_FAILED = "Couldn’t add this source. Try again.";
 
 const ago = (iso: string | null, nowIso: string) => {
   if (!iso) return null;
@@ -89,9 +92,14 @@ export default function AccidentView({
   isAdmin: boolean;
   now: string;
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { toast, showToast, holdToast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [adding, setAdding] = useState(false);
+  // The link or file being read, shown on a card until it is attached.
+  const [reading, setReading] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const edit = useEditMode({
     initial: {
       title: incident.title,
@@ -162,6 +170,74 @@ export default function AccidentView({
       `${window.location.pathname}${query ? `?${query}` : ""}`,
     );
   }, [documentId, document, isPending]);
+
+  // Both kinds go through the import routes, which attach to this incident
+  // when they are given its id.
+  const addSource = async (label: string, request: () => Promise<Response>) => {
+    setReading(label);
+    try {
+      const response = await request();
+      const result = response.redirected ? null : await response.json();
+      if (response.ok && result?.status === "saved") {
+        setAdding(false);
+        showToast("Source added");
+        router.refresh();
+      } else {
+        showToast(
+          typeof result?.message === "string" ? result.message : ADD_FAILED,
+        );
+      }
+    } catch {
+      showToast(ADD_FAILED);
+    } finally {
+      setReading(null);
+    }
+  };
+
+  const addLink = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const url = String(new FormData(form).get("url") ?? "").trim();
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(url);
+    } catch {}
+    if (
+      !parsed ||
+      !["http:", "https:"].includes(parsed.protocol) ||
+      parsed.username ||
+      parsed.password ||
+      url.length > 2048
+    ) {
+      showToast("Enter an HTTP or HTTPS link.");
+      return;
+    }
+    form.reset();
+    void addSource(sourceDomain(url, url), () =>
+      fetch("/intelligence/import-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, itemId: incident.id }),
+      }),
+    );
+  };
+
+  const addFile = (file: File) => {
+    const data = new FormData();
+    data.set("file", file);
+    data.set("itemId", incident.id);
+    data.set("sourceUrl", "");
+    data.set("publishedDate", "");
+    void addSource(file.name, () =>
+      fetch("/intelligence/upload", { method: "POST", body: data }),
+    );
+  };
+
+  const removeSource = (id: string) =>
+    startTransition(async () => {
+      const result = await removeIncidentSource(incident.id, id);
+      showToast(result.ok ? "Source removed" : result.message);
+    });
 
   const changePatterns = (add: string[], remove: string[]) =>
     startTransition(async () => {
@@ -299,7 +375,7 @@ export default function AccidentView({
               <Site>
                 <SourceIcon
                   domain={sourceDomain(source.url, source.url)}
-                  name={source.publisher}
+                  name={source.uploaded ? "PDF" : source.publisher}
                   size={16}
                 />
                 {source.format === "pdf"
@@ -312,12 +388,52 @@ export default function AccidentView({
               <CardMeta>{cardLine(source, now) || "Source"}</CardMeta>
             </SourceCard>
           ))}
-          {isAdmin && (
-            <AddCard title={COMING_SOON} type="button">
+          {reading !== null && (
+            <ReadingCard role="status">
+              <Site>{reading}</Site>
+              <Reading>Reading…</Reading>
+            </ReadingCard>
+          )}
+          {isAdmin && !adding && (
+            <AddCard onClick={() => setAdding(true)} type="button">
               + Add source
             </AddCard>
           )}
         </Cards>
+        {isAdmin && adding && (
+          <AddRow onSubmit={addLink}>
+            <LinkInput
+              autoFocus
+              aria-label="Source link"
+              disabled={reading !== null}
+              maxLength={2048}
+              name="url"
+              placeholder="Paste a link"
+              type="url"
+              onKeyDown={event => {
+                if (event.key === "Escape") setAdding(false);
+              }}
+            />
+            <AtlasQuietButton
+              disabled={reading !== null}
+              onClick={() => fileInput.current?.click()}
+              type="button"
+            >
+              Upload PDF
+            </AtlasQuietButton>
+            <input
+              ref={fileInput}
+              accept="application/pdf,.pdf"
+              hidden
+              type="file"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) addFile(file);
+              }}
+            />
+          </AddRow>
+        )}
       </section>
       <Space $height={24} />
       {edit.editing ? (
@@ -435,11 +551,13 @@ export default function AccidentView({
       </section>
       {document && (
         <SourcePanel
+          busy={isPending}
           document={document}
           evidenceUses={evidenceUses}
           incident={incident}
           nowIso={now}
           onClose={closePanel}
+          onRemove={isAdmin ? () => removeSource(document.id) : undefined}
         />
       )}
       {edit.editing && (
@@ -532,6 +650,40 @@ const CardTitle = styled.span`
 const CardMeta = styled.span`
   color: ${COLORS.rdTextSubtle};
   font-size: 12.5px;
+`;
+
+const ReadingCard = styled.div`
+  ${cardBase}
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  max-width: 340px;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  background: ${COLORS.atlasPanel};
+`;
+
+const Reading = styled.span`
+  color: ${COLORS.rdActionText};
+  font-size: 14px;
+  font-weight: 500;
+`;
+
+const AddRow = styled.form`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+`;
+
+const LinkInput = styled.input`
+  ${atlasFieldBox}
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border-radius: 999px;
+  padding: 0 14px;
 `;
 
 const AddCard = styled.button`

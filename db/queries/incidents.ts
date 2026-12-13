@@ -9,7 +9,7 @@ import type { ItemLocation } from "@/lib/library/locations";
 import type { PatternPriority } from "@/lib/library/pattern-filters";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accidents, patterns, sources } from "@/db/schema";
+import { accidents, itemArticles, patterns, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import {
   credibilityFromTier,
@@ -72,6 +72,67 @@ async function getPatternsContaining(itemIds: string[]) {
   }));
 }
 
+// Articles attached to an incident, oldest first. Ones still awaiting review
+// or replaced by a newer version are not its sources.
+const attachedStatuses = [
+  "new_item",
+  "source_updated",
+  "duplicate_content",
+  "matched",
+] as const;
+
+async function getAttachedSources(itemIds: string[]) {
+  const rows = await db
+    .select({
+      id: itemArticles.articleId,
+      itemId: itemArticles.itemId,
+      url: itemArticles.url,
+      title: itemArticles.title,
+      publishedAt: itemArticles.publishedAt,
+      addedAt: itemArticles.createdAt,
+      // Sources added by hand keep no article text.
+      removable: sql<boolean>`${itemArticles.articleText} = ''`,
+      publisher: sources.name,
+      siteType: sources.type,
+      tier: sources.tier,
+    })
+    .from(itemArticles)
+    .leftJoin(sources, eq(itemArticles.sourceId, sources.sourceId))
+    .where(
+      and(
+        inArray(itemArticles.itemId, itemIds),
+        inArray(itemArticles.matchStatus, attachedStatuses),
+      ),
+    )
+    .orderBy(asc(itemArticles.createdAt));
+
+  const byItem = new Map<string, SourceDocument[]>();
+  for (const row of rows) {
+    if (!row.itemId) continue;
+    const uploaded = row.url.startsWith("upload:");
+    // "Imported links" and "Uploaded documents" hold what has no publisher.
+    const shared = row.siteType === "document";
+    byItem.set(row.itemId, [
+      ...(byItem.get(row.itemId) ?? []),
+      {
+        id: row.id,
+        itemId: row.itemId,
+        url: row.url,
+        title: row.title?.trim() || null,
+        docType: shared ? null : row.siteType,
+        format: uploaded || /\.pdf$/i.test(row.url) ? "pdf" : "web",
+        publishedAt: iso(row.publishedAt),
+        addedAt: iso(row.addedAt),
+        publisher: shared ? null : row.publisher,
+        credibility: shared ? null : credibilityFromTier(row.tier),
+        uploaded,
+        removable: row.removable,
+      },
+    ]);
+  }
+  return byItem;
+}
+
 // Everything the incident pages and panels show, for a set of incidents.
 export async function getIncidentDetails(
   itemIds: string[],
@@ -79,7 +140,7 @@ export async function getIncidentDetails(
   if (!itemIds.length) return [];
 
   const visible = await incidentVisibility();
-  const [rows, locations, containing] = await Promise.all([
+  const [rows, locations, containing, attached] = await Promise.all([
     db
       .select({
         id: accidents.itemId,
@@ -102,10 +163,17 @@ export async function getIncidentDetails(
       .where(and(inArray(accidents.itemId, itemIds), visible)),
     getLocations(itemIds),
     getPatternsContaining(itemIds),
+    getAttachedSources(itemIds),
   ]);
 
   return rows.map(row => {
     const placed = locations.get(row.id) ?? [];
+    // The incident's own source comes first; an attached copy of it is left out.
+    const others = (attached.get(row.id) ?? []).filter(
+      (source, index, all) =>
+        source.url !== row.sourceUrl &&
+        all.findIndex(other => other.url === source.url) === index,
+    );
     return {
       id: row.id,
       title: row.title?.trim() || "Untitled incident",
@@ -120,23 +188,27 @@ export async function getIncidentDetails(
       adminOnly: row.adminOnly,
       editedAt: iso(row.editedAt),
       updatedAt: iso(row.editedAt ?? row.addedAt),
-      // One source per incident until multi-source incidents land.
-      sources: row.sourceUrl
-        ? [
-            {
-              id: row.id,
-              itemId: row.id,
-              url: row.sourceUrl,
-              title: row.title?.trim() || null,
-              docType: row.siteType,
-              format: /\.pdf$/i.test(row.sourceUrl) ? "pdf" : "web",
-              publishedAt: iso(row.publishedAt),
-              addedAt: iso(row.addedAt),
-              publisher: row.publisher,
-              credibility: credibilityFromTier(row.tier),
-            } satisfies SourceDocument,
-          ]
-        : [],
+      sources: [
+        ...(row.sourceUrl
+          ? [
+              {
+                id: row.id,
+                itemId: row.id,
+                url: row.sourceUrl,
+                title: row.title?.trim() || null,
+                docType: row.siteType,
+                format: /\.pdf$/i.test(row.sourceUrl) ? "pdf" : "web",
+                publishedAt: iso(row.publishedAt),
+                addedAt: iso(row.addedAt),
+                publisher: row.publisher,
+                credibility: credibilityFromTier(row.tier),
+                uploaded: false,
+                removable: false,
+              } satisfies SourceDocument,
+            ]
+          : []),
+        ...others,
+      ],
       patterns: row.adminOnly
         ? []
         : containing
@@ -163,10 +235,31 @@ export async function getEvidenceUses(
     .from(accidents)
     .where(and(inArray(accidents.sourceUrl, urls), await incidentVisibility()));
 
+  // Incidents that carry the link as an attached source.
+  rows.push(
+    ...(await db
+      .select({
+        url: itemArticles.url,
+        id: accidents.itemId,
+        title: accidents.title,
+        intelType: accidents.intelType,
+        publishedAt: accidents.publishedAt,
+      })
+      .from(itemArticles)
+      .innerJoin(accidents, eq(itemArticles.itemId, accidents.itemId))
+      .where(
+        and(
+          inArray(itemArticles.url, urls),
+          inArray(itemArticles.matchStatus, attachedStatuses),
+          await incidentVisibility(),
+        ),
+      )),
+  );
+
   const locations = await getLocations([...new Set(rows.map(row => row.id))]);
   const uses: Record<string, IncidentRef[]> = {};
   for (const row of rows) {
-    if (!row.url) continue;
+    if (!row.url || uses[row.url]?.some(use => use.id === row.id)) continue;
     (uses[row.url] ??= []).push({
       id: row.id,
       title: row.title?.trim() || "Untitled incident",

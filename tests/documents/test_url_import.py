@@ -25,7 +25,8 @@ from scripts.documents.safe_fetch import (
     UnsafeDestinationError, UrlImportError, fetch_article_html, is_public_address,
     parse_target, resolve_public,
 )
-from scripts.documents.url_cli import UrlImportRequest, ingest_url_import
+from scripts.documents.cli import DocumentMetadata, ingest_document
+from scripts.documents.url_cli import UrlImportRequest, attach_url_source, ingest_url_import
 from scripts.ingestion.repository import IMPORTED_LINKS_SOURCE_ID, UPLOADED_DOCUMENTS_SOURCE_ID, PostgresRepository
 from scripts.intelligence.models import IntelligenceItem
 from scripts.scraper.models import FetchedPage
@@ -375,6 +376,65 @@ class UrlImportPersistenceTests(unittest.TestCase):
                         f'{{"url": "https://a.example.org/", "uploaded_by": "{UPLOADER}", "cookie": "x"}}']:
             with self.subTest(payload=payload), self.assertRaises(ValueError):
                 UrlImportRequest.model_validate_json(payload)
+
+
+ITEM = "11111111-1111-4111-8111-111111111111"
+
+
+class AttachSourceTests(unittest.TestCase):
+    """Adding a link or file to an existing incident: no model, no kept text."""
+
+    def setUp(self):
+        self.repository = Mock()
+        self.repository.attach_source.return_value = "saved"
+        self.fetch = Mock(return_value=FetchedPage(
+            "https://www.news.example.org/story/?utm_source=x", ARTICLE, "text/html"))
+
+    def attach(self):
+        request = UrlImportRequest(url="https://news.example.org/story", uploaded_by=UPLOADER, item_id=ITEM)
+        return attach_url_source(request, repository=self.repository, fetch=self.fetch)
+
+    def test_link_is_attached_by_its_clean_url_with_page_details(self):
+        self.assertEqual(self.attach(), {"status": "saved", "message": "Source added.", "itemId": ITEM})
+        (item_id,), details = self.repository.attach_source.call_args
+        self.assertEqual(item_id, ITEM)
+        self.assertEqual(details["url"], "https://www.news.example.org/story")
+        self.assertEqual(details["url_key"], "news.example.org/story")
+        self.assertRegex(details["content_hash"], "^[0-9a-f]{64}$")
+        self.assertEqual(details["title"], "Synthetic report")
+        self.assertEqual(details["added_by"], UPLOADER)
+
+    def test_page_without_readable_text_is_still_attached(self):
+        self.fetch.return_value = FetchedPage(
+            "https://news.example.org/story", "<html><nav>Menu</nav></html>", "text/html")
+        self.assertEqual(self.attach()["status"], "saved")
+        details = self.repository.attach_source.call_args.kwargs
+        self.assertIsNone(details["title"])
+        self.assertRegex(details["content_hash"], "^[0-9a-f]{64}$")
+
+    def test_repository_outcomes_become_messages(self):
+        for outcome, status in (("duplicate", "duplicate"), ("taken", "failed"), ("missing", "failed")):
+            self.repository.attach_source.return_value = outcome
+            self.assertEqual(self.attach()["status"], status)
+
+    def test_unsafe_link_is_never_fetched(self):
+        with self.assertRaises(UnsafeDestinationError):
+            attach_url_source(
+                UrlImportRequest(url="http://169.254.169.254/", uploaded_by=UPLOADER, item_id=ITEM),
+                repository=self.repository, fetch=self.fetch)
+        self.fetch.assert_not_called()
+        self.repository.attach_source.assert_not_called()
+
+    def test_file_is_attached_by_its_hash_without_a_model(self):
+        data = b"A plain text source for an incident. " * 20
+        metadata = DocumentMetadata(uploaded_by=UPLOADER, item_id=ITEM)
+        result = ingest_document(data, "notes.txt", metadata, repository=self.repository)
+        self.assertEqual(result["status"], "saved")
+        details = self.repository.attach_source.call_args.kwargs
+        self.assertTrue(details["upload"])
+        self.assertEqual(details["url"], f"upload:{details['content_hash']}")
+        self.assertEqual(details["title"], "notes.txt")
+        self.repository.save_document.assert_not_called()
 
 
 class UrlCliProtocolTests(unittest.TestCase):
