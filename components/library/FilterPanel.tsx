@@ -48,13 +48,10 @@ export default function FilterPanel({
 
   // The panel is placed when it opens; keep its right edge under the button
   // when switching to a category with a wider options column.
+  const { isOpen, reposition } = popover;
   useLayoutEffect(() => {
-    const anchor = popover.anchorRef.current;
-    const panel = document.getElementById(popover.id);
-    if (!popover.isOpen || !anchor || !panel) return;
-    const left = anchor.getBoundingClientRect().right - panel.offsetWidth;
-    panel.style.left = `${Math.max(0, left)}px`;
-  }, [category, popover.isOpen, popover.anchorRef, popover.id]);
+    if (isOpen) reposition();
+  }, [category, isOpen, reposition]);
 
   const optionsProps = { view, rows, filters, onChange, countFor };
 
