@@ -11,6 +11,8 @@ requests==2.34.2
 urllib3==2.8.0
 certifi==2026.10.23
 trafilatura==2.3.0
+# Used directly for article URL keys (also installed by trafilatura).
+courlan==1.4.0
 us==4.0.0
 rapidfuzz==3.14.6
 
