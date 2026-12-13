@@ -8,9 +8,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
-from scripts.documents.cli import apply_resource_limits, document_model, extract_document
+from scripts.documents.cli import (
+    apply_resource_limits, attached, document_model, extract_document,
+)
 from scripts.documents.extract import MAX_TEXT, DocumentError
 from scripts.documents.safe_fetch import UrlImportError, fetch_article_html, parse_target
+from scripts.ingestion.dedup import clean_url, content_hash, url_key
 from scripts.ingestion.repository import PostgresRepository
 from scripts.intelligence.extractor import create_client
 from scripts.scraper.crawler import normalize_url
@@ -26,6 +29,35 @@ class UrlImportRequest(BaseModel):
     url: StrictStr
     uploaded_by: UUID
     admin_only: StrictBool = False
+    # Set to add the page as a source of this incident instead of importing it.
+    item_id: UUID | None = None
+
+
+def attach_url_source(request: UrlImportRequest, *, repository=None, fetch=fetch_article_html):
+    """Fetch one page for its title and date and attach it to an incident.
+
+    No model runs and no text is kept. A page with no readable article (one
+    drawn by scripts, say) is still attached, by its link alone.
+    """
+    with ExitStack() as stack:
+        if repository is None:
+            repository = PostgresRepository.from_environment()
+            stack.callback(repository.close)
+        page = fetch(parse_target(request.url).url)
+        url = clean_url(normalize_url(page.url))
+        try:
+            article = extract_page(page.html, url)
+        except ExtractionError:
+            article = None
+        outcome = repository.attach_source(
+            str(request.item_id), url=url, url_key=url_key(url),
+            content_hash=content_hash(article.article_text if article else page.html),
+            added_by=str(request.uploaded_by),
+            title=article.title if article else None,
+            author=article.author if article else None,
+            published_at=article.published_at if article else None,
+        )
+        return attached(outcome, request.item_id)
 
 
 def ingest_url_import(request: UrlImportRequest, *, repository=None, client=None,
@@ -74,7 +106,8 @@ def main():
         raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
         if len(raw) > MAX_REQUEST_BYTES:
             raise UrlImportError("Import request is too large.")
-        result = ingest_url_import(UrlImportRequest.model_validate_json(raw))
+        request = UrlImportRequest.model_validate_json(raw)
+        result = attach_url_source(request) if request.item_id else ingest_url_import(request)
         print(json.dumps(result))
     except (UrlImportError, DocumentError) as exc:
         print(json.dumps({"status": "failed", "message": str(exc)}))

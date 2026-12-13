@@ -5,6 +5,7 @@ import {
   DocumentProcessingError,
   processUrl,
 } from "@/lib/library/process-document";
+import { isUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -41,21 +42,6 @@ export async function POST(request: Request) {
     return json({ message: "Forbidden" }, 403);
   }
   const user = await requireAdmin();
-  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
-  if (
-    !model ||
-    model === "openrouter/free" ||
-    !process.env.OPENAI_API_KEY?.trim()
-  ) {
-    return json(
-      {
-        status: "failed",
-        message:
-          "URL imports need an approved document model and OpenRouter key configured on the server.",
-      },
-      503,
-    );
-  }
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return json({ message: "Expected a JSON request." }, 415);
   }
@@ -83,11 +69,31 @@ export async function POST(request: Request) {
     !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
-    Object.keys(body).some(key => !["url", "adminOnly"].includes(key))
+    Object.keys(body).some(key => !["url", "adminOnly", "itemId"].includes(key))
   ) {
     return json({ message: "Invalid request." }, 400);
   }
-  const { url, adminOnly = false } = body as Record<string, unknown>;
+  const { url, adminOnly = false, itemId } = body as Record<string, unknown>;
+  // With itemId the page becomes a source of that incident: no model runs.
+  if (itemId !== undefined && !isUuid(itemId)) {
+    return json({ message: "Invalid incident." }, 400);
+  }
+  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
+  if (
+    !itemId &&
+    (!model ||
+      model === "openrouter/free" ||
+      !process.env.OPENAI_API_KEY?.trim())
+  ) {
+    return json(
+      {
+        status: "failed",
+        message:
+          "URL imports need an approved document model and OpenRouter key configured on the server.",
+      },
+      503,
+    );
+  }
   if (typeof adminOnly !== "boolean") {
     return json({ message: "Invalid incident visibility." }, 400);
   }
@@ -110,7 +116,12 @@ export async function POST(request: Request) {
   }
   try {
     const result = await processUrl(
-      { url: value, uploaded_by: user.userId, admin_only: adminOnly },
+      {
+        url: value,
+        uploaded_by: user.userId,
+        admin_only: adminOnly,
+        ...(itemId ? { item_id: itemId } : {}),
+      },
       request.signal,
     );
     return json(result, result.status === "failed" ? 422 : 200);
