@@ -379,10 +379,27 @@ export default function PeopleView({
       },
     );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  // The query the field last asked for. Only a query from somewhere else
+  // (Back, a link) is written into the field, so the field's own search
+  // never replaces what is being typed.
+  const searchedFor = useRef(view.q);
+  useEffect(() => {
+    if (searchRef.current && view.q !== searchedFor.current) {
+      searchRef.current.value = view.q;
+    }
+    searchedFor.current = view.q;
+  }, [view.q]);
+
+  const search = (q: string) => {
+    searchedFor.current = q;
+    navigate(href({ q }));
+  };
+
   const submitSearch = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const q = new FormData(event.currentTarget).get("q");
-    navigate(href({ q: typeof q === "string" ? q : "" }));
+    search(typeof q === "string" ? q : "");
   };
 
   const filtered = Boolean(view.q.trim() || view.access.length);
@@ -397,12 +414,16 @@ export default function PeopleView({
         <SearchForm onSubmit={submitSearch} role="search">
           <Image src={SearchIcon} alt="" width={18} height={18} />
           <input
-            key={view.q}
+            ref={searchRef}
             aria-label="Search people"
             defaultValue={view.q}
             name="q"
             placeholder="Search by name, email or organization"
             type="search"
+            // Emptying the field shows everyone again without pressing Enter.
+            onChange={event => {
+              if (!event.target.value.trim() && view.q) search("");
+            }}
           />
         </SearchForm>
         <AccessFilters
