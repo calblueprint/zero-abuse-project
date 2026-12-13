@@ -380,20 +380,29 @@ export default function PeopleView({
     );
 
   const searchRef = useRef<HTMLInputElement>(null);
-  // The query the field last asked for. Only a query from somewhere else
-  // (Back, a link) is written into the field, so the field's own search
-  // never replaces what is being typed.
-  const searchedFor = useRef(view.q);
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The queries the field has asked for, newest last. Only a query from
+  // somewhere else (Back, a link) is written into the field, so results
+  // arriving for earlier keystrokes never replace what is being typed.
+  const asked = useRef([view.q]);
   useEffect(() => {
-    if (searchRef.current && view.q !== searchedFor.current) {
-      searchRef.current.value = view.q;
+    if (!asked.current.includes(view.q)) {
+      if (searchRef.current) searchRef.current.value = view.q;
+      asked.current = [view.q];
+    } else if (asked.current.at(-1) === view.q) {
+      asked.current = [view.q];
     }
-    searchedFor.current = view.q;
   }, [view.q]);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
 
-  const search = (q: string) => {
-    searchedFor.current = q;
-    navigate(href({ q }));
+  // Searching replaces the history entry, as it does on Sources, so Back
+  // doesn't step through every keystroke.
+  const search = (value: string) => {
+    const q = value.trim();
+    clearTimeout(searchTimer.current);
+    if (q === asked.current.at(-1)) return;
+    asked.current.push(q);
+    guard(() => router.replace(href({ q }), { scroll: false }));
   };
 
   const submitSearch = (event: SubmitEvent<HTMLFormElement>) => {
@@ -420,9 +429,13 @@ export default function PeopleView({
             name="q"
             placeholder="Search by name, email or organization"
             type="search"
-            // Emptying the field shows everyone again without pressing Enter.
+            // Filter while typing, after a short pause. Emptying the field
+            // shows everyone again at once.
             onChange={event => {
-              if (!event.target.value.trim() && view.q) search("");
+              const { value } = event.target;
+              clearTimeout(searchTimer.current);
+              if (!value.trim()) search("");
+              else searchTimer.current = setTimeout(() => search(value), 250);
             }}
           />
         </SearchForm>
