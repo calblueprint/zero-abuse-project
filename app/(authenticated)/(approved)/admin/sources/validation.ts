@@ -14,10 +14,12 @@ export function getCredibilityLabel(tier: string | null): string | null {
     : null;
 }
 
+// ZAP's trusted-source list: tier 1 primary, tier 2 field intelligence,
+// tier 3 discovery.
 export const TIER_DESCRIPTIONS: Record<SourceTier, string> = {
-  "1": "Official agencies, courts and law enforcement",
-  "2": "Established news and research",
-  "3": "Everything else",
+  "1": "Primary sources: agencies, courts, research, platforms",
+  "2": "Trusted field organizations, task forces and experts",
+  "3": "Discovery only: news, newsletters, blogs, social media",
 };
 
 export const SOURCE_TYPES = ["Agency", "News", "Research", "Platform"] as const;
