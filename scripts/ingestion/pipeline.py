@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from scripts.intelligence.extractor import ExtractionError, create_client, extract_intelligence
 from scripts.intelligence.screening import screen_article
 from scripts.models import Article
-from scripts.scraper import crawl_site, scrape_url
+from scripts.scraper import FetchError, crawl_site, discover, scrape_pages, scrape_url
 from scripts.scraper.crawler import normalize_url
+from scripts.scraper.models import CrawlFailure, CrawlResult
 
 from .cache import article_hash, assessment_key
 from .models import IngestionSummary, PageOutcome, ProcessedPage
@@ -166,26 +167,70 @@ def ingest_url(
         return summary
 
 
+def _collect(source, repository: Repository, max_pages: int, request_delay: float) -> CrawlResult:
+    """Read the source's feed, sitemap, or API; return only articles not processed before."""
+    result = CrawlResult(seed_url=source.collection_url or "")
+    try:
+        candidates = discover(
+            source.collection_method, source.collection_url, source.collection_config,
+            request_delay=request_delay,
+        )
+    except FetchError as exc:
+        result.failures.append(CrawlFailure(result.seed_url, "fetch", str(exc)))
+        return result
+    new = [
+        candidate for candidate in candidates
+        if repository.get_processed_page(candidate.url) is None
+    ][:max_pages]
+    result.visited_urls = [candidate.url for candidate in new]
+    summary_only = source.content_policy == "summary_only"
+    to_scrape = {}
+    for candidate in new:
+        # A summary-only source's pages are never requested or read.
+        text = (candidate.summary or candidate.title) if summary_only else candidate.text
+        if text:
+            result.pages.append(Article(
+                url=candidate.url, article_text=text, title=candidate.title,
+                meta_description=candidate.summary, published_at=candidate.published_at,
+            ))
+        elif not summary_only:
+            to_scrape[candidate.url] = candidate
+    if to_scrape:
+        scraped = scrape_pages(list(to_scrape), request_delay=request_delay)
+        result.failures.extend(scraped.failures)
+        for page in scraped.pages:
+            announced = to_scrape.get(str(page.url))
+            if announced and announced.published_at and page.published_at is None:
+                page = page.model_copy(update={"published_at": announced.published_at})
+            result.pages.append(page)
+    return result
+
+
 def ingest_source(
     source_id: str, *, max_pages: int = 20, max_depth: int = 2,
     request_delay: float = 1.0, article_filter=None, follow_filter=None,
     repository: Repository | None = None, client=None, model: str = "openrouter/free",
     screening_model: str | None = None,
 ) -> IngestionSummary:
-    """Finish a bounded crawl, then process each article independently.
+    """Collect a source by its ``collection_method``, then process each article independently.
 
+    ``crawl`` (the default) walks the site from ``base_url``; ``feed``, ``sitemap``
+    and ``api`` read ``collection_url`` and take at most ``max_pages`` new articles.
     Invalid crawl options raise before requests start. After a crawl returns,
     the timestamp and outcome are recorded together, including partial failures.
     Caller-supplied database and extraction clients remain open.
     """
     with _resources(source_id, repository, client, model, screening_model) as (source, repository, client):
-        if not source.base_url:
+        if source.collection_method != "crawl":
+            crawled = _collect(source, repository, max_pages, request_delay)
+        elif not source.base_url:
             raise ValueError("Source has no base_url.")
-        crawled = crawl_site(
-            source.base_url, max_pages=max_pages, max_depth=max_depth,
-            request_delay=request_delay, article_filter=article_filter,
-            follow_filter=follow_filter, include_seed=False,
-        )
+        else:
+            crawled = crawl_site(
+                source.base_url, max_pages=max_pages, max_depth=max_depth,
+                request_delay=request_delay, article_filter=article_filter,
+                follow_filter=follow_filter, include_seed=False,
+            )
         summary = IngestionSummary(source_id, visited_urls=crawled.visited_urls)
         summary.pages.extend(
             PageOutcome(failure.url, "failed", failure.stage, failure.message)

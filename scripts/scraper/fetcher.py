@@ -3,7 +3,7 @@
 import ipaddress
 import re
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -14,7 +14,8 @@ from .models import FetchedPage
 
 DEFAULT_TIMEOUT_SECONDS = 10
 DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
-USER_AGENT = "ZeroAbuseScraper/0.1 (+public page content extraction)"
+# Sites match robots.txt rules on the first word and can reach us at the address.
+USER_AGENT = "ZAPSourceMonitor/0.1 (public source monitoring; contact: zeroabuseproject@gmail.com)"
 _HTML_CONTENT_TYPES = {"text/html", "application/xhtml+xml"}
 
 
@@ -125,8 +126,13 @@ def fetch_page_result(
     before_request: Callable[[str], None] | None = None,
     max_redirects: int = 5,
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+    media_types: Collection[str] = _HTML_CONTENT_TYPES,
 ) -> FetchedPage:
-    """Return HTML and the final URL, checking each request before redirects."""
+    """Return HTML and the final URL, checking each request before redirects.
+
+    ``media_types`` lets feed, sitemap, and API readers accept XML or JSON
+    through the same public-address, redirect, and size checks.
+    """
     if not is_valid_url(url):
         raise ValueError(f"Invalid URL: {url!r}. Expected an absolute HTTP(S) URL.")
     if timeout <= 0:
@@ -168,8 +174,8 @@ def fetch_page_result(
                     continue
                 content_type = response.headers.get("Content-Type", "")
                 media_type = content_type.split(";", 1)[0].strip().lower()
-                if media_type and media_type not in _HTML_CONTENT_TYPES:
-                    raise FetchError(f"Response is not HTML (Content-Type: {media_type})")
+                if media_type and media_type not in media_types:
+                    raise FetchError(f"Unexpected response type (Content-Type: {media_type})")
                 body = read_limited_body(response, max_response_bytes)
                 return FetchedPage(
                     url=response.url or current_url,
