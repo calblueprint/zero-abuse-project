@@ -20,6 +20,10 @@ export type SourceDocument = {
   addedAt: string | null;
   publisher: string | null;
   credibility: Credibility | null;
+  // An uploaded file: it has no link to open, and url is "upload:<hash>".
+  uploaded: boolean;
+  // Added by hand on the incident page, so it can be removed there.
+  removable: boolean;
 };
 
 export type PatternRef = {

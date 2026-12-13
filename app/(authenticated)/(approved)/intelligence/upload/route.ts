@@ -5,6 +5,7 @@ import {
   DocumentProcessingError,
   processDocument,
 } from "@/lib/library/process-document";
+import { isUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -17,21 +18,6 @@ export async function POST(request: Request) {
     return json({ message: "Forbidden" }, 403);
   }
   const user = await requireAdmin();
-  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
-  if (
-    !model ||
-    model === "openrouter/free" ||
-    !process.env.OPENAI_API_KEY?.trim()
-  ) {
-    return json(
-      {
-        status: "failed",
-        message:
-          "PDF processing needs an approved document model and OpenRouter key configured on the server.",
-      },
-      503,
-    );
-  }
   if (
     !request.headers.get("content-type")?.startsWith("multipart/form-data;")
   ) {
@@ -59,6 +45,28 @@ export async function POST(request: Request) {
     }).formData();
   } catch {
     return json({ message: "Invalid upload." }, 400);
+  }
+  // With itemId the file becomes a source of that incident: no model runs.
+  const itemIds = form.getAll("itemId");
+  if (itemIds.length > 1 || (itemIds.length === 1 && !isUuid(itemIds[0]))) {
+    return json({ message: "Invalid incident." }, 400);
+  }
+  const itemId = itemIds.length === 1 ? String(itemIds[0]) : undefined;
+  const model = process.env.DOCUMENT_INTEL_MODEL?.trim();
+  if (
+    !itemId &&
+    (!model ||
+      model === "openrouter/free" ||
+      !process.env.OPENAI_API_KEY?.trim())
+  ) {
+    return json(
+      {
+        status: "failed",
+        message:
+          "PDF processing needs an approved document model and OpenRouter key configured on the server.",
+      },
+      503,
+    );
   }
   const files = form.getAll("file");
   if (files.length !== 1 || !(files[0] instanceof File)) {
@@ -140,6 +148,7 @@ export async function POST(request: Request) {
         admin_only: adminOnly,
         source_url: url || null,
         published_at: date ? new Date(date).toISOString() : null,
+        ...(itemId ? { item_id: itemId } : {}),
       },
       request.signal,
     );

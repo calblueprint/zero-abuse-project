@@ -265,6 +265,8 @@ export function SourcePanel({
   evidenceUses,
   nowIso,
   onClose,
+  busy = false,
+  onRemove,
 }: {
   incident: IncidentDetail;
   document: SourceDocument;
@@ -272,7 +274,11 @@ export function SourcePanel({
   evidenceUses: Record<string, IncidentRef[]>;
   nowIso: string;
   onClose: () => void;
+  busy?: boolean;
+  // Offered for sources added by hand, where the page allows removing them.
+  onRemove?: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   return (
     <Panel
       title={`Source: ${document.title ?? sourceDomain(document.url, document.url)}`}
@@ -287,12 +293,33 @@ export function SourcePanel({
         )
       }
       footer={
-        <>
-          <Grow />
-          <OpenSourceForm itemId={incident.id}>
-            <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
-          </OpenSourceForm>
-        </>
+        confirming && onRemove ? (
+          <ConfirmRow
+            question="Remove from this incident?"
+            busy={busy}
+            onCancel={() => setConfirming(false)}
+            onConfirm={onRemove}
+          />
+        ) : (
+          <>
+            {onRemove && document.removable && (
+              <DangerText onClick={() => setConfirming(true)} type="button">
+                Remove from this incident
+              </DangerText>
+            )}
+            <Grow />
+            {!document.uploaded && (
+              <OpenSourceForm
+                itemId={incident.id}
+                sourceId={document.id === incident.id ? undefined : document.id}
+              >
+                <AtlasPrimaryButton type="submit">
+                  Open source
+                </AtlasPrimaryButton>
+              </OpenSourceForm>
+            )}
+          </>
+        )
       }
       onClose={onClose}
     >

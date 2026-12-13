@@ -129,6 +129,77 @@ class PostgresRepository:
             admin_only=admin_only,
         )
 
+    def attach_source(
+        self, item_id: str, *, url: str, url_key: str, content_hash: str,
+        added_by: str, title: str | None = None, author: str | None = None,
+        published_at: datetime | None = None, upload: bool = False,
+    ) -> str:
+        """Attach an admin-chosen link or uploaded file to an existing incident.
+
+        Returns "saved", "duplicate" (already on this incident), "taken" (it
+        belongs to another incident) or "missing" (no such incident). The
+        article's text is not kept.
+        """
+        UUID(item_id)
+        UUID(added_by)
+        with self.connection.transaction():
+            self.connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (url_key,),
+            )
+            item = self.connection.execute(
+                "SELECT source_url FROM itel_items WHERE item_id = %s", (item_id,),
+            ).fetchone()
+            if item is None:
+                return "missing"
+            attached = self.connection.execute(
+                "SELECT item_id FROM item_articles WHERE url_key = %s", (url_key,),
+            ).fetchall()
+            # An incident's own link, compared the way url_key is built: without
+            # the scheme, "www." or a trailing slash.
+            primary = None if upload else self.connection.execute(
+                r"""SELECT item_id FROM itel_items
+                   WHERE upload_hash IS NULL AND regexp_replace(
+                       regexp_replace(source_url, '^https?://(www[.])?', '', 'i'),
+                       '^([^?]*?)/+([?].*)?$', '\1\2') = %s
+                   LIMIT 1""",
+                (url_key,),
+            ).fetchone()
+            owners = {str(row[0]) for row in [*attached, *([primary] if primary else [])]}
+            if item_id in owners:
+                return "duplicate"
+            if owners or (upload and self.document_exists(content_hash)):
+                return "taken"
+            source_id = (
+                self._shared_source(_UPLOADED_DOCUMENTS, added_by) if upload
+                else self._publisher(url, added_by)
+            )
+            self.connection.execute(
+                """INSERT INTO item_articles (
+                    item_id, source_id, url, url_key, content_hash, title, author,
+                    published_at, article_text, match_status
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '', 'matched')""",
+                (item_id, source_id, url, url_key, content_hash, title, author, published_at),
+            )
+            self.connection.execute(
+                """UPDATE itel_items
+                   SET source_urls = array_append(source_urls, %s), edited_at = now()
+                   WHERE item_id = %s""",
+                (url, item_id),
+            )
+            return "saved"
+
+    def _publisher(self, url: str, added_by: str) -> str:
+        """The monitored source a link's site belongs to, else Imported links."""
+        host = (urlsplit(url).hostname or "").removeprefix("www.")
+        row = self.connection.execute(
+            """SELECT source_id FROM sources
+               WHERE base_url IS NOT NULL
+                 AND lower(substring(base_url from '^https?://(?:www[.])?([^/:?#]+)')) = %s
+               ORDER BY is_active DESC, added_at LIMIT 1""",
+            (host.lower(),),
+        ).fetchone()
+        return str(row[0]) if row else self._shared_source(_IMPORTED_LINKS, added_by)
+
     def save_web_import(
         self, intelligence: IntelligenceItem, *, source_url: str, uploaded_by: str,
         published_at: datetime | None = None, admin_only: bool = False,

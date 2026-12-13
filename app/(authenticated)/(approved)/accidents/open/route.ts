@@ -13,20 +13,29 @@ export async function POST(request: Request) {
   await requireApprovedUser();
 
   let itemId: string;
+  // Set to open a source attached to the incident instead of its own.
+  let sourceId: string | undefined;
   try {
     const formData = await request.formData();
     const values = formData.getAll("itemId");
-    if (values.length !== 1 || !isUuid(values[0])) {
+    const sources = formData.getAll("sourceId");
+    if (
+      values.length !== 1 ||
+      !isUuid(values[0]) ||
+      sources.length > 1 ||
+      (sources.length === 1 && !isUuid(sources[0]))
+    ) {
       return new Response("Invalid accident ID", { status: 400 });
     }
     itemId = values[0];
+    sourceId = sources.length === 1 ? String(sources[0]) : undefined;
   } catch {
     return new Response("Invalid request body", { status: 400 });
   }
 
   let sourceUrl: string;
   try {
-    const url = await getAccidentSourceUrl(itemId);
+    const url = await getAccidentSourceUrl(itemId, sourceId);
     if (url === null)
       return new Response("Accident not found", { status: 404 });
     sourceUrl = url;

@@ -162,7 +162,11 @@ export function toIncidentRow(
         : item.sourceName,
       secondary: item.sourceUrl ? item.sourceName : "",
     },
-    tag: { label: "1 source", tone: "neutral" },
+    // An upload with no link still counts as its own source.
+    tag: {
+      label: plural(Math.max(item.sourceCount, 1), "source"),
+      tone: "neutral",
+    },
     date: formatShortDate(item.publishedAt) ?? "No date",
     sortDate: item.publishedAt,
     isNew:
