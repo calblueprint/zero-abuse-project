@@ -6,13 +6,11 @@ import InfoIcon from "@/assets/icons/info.svg";
 import useAnchoredPopover from "@/lib/hooks/useAnchoredPopover";
 import COLORS from "@/styles/colors";
 import { popoverSurface } from "@/styles/popover";
-import { CREDIBILITY_LABELS, SOURCE_TIERS } from "./validation";
-
-const explanations = {
-  "1": "Agencies, courts, law enforcement",
-  "2": "News and research",
-  "3": "Everything else",
-};
+import {
+  CREDIBILITY_LABELS,
+  SOURCE_TIERS,
+  TIER_DESCRIPTIONS,
+} from "./validation";
 
 export default function CredibilityPopover({
   triggerLabel,
@@ -46,7 +44,7 @@ export default function CredibilityPopover({
           {SOURCE_TIERS.map(tier => (
             <Level key={tier}>
               <dt>{CREDIBILITY_LABELS[tier]}</dt>
-              <dd>{explanations[tier]}</dd>
+              <dd>{TIER_DESCRIPTIONS[tier]}</dd>
             </Level>
           ))}
         </Levels>
