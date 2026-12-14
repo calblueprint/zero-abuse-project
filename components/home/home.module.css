@@ -329,7 +329,7 @@
 }
 
 .crawlStrip [data-status="healthy"] {
-  --crawl-status-color: #e2e2e6;
+  --crawl-status-color: #6bbd94;
 }
 
 .crawlStrip [data-status="mixed"] {
