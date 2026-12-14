@@ -9,6 +9,10 @@ class Source:
     source_id: str
     base_url: str | None
     is_active: bool | None = True
+    collection_method: str = "crawl"
+    collection_url: str | None = None
+    collection_config: dict = field(default_factory=dict)
+    content_policy: str = "full_text"
 
 
 @dataclass(frozen=True)

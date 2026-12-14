@@ -344,3 +344,49 @@ def crawl_site(
         if session is None:
             client.close()
     return result
+
+
+def scrape_pages(
+    urls: list[str],
+    *,
+    request_delay: float = 1.0,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    session: requests.Session | None = None,
+) -> CrawlResult:
+    """Scrape article URLs found by a feed, sitemap, or API, without following links.
+
+    Each hostname keeps the crawler's robots.txt, request-delay, and redirect rules.
+    """
+    client = session or requests.Session()
+    rules: dict[str, _CrawlRules] = {}
+    result = CrawlResult(seed_url=urls[0] if urls else "")
+    try:
+        for url in urls:
+            host = urlsplit(url).hostname or ""
+            host_rules = rules.setdefault(host, _CrawlRules(host, client, timeout, request_delay))
+            result.visited_urls.append(url)
+            try:
+                scraped = scrape_url(
+                    url, timeout=timeout, session=client,
+                    before_request=host_rules.before_request,
+                )
+            except _AlreadyVisited:
+                continue
+            except FetchError as exc:
+                stage = "access" if isinstance(exc, _AccessError) else "fetch"
+                result.failures.append(CrawlFailure(url, stage, str(exc)))
+                continue
+            except Exception as exc:
+                result.failures.append(CrawlFailure(url, "extract", type(exc).__name__))
+                continue
+            if scraped.page is not None:
+                result.pages.append(scraped.page)
+            else:
+                result.failures.append(CrawlFailure(
+                    normalize_url(scraped.url), "extract",
+                    scraped.extraction_error or "No extractable content",
+                ))
+    finally:
+        if session is None:
+            client.close()
+    return result

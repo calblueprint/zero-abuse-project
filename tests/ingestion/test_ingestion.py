@@ -4,7 +4,7 @@ import json
 import signal
 import unittest
 from contextlib import contextmanager
-from datetime import timezone
+from datetime import datetime, timezone
 from time import sleep
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -17,6 +17,7 @@ from scripts.ingestion.models import ProcessedPage
 from scripts.intelligence.extractor import ExtractionError
 from scripts.intelligence.models import ExtractionResult, IntelligenceItem, ScreeningDecision
 from scripts.models import Article
+from scripts.scraper import Candidate, FetchError
 from scripts.scraper.models import CrawlFailure, CrawlResult, ScrapeResult
 from tests.scraper.test_scraper import FixtureSession, ROOT, article as html_article, public_dns
 
@@ -237,6 +238,66 @@ class PipelineTests(unittest.TestCase):
                 ingest_source("source-id", **self.options)
         crawl.assert_not_called()
         self.repository.record_crawl_outcome.assert_not_called()
+
+    @patch("scripts.ingestion.pipeline.crawl_site")
+    @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page))
+    @patch("scripts.ingestion.pipeline.scrape_pages")
+    @patch("scripts.ingestion.pipeline.discover")
+    def test_feed_source_scrapes_only_new_links_up_to_the_page_budget(self, discover, scrape, extract, crawl):
+        published = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        seen, new, extra = article("seen"), article("new"), article("extra")
+        self.repository.get_source.return_value = Source(
+            "source-id", "https://example.com", collection_method="feed",
+            collection_url="https://example.com/feed", collection_config={"keywords": ["x"]},
+        )
+        discover.return_value = [
+            Candidate(str(seen.url)), Candidate(str(new.url), published_at=published),
+            Candidate(str(extra.url)),
+        ]
+        self.repository.get_processed_page.side_effect = lambda url: (
+            ProcessedPage("hash", "key", "irrelevant", "Seen.") if url == str(seen.url) else None
+        )
+        scrape.return_value = CrawlResult(str(new.url), pages=[new])
+        summary = ingest_source("source-id", max_pages=1, request_delay=0, **self.options)
+        discover.assert_called_once_with(
+            "feed", "https://example.com/feed", {"keywords": ["x"]}, request_delay=0,
+        )
+        scrape.assert_called_once_with([str(new.url)], request_delay=0)
+        crawl.assert_not_called()
+        self.assertEqual((summary.saved, summary.failed), (1, 0))
+        self.assertEqual(summary.visited_urls, [str(new.url)])
+        self.assertEqual(extract.call_args.args[0].published_at, published)
+        self.assertTrue(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
+
+    @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page))
+    @patch("scripts.ingestion.pipeline.scrape_pages")
+    @patch("scripts.ingestion.pipeline.discover")
+    def test_api_text_and_summary_only_sources_never_request_pages(self, discover, scrape, extract):
+        discover.return_value = [
+            Candidate("https://example.com/pr/a", "Title", "Feed summary", text="Full release text"),
+            Candidate("https://example.com/pr/b"),
+        ]
+        for policy, expected in [("full_text", "Full release text"), ("summary_only", "Feed summary")]:
+            self.repository.get_source.return_value = Source(
+                "source-id", None, collection_method="api",
+                collection_config={"adapter": "doj"}, content_policy=policy,
+            )
+            scrape.return_value = CrawlResult("", pages=[])
+            extract.reset_mock()
+            ingest_source("source-id", **self.options)
+            self.assertEqual(extract.call_args_list[0].args[0].article_text, expected)
+            self.assertEqual(extract.call_args_list[0].args[0].meta_description, "Feed summary")
+        # Only the full-text source falls back to the page for an announcement without text.
+        scrape.assert_called_once_with(["https://example.com/pr/b"], request_delay=1.0)
+
+    @patch("scripts.ingestion.pipeline.discover", side_effect=FetchError("HTTP 503"))
+    def test_unreachable_feed_is_recorded_as_a_failed_run(self, discover):
+        self.repository.get_source.return_value = Source(
+            "source-id", None, collection_method="feed", collection_url="https://example.com/feed",
+        )
+        summary = ingest_source("source-id", **self.options)
+        self.assertEqual((summary.failed, summary.pages[0].stage), (1, "fetch"))
+        self.assertFalse(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
 
     @patch("scripts.ingestion.pipeline.create_client")
     @patch("scripts.ingestion.pipeline.PostgresRepository.from_environment")

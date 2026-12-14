@@ -3,17 +3,20 @@
 import json
 import socket
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import requests
 
 from scripts.models import Article
+from scripts.scraper.connectors import discover
 from scripts.scraper.crawler import (
     crawl_site,
     discover_links,
     is_article_url,
     is_discovery_url,
     normalize_url,
+    scrape_pages,
 )
 from scripts.scraper.extractor import ExtractionError, extract_page
 from scripts.scraper.fetcher import FetchError, UnsafeUrlError, fetch_page_result, is_valid_url
@@ -371,6 +374,120 @@ class CrawlerTests(PublicNetworkTestCase):
                 crawl_site(ROOT, **kwargs)
         with self.assertRaises(ValueError):
             crawl_site("not-a-url")
+
+
+NOW = datetime(2026, 12, 12, tzinfo=timezone.utc)
+XML = {"Content-Type": "application/rss+xml; charset=UTF-8"}
+RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Fixture</title><link>https://site.test</link>
+<item><title>New &amp; relevant</title><link>/news/new</link>
+  <description>&lt;p&gt;A &lt;b&gt;sextortion&lt;/b&gt; warning.&lt;/p&gt;</description>
+  <pubDate>Thu, 10 Dec 2026 09:00:00 +0000</pubDate></item>
+<item><title>Duplicate</title><link>https://site.test/news/new</link></item>
+<item><title>Quarterly earnings</title><link>https://site.test/news/earnings</link>
+  <pubDate>Thu, 10 Dec 2026 09:00:00 +0000</pubDate></item>
+<item><title>Old sextortion story</title><link>https://site.test/news/old</link>
+  <pubDate>Mon, 02 Nov 2026 09:00:00 +0000</pubDate></item>
+</channel></rss>"""
+ATOM = """<feed xmlns="http://www.w3.org/2005/Atom">
+<entry><title>Atom entry</title><link rel="self" href="https://site.test/self"/>
+  <link rel="alternate" href="https://site.test/news/atom"/>
+  <summary>Short summary</summary><updated>2026-12-09T10:00:00Z</updated></entry></feed>"""
+SITEMAP_INDEX = """<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<sitemap><loc>https://site.test/sitemap-old.xml</loc><lastmod>2020-01-01</lastmod></sitemap>
+<sitemap><loc>https://site.test/sitemap-new.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+</sitemapindex>"""
+SITEMAP = """<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://site.test/news/older</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://site.test/news/newest</loc><lastmod>2026-12-11T08:00:00+00:00</lastmod></url>
+<url><loc>https://site.test/news/archived</loc><lastmod>2024-01-01</lastmod></url>
+<url><loc>https://site.test/news/undated</loc></url>
+<url><loc>https://site.test/news</loc><lastmod>2026-12-11</lastmod></url>
+</urlset>"""
+
+
+class ConnectorTests(PublicNetworkTestCase):
+    def discover(self, method, pages, config=None, url=ROOT + "/source"):
+        session = FixtureSession(pages)
+        found = discover(method, url, config, request_delay=0, session=session, now=NOW)
+        return found, session
+
+    def test_feed_keeps_recent_matching_entries_once(self):
+        found, _ = self.discover("feed", {ROOT + "/source": (200, XML, RSS)}, {"keywords": ["Sextortion"]})
+        self.assertEqual([candidate.url for candidate in found], [ROOT + "/news/new"])
+        self.assertEqual(found[0].title, "New & relevant")
+        self.assertEqual(found[0].summary, "A sextortion warning.")
+        self.assertEqual(found[0].published_at, datetime(2026, 12, 10, 9, tzinfo=timezone.utc))
+
+    def test_atom_uses_the_alternate_link_and_no_filter_keeps_everything(self):
+        found, _ = self.discover("feed", {ROOT + "/source": (200, XML, ATOM)})
+        self.assertEqual([(c.url, c.summary) for c in found], [(ROOT + "/news/atom", "Short summary")])
+
+    def test_sitemap_index_is_followed_to_recently_edited_articles(self):
+        found, session = self.discover("sitemap", {
+            ROOT + "/source": (200, XML, SITEMAP_INDEX),
+            ROOT + "/sitemap-new.xml": (200, XML, SITEMAP),
+            ROOT + "/sitemap-old.xml": (200, XML, "<urlset/>"),
+        })
+        self.assertEqual([c.url for c in found], [ROOT + "/news/newest", ROOT + "/news/older"])
+        self.assertEqual({c.published_at for c in found}, {None})
+        self.assertEqual(session.calls[:2], [ROOT + "/source", ROOT + "/sitemap-new.xml"])
+
+    def test_doj_adapter_keeps_wanted_topics_or_keywords_with_full_text(self):
+        def release(name, topic, body):
+            return {
+                "url": f"https://site.test/pr/{name}", "title": name, "teaser": "",
+                "date": str(int(NOW.timestamp()) - 3600), "topic": topic, "body": f"<p>{body}</p>",
+            }
+
+        page = json.dumps({"results": [
+            release("tagged", [{"name": "Project Safe Childhood"}], "Sentenced."),
+            release("untagged", "", "Charged with child exploitation."),
+            release("unrelated", [{"name": "Tax"}], "Tax fraud."),
+        ]})
+        api = ROOT + "/source?pagesize=50&sort=date&direction=DESC&page=0"
+        found, session = self.discover("api", {api: (200, {"Content-Type": "application/json"}, page)}, {
+            "adapter": "doj", "pages": 1,
+            "topics": ["project safe childhood"], "keywords": ["child exploitation"],
+        })
+        self.assertEqual([c.title for c in found], ["tagged", "untagged"])
+        self.assertEqual(found[1].text, "Charged with child exploitation.")
+        self.assertEqual(found[0].tags, ("Project Safe Childhood",))
+        self.assertEqual(session.calls, [api])
+
+    def test_bad_settings_raise_before_requests_and_bad_responses_fail_the_fetch(self):
+        for method, url, config in [
+            ("listing", ROOT, {}), ("feed", None, {}), ("api", None, {"adapter": "unknown"}),
+        ]:
+            with self.assertRaises(ValueError):
+                discover(method, url, config, session=FixtureSession({}))
+        for method, headers, body, config in [
+            ("api", {"Content-Type": "application/json"}, "<html>", {"adapter": "doj"}),
+            ("feed", {"Content-Type": "text/html"}, RSS, {}),
+            ("feed", XML, "", {}),
+        ]:
+            pages = {
+                ROOT + "/source": (200, headers, body),
+                ROOT + "/source?pagesize=50&sort=date&direction=DESC&page=0": (200, headers, body),
+            }
+            with self.assertRaises(FetchError):
+                self.discover(method, pages, config)
+
+    def test_listed_pages_are_scraped_under_robots_rules_without_following_links(self):
+        session = FixtureSession({
+            ROOT + "/news/a": article(links=["/news/linked"]),
+            ROOT + "/news/empty": "<html><body></body></html>",
+        }, robots="User-agent: *\nDisallow: /private/\n")
+        result = scrape_pages(
+            [ROOT + "/news/a", ROOT + "/private/b", ROOT + "/news/empty"],
+            request_delay=0, session=session,
+        )
+        self.assertEqual([str(page.url) for page in result.pages], [ROOT + "/news/a"])
+        self.assertEqual(
+            [(failure.url, failure.stage) for failure in result.failures],
+            [(ROOT + "/private/b", "access"), (ROOT + "/news/empty", "extract")],
+        )
+        self.assertNotIn(ROOT + "/news/linked", session.calls)
 
 
 class LinkAndFetcherTests(PublicNetworkTestCase):
