@@ -1,10 +1,13 @@
 """Extract page text and metadata from HTML."""
 
 import json
+import re
 from datetime import datetime
 from typing import Any
 
 import trafilatura
+from htmldate import find_date
+from lxml import etree, html as lxml_html
 from pydantic import TypeAdapter, ValidationError
 
 from scripts.models import Article
@@ -12,6 +15,17 @@ from scripts.models import Article
 from .fetcher import is_valid_url
 
 MIN_FALLBACK_WORDS = 100
+# Only dates the page declares in metadata, markup, or its URL. The default
+# also guesses from any date in the text, which returned other stories' dates.
+_DECLARED_DATES = {"original_date": True, "extensive_search": False}
+# "Published: Fri 11 Dec 2026", "Posted on December 11, 2026", "Published 2026-12-11".
+_LABELLED_DATE = re.compile(
+    r"\b(?:Published|Posted)(?:\s+on)?\s*:?\s*("
+    r"(?:[A-Za-z]{3,9}\.?,?\s+)?\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}"
+    r"|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}"
+    r"|\d{4}-\d{2}-\d{2})",
+    re.IGNORECASE,
+)
 
 
 class ExtractionError(Exception):
@@ -54,6 +68,7 @@ def _extract_metadata(
         include_comments=False,
         include_tables=True,
         favor_precision=precise,
+        date_extraction_params=_DECLARED_DATES,
         fast=fast,
     )
     if not extracted:
@@ -66,6 +81,18 @@ def _extract_metadata(
     if not isinstance(data, dict):
         raise ExtractionError("The content extractor returned an unexpected result.")
     return data
+
+
+def _labelled_date(html: str) -> datetime | None:
+    """The first date the page's text labels as published, for sites with no date metadata."""
+    try:
+        text = " ".join(lxml_html.fromstring(html).text_content().split())
+    except (ValueError, etree.ParserError):
+        return None
+    match = _LABELLED_DATE.search(text)
+    if match is None:
+        return None
+    return _optional_datetime(find_date(f"<html><body><p>{match.group(1)}</p></body></html>"))
 
 
 def _fallback_is_substantial(text: str) -> bool:
@@ -110,5 +137,5 @@ def extract_page(html: str, url: str) -> Article:
         title=_optional_text(data.get("title")),
         meta_description=_optional_text(data.get("excerpt")) or _optional_text(data.get("description")),
         author=_optional_text(data.get("author")),
-        published_at=_optional_datetime(data.get("date")),
+        published_at=_optional_datetime(data.get("date")) or _labelled_date(html),
     )

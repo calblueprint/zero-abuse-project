@@ -693,6 +693,30 @@ class ArticleContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ExtractionError, "invalid metadata"):
                 extract_page("<html>fixture</html>", ROOT + "/news/story")
 
+    def test_published_date_is_declared_or_labelled_never_guessed(self):
+        def page(body):
+            return f"<html><body><article>{body}</article></body></html>"
+
+        for extracted_date, body, expected in [
+            # A declared date wins over a label in the text.
+            ("2026-12-01", "<p>Published: Fri 11 Dec 2026</p>", "2026-12-01"),
+            (None, "<p>Published:&nbsp;&nbsp;Fri 11 Dec 2026</p><p>Report from 3 June 2022.</p>", "2026-12-11"),
+            (None, "<span>Posted on December 9, 2026</span>", "2026-12-09"),
+            # Dates in running text, and a bare year, are not publication dates.
+            (None, "<p>The law passed on 3 June 2022. Published in 2019 by the team.</p>", None),
+        ]:
+            extracted = json.dumps({"text": "Useful article text.", "date": extracted_date})
+            with patch(
+                "scripts.scraper.extractor.trafilatura.extract", return_value=extracted,
+            ) as extract:
+                result = extract_page(page(body), ROOT + "/news/story")
+            published = result.published_at.date().isoformat() if result.published_at else None
+            self.assertEqual(published, expected)
+            self.assertEqual(
+                extract.call_args.kwargs["date_extraction_params"],
+                {"original_date": True, "extensive_search": False},
+            )
+
     def test_unparseable_date_does_not_discard_valid_article(self):
         extracted = json.dumps({"text": "Useful article text.", "date": "not-a-date"})
         with patch("scripts.scraper.extractor.trafilatura.extract", return_value=extracted):
