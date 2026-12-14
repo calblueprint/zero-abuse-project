@@ -137,6 +137,21 @@ WHERE name = 'DOJ — Project Safe Childhood';
 
 To add a keyed API, add a reader and its default address to `API_ADAPTERS` in
 `scripts/scraper/connectors.py`. Gzipped sitemaps are not read.
+## Choosing the daily crawl's model
+
+`python -m scripts.ingestion.run_daily` uses OpenRouter's `openrouter/free` with
+`OPENAI_API_KEY` unless these are set (locally in `.env.local`, in GitHub Actions
+as the `CRAWL_INTEL_API_KEY` secret and repository variables for the rest):
+
+- `CRAWL_INTEL_BASE_URL`: any OpenAI-compatible endpoint.
+- `CRAWL_INTEL_API_KEY`: that endpoint's key.
+- `CRAWL_INTEL_MODEL`: the model ID to request.
+- `CRAWL_INTEL_REQUESTS_PER_MINUTE`: spaces requests apart to stay under a
+  provider's per-minute limit. Each new page costs up to two requests.
+
+Changing the model changes the cache fingerprint, so every cached page is assessed
+once more. Document imports are unaffected: they stay on OpenRouter with
+zero-retention routing, and a private document is refused by any other endpoint.
 
 ## Per-page model deadline
 

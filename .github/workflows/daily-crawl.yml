@@ -37,10 +37,15 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Optional: another OpenAI-compatible model endpoint for the crawl.
+          CRAWL_INTEL_API_KEY: ${{ secrets.CRAWL_INTEL_API_KEY }}
+          CRAWL_INTEL_BASE_URL: ${{ vars.CRAWL_INTEL_BASE_URL }}
+          CRAWL_INTEL_MODEL: ${{ vars.CRAWL_INTEL_MODEL }}
+          CRAWL_INTEL_REQUESTS_PER_MINUTE: ${{ vars.CRAWL_INTEL_REQUESTS_PER_MINUTE }}
           PYTHONUNBUFFERED: '1'
         run: |
-          if [ -z "$DATABASE_URL" ] || [ -z "$OPENAI_API_KEY" ]; then
-            echo '::error::Configure the DATABASE_URL and OPENAI_API_KEY repository secrets.'
+          if [ -z "$DATABASE_URL" ] || [ -z "$CRAWL_INTEL_API_KEY$OPENAI_API_KEY" ]; then
+            echo '::error::Configure the DATABASE_URL and OPENAI_API_KEY (or CRAWL_INTEL_API_KEY) repository secrets.'
             exit 1
           fi
           python -m scripts.ingestion.run_daily
