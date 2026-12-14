@@ -96,6 +96,22 @@ page counts intact. `ingest_url()` leaves the source-wide fields alone. Invalid 
 missing sources/base URLs, inactive sources, invalid limits, and configuration
 errors raise before a completed crawl and do not advance the timestamp.
 
+## Choosing the daily crawl's model
+
+`python -m scripts.ingestion.run_daily` uses OpenRouter's `openrouter/free` with
+`OPENAI_API_KEY` unless these are set (locally in `.env.local`, in GitHub Actions
+as the `CRAWL_INTEL_API_KEY` secret and repository variables for the rest):
+
+- `CRAWL_INTEL_BASE_URL`: any OpenAI-compatible endpoint.
+- `CRAWL_INTEL_API_KEY`: that endpoint's key.
+- `CRAWL_INTEL_MODEL`: the model ID to request.
+- `CRAWL_INTEL_REQUESTS_PER_MINUTE`: spaces requests apart to stay under a
+  provider's per-minute limit. Each new page costs up to two requests.
+
+Changing the model changes the cache fingerprint, so every cached page is assessed
+once more. Document imports are unaffected: they stay on OpenRouter with
+zero-retention routing, and a private document is refused by any other endpoint.
+
 ## Per-page model deadline
 
 On a cache miss, screening and full assessment share a 30-second wall-clock

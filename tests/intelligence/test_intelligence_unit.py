@@ -20,6 +20,7 @@ from scripts.intelligence.enums import USRegion
 from scripts.intelligence.extractor import (
     ConfigurationError,
     ExtractionError,
+    OPENROUTER_URL,
     create_client,
     extract_intelligence,
 )
@@ -210,7 +211,9 @@ class ExtractionTests(unittest.TestCase):
         )
         self.requests = []
 
-    def make_client(self, outputs, status=200, raw_body=None, initial_error=None):
+    def make_client(
+        self, outputs, status=200, raw_body=None, initial_error=None, base_url=OPENROUTER_URL,
+    ):
         def respond(request):
             self.requests.append(json.loads(request.content))
             if initial_error is not None and len(self.requests) == 1:
@@ -239,7 +242,8 @@ class ExtractionTests(unittest.TestCase):
         http = self.enterContext(httpx.Client(transport=httpx.MockTransport(respond)))
         return instructor.from_openai(
             OpenAI(
-                api_key="test-placeholder", http_client=cast(Any, http), max_retries=0
+                api_key="test-placeholder", http_client=cast(Any, http), max_retries=0,
+                base_url=base_url,
             ),
             mode=instructor.Mode.JSON_SCHEMA,
         )
@@ -267,6 +271,22 @@ class ExtractionTests(unittest.TestCase):
         request = self.requests[0]
         self.assertEqual(request["response_format"]["type"], "json_schema")
         self.assertTrue(request["provider"]["require_parameters"])
+
+    def test_other_endpoints_get_no_openrouter_routing_field(self):
+        output = [json.dumps(valid_assessment(intelligence=valid_intelligence()))]
+        self.extract(self.make_client(output, base_url="https://models.example/v1"))
+        self.assertNotIn("provider", self.requests[0])
+
+    def test_paced_client_spaces_requests_under_the_per_minute_limit(self):
+        from scripts.intelligence import extractor
+
+        http = extractor._paced_http_client(12)
+        self.addCleanup(http.close)
+        with patch.object(extractor.time, "monotonic", side_effect=[100.0, 100.0, 101.0, 105.0]), \
+             patch.object(extractor.time, "sleep") as sleep:
+            for _ in range(2):
+                http.event_hooks["request"][0](None)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.0, 4.0])
 
     def test_geography_is_resolved_after_mocked_provider_extraction(self):
         data = valid_intelligence(

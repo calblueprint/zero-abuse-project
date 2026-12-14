@@ -1,6 +1,8 @@
 import logging
+import time
 from typing import TypeVar
 
+import httpx
 import instructor
 from instructor.core.exceptions import (
     IncompleteOutputException, InstructorRetryException, ResponseParsingError,
@@ -131,15 +133,36 @@ class ExtractionError(RuntimeError):
     """An expected provider or output-validation failure."""
 
 
-def create_client(api_key: str | None) -> instructor.Instructor:
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
+def _paced_http_client(requests_per_minute: float) -> httpx.Client:
+    """Space model requests apart so a provider's per-minute limit is not exceeded."""
+    interval = 60.0 / requests_per_minute
+    last_request = 0.0
+
+    def wait(_request: httpx.Request) -> None:
+        nonlocal last_request
+        time.sleep(max(0.0, last_request + interval - time.monotonic()))
+        last_request = time.monotonic()
+
+    return httpx.Client(event_hooks={"request": [wait]})
+
+
+def create_client(
+    api_key: str | None, base_url: str | None = None,
+    requests_per_minute: float | None = None,
+) -> instructor.Instructor:
+    """``base_url`` is any OpenAI-compatible endpoint; OpenRouter when omitted."""
     if not api_key or not api_key.strip():
         raise ConfigurationError("Set OPENAI_API_KEY.")
     return instructor.from_openai(
         OpenAI(
-            base_url="https://openrouter.ai/api/v1",
+            base_url=(base_url or "").strip() or OPENROUTER_URL,
             api_key=api_key.strip(),
             timeout=60.0,
             max_retries=2,
+            http_client=_paced_http_client(requests_per_minute) if requests_per_minute else None,
         ),
         mode=instructor.Mode.JSON_SCHEMA,
     )
@@ -147,7 +170,7 @@ def create_client(api_key: str | None) -> instructor.Instructor:
 
 def _failure_message(cause: object) -> str:
     if isinstance(cause, RateLimitError):
-        return "OpenRouter rate limit reached (HTTP 429); retry later."
+        return "Model provider rate limit reached (HTTP 429); retry later."
     if isinstance(cause, ValidationError):
         fields = sorted({".".join(map(str, error["loc"])) for error in cause.errors()})
         return f"Model output failed validation for: {', '.join(fields)}."
@@ -171,6 +194,10 @@ def _request_structured(
     if not model.strip():
         raise ConfigurationError("Set the model to a structured-output model ID.")
 
+    # Routing options are OpenRouter's own and other endpoints reject the field.
+    # A private document always sends them, so it fails on an endpoint that
+    # cannot promise zero-retention routing instead of being read there.
+    routed = private_document or "openrouter.ai" in str(client.client.base_url)
     provider = {"require_parameters": True}
     if private_document:
         provider.update(data_collection="deny", zdr=True)
@@ -185,7 +212,7 @@ def _request_structured(
                 context=context,
                 max_retries=max_retries,
                 temperature=0,
-                extra_body={"provider": provider},
+                **({"extra_body": {"provider": provider}} if routed else {}),
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {
