@@ -282,6 +282,11 @@ def _collect(source, repository: Repository, max_pages: int, request_delay: floa
         candidate for candidate in candidates
         if repository.get_processed_page(candidate.url) is None
     ][:max_pages]
+    # Tells an empty run apart: nothing announced, or nothing new among what was.
+    result.diagnostics.append({
+        "event": "collection", "method": source.collection_method,
+        "announced": len(candidates), "new": len(new),
+    })
     result.visited_urls = [candidate.url for candidate in new]
     summary_only = source.content_policy == "summary_only"
     to_scrape = {}

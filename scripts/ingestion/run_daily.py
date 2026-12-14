@@ -8,7 +8,7 @@ from scripts.ingestion import ingest_source
 from scripts.ingestion.repository import PostgresRepository
 from scripts.intelligence.embeddings import DEFAULT_EMBEDDING_MODEL, Embedder
 from scripts.intelligence.extractor import create_client
-from scripts.scraper.diagnostics import page_address, safe_message
+from scripts.scraper.crawler import page_address, safe_message
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     try:
         rows = repository.connection.execute(
             """
-            SELECT source_id, name
+            SELECT source_id, name, collection_method
             FROM sources
             WHERE is_active = true
             ORDER BY source_id
@@ -44,7 +44,7 @@ def main():
         os.getenv("CRAWL_INTEL_EMBEDDING_MODEL", "").strip() or DEFAULT_EMBEDDING_MODEL,
     )
 
-    for source_id, source_name in rows:
+    for source_id, source_name, collection_method in rows:
         source_id = str(source_id)
         context = {"source_id": source_id, "source_name": safe_message(source_name)}
         print(json.dumps({"event": "crawl_started", **context}), flush=True)
@@ -86,7 +86,8 @@ def main():
                         "message": safe_message(page.message or "No error detail available."),
                     }), flush=True)
 
-            if not summary.pages and not summary.run_errors:
+            # A feed, sitemap or API with nothing new is normal; an empty crawl is not.
+            if collection_method == "crawl" and not summary.pages and not summary.run_errors:
                 print(json.dumps({
                     "event": "no_articles_discovered",
                     **context,

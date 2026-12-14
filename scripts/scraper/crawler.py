@@ -1,6 +1,8 @@
 """Small, sequential crawler for public article pages on one hostname."""
 
 import math
+import os
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -19,7 +21,6 @@ from .fetcher import (
     ensure_public_url,
     read_limited_body,
 )
-from .diagnostics import page_address, safe_message
 from .models import CrawlFailure, CrawlResult, ScrapeResult
 from .scraper import scrape_url
 
@@ -78,6 +79,33 @@ _DISCOVERY_SECTIONS = _ARTICLE_SECTIONS | {
     "resources",
     "updates",
 }
+
+
+_SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN|PASSWORD|DATABASE_URL", re.IGNORECASE)
+
+
+def safe_message(message) -> str:
+    """Keep credentials and embedded URLs out of the public Actions logs.
+
+    Every environment value whose name looks like a credential is redacted, so
+    a key added later is covered without being listed here.
+    """
+    text = str(message)
+    for name, secret in os.environ.items():
+        if len(secret) >= 8 and _SECRET_NAME.search(name):
+            text = text.replace(secret, "[REDACTED]")
+    return re.sub(r"https?://[^\s<>\"']+", "[URL omitted]", text)[:1000]
+
+
+def page_address(url) -> str:
+    """Keep the hostname and path; omit scheme, credentials, query, and fragment."""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return "[invalid URL]"
+        return safe_message(parsed.hostname + (parsed.path or "/"))
+    except ValueError:
+        return "[invalid URL]"
 
 
 def normalize_url(url: str, base_url: str | None = None) -> str:

@@ -1,9 +1,10 @@
 """Offline ingestion tests: no live database, provider, or website requests."""
 
+import io
 import json
 import signal
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime, timezone
 from time import sleep
 from types import SimpleNamespace
@@ -11,10 +12,10 @@ from unittest.mock import Mock, patch
 
 from psycopg.pq import TransactionStatus
 
-from scripts.ingestion import PostgresRepository, Source, ingest_source, ingest_url
+from scripts.ingestion import PostgresRepository, Source, ingest_source, ingest_url, run_daily
 from scripts.ingestion.cache import article_hash, assessment_key
 from scripts.ingestion.dedup import DedupResult
-from scripts.ingestion.models import ProcessedPage
+from scripts.ingestion.models import IngestionSummary, PageOutcome, ProcessedPage
 from scripts.intelligence.embeddings import ItemEmbeddings, SimilarItem
 from scripts.intelligence.matcher import MatchError, MatchResult
 from scripts.intelligence.extractor import ExtractionError
@@ -289,6 +290,10 @@ class PipelineTests(unittest.TestCase):
         crawl.assert_not_called()
         self.assertEqual((summary.saved, summary.failed), (1, 0))
         self.assertEqual(summary.visited_urls, [str(new.url)])
+        self.assertEqual(
+            summary.diagnostics,
+            [{"event": "collection", "method": "feed", "announced": 3, "new": 1}],
+        )
         self.assertEqual(extract.call_args.args[0].published_at, published)
         self.assertTrue(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
 
@@ -450,6 +455,68 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(summary.visited_urls, [ROOT + "/news", ROOT + "/news/a"])
         self.assertEqual(str(extract.call_args.args[0].url), ROOT + "/news/a")
         self.assertTrue(summary.last_crawled_at_updated)
+
+
+class DailyCrawlTests(unittest.TestCase):
+    def run_batch(self, outcomes, method="crawl"):
+        repository = Mock()
+        repository.connection.execute.return_value.fetchall.return_value = [
+            (str(index), f"Publisher {index}", method) for index in range(len(outcomes))
+        ]
+        output = io.StringIO()
+        with patch.object(run_daily, "load_dotenv"), \
+             patch.object(run_daily, "create_client"), \
+             patch.object(run_daily.PostgresRepository, "from_environment", return_value=repository), \
+             patch.object(run_daily, "ingest_source", side_effect=outcomes) as ingest, \
+             redirect_stdout(output):
+            status = run_daily.main()
+        events = [json.loads(line) for line in output.getvalue().splitlines()[1:]]
+        repository.close.assert_called_once()
+        self.assertEqual(ingest.call_count, len(outcomes))
+        self.assertTrue(all(call.kwargs["diagnostics"] for call in ingest.call_args_list))
+        return status, events, output.getvalue()
+
+    def test_page_failure_logs_stage_and_continues_to_empty_source(self):
+        failed = IngestionSummary("0", pages=[
+            PageOutcome("https://example.com/private?token=hidden#secret", "failed", "access", "Blocked by robots.txt"),
+        ], visited_urls=["https://example.com/private"])
+        status, events, raw = self.run_batch([failed, IngestionSummary("1")])
+        self.assertEqual(status, 1)
+        failure = next(event for event in events if event["event"] == "page_failed")
+        self.assertEqual(
+            (failure["source_name"], failure["stage"], failure["message"], failure["page"]),
+            ("Publisher 0", "access", "Blocked by robots.txt", "example.com/private"),
+        )
+        self.assertNotIn("hidden", raw)
+        self.assertNotIn("https://example.com/private", raw)
+        # Only the crawled source that found nothing gets the hint.
+        hints = [event["source_id"] for event in events if event["event"] == "no_articles_discovered"]
+        self.assertEqual(hints, ["1"])
+
+    def test_feed_with_nothing_new_logs_its_collection_summary_without_a_warning(self):
+        quiet = IngestionSummary("0", diagnostics=[
+            {"event": "collection", "method": "feed", "announced": 10, "new": 0},
+        ])
+        status, events, _ = self.run_batch([quiet], method="feed")
+        self.assertEqual(status, 0)
+        collection = next(event for event in events if event["event"] == "collection")
+        self.assertEqual((collection["source_name"], collection["announced"], collection["new"]), ("Publisher 0", 10, 0))
+        self.assertFalse(any(event["event"] == "no_articles_discovered" for event in events))
+
+    def test_exception_does_not_log_raw_details_or_stop_other_sources(self):
+        status, events, raw = self.run_batch([
+            RuntimeError("sensitive database credential"), IngestionSummary("1"),
+        ])
+        self.assertEqual(status, 1)
+        self.assertNotIn("sensitive database credential", raw)
+        self.assertTrue(any(event["event"] == "crawl_failed" for event in events))
+
+    def test_run_errors_are_reported_as_failure(self):
+        status, events, _ = self.run_batch([IngestionSummary("0", run_errors=["Outcome write failed"])])
+        self.assertEqual(status, 1)
+        completed = next(event for event in events if event["event"] == "crawl_completed")
+        self.assertEqual(completed["run_errors"], ["Outcome write failed"])
+        self.assertFalse(any(event["event"] == "no_articles_discovered" for event in events))
 
 
 class TransactionConnection:
