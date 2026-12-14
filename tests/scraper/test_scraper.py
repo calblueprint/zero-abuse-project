@@ -488,8 +488,9 @@ class ScraperTests(PublicNetworkTestCase):
 
 class ArticleContractTests(unittest.TestCase):
     def test_extractor_returns_shared_article_contract(self):
+        body = " ".join(["Original article text."] * 40)
         extracted = json.dumps({
-            "text": "Original article text.",
+            "text": body,
             "title": "Article title",
             "author": "Example Author",
             "date": "2025-10-03T12:30:00Z",
@@ -502,7 +503,7 @@ class ArticleContractTests(unittest.TestCase):
             result = extract_page("<html>fixture</html>", ROOT + "/news/story")
 
         self.assertIsInstance(result, Article)
-        self.assertEqual(result.article_text, "Original article text.")
+        self.assertEqual(result.article_text, body)
         self.assertEqual(result.source, "Example Publisher")
         self.assertEqual(result.published_at.isoformat(), "2025-10-03T12:30:00+00:00")
         self.assertEqual(extract.call_count, 1)
@@ -542,10 +543,30 @@ class ArticleContractTests(unittest.TestCase):
         fallback = json.dumps({"text": "Home About Contact News"})
         with patch(
             "scripts.scraper.extractor.trafilatura.extract",
-            side_effect=[None, fallback],
+            side_effect=[None, fallback, fallback],
         ):
             with self.assertRaisesRegex(ExtractionError, "No meaningful main content"):
                 extract_page("<html>fixture</html>", ROOT + "/news/story")
+
+    def test_short_teaser_is_replaced_by_the_first_slower_reading_with_a_full_body(self):
+        teaser = json.dumps({"text": "Teaser for another story.", "title": "Teaser"})
+        body = " ".join(["The full article body."] * 40)
+        full = json.dumps({"text": body, "title": "Article"})
+        for slower, expected, readings in [
+            ([full], body, [(True, True), (False, True)]),
+            ([teaser, full], body, [(True, True), (False, True), (False, False)]),
+            ([teaser, None], "Teaser for another story.", [(True, True), (False, True), (False, False)]),
+        ]:
+            with patch(
+                "scripts.scraper.extractor.trafilatura.extract", side_effect=[teaser, *slower],
+            ) as extract:
+                result = extract_page("<html>fixture</html>", ROOT + "/news/story")
+            self.assertEqual(result.article_text, expected)
+            self.assertEqual(result.title, "Article" if expected == body else "Teaser")
+            self.assertEqual(
+                [(call.kwargs["fast"], call.kwargs["favor_precision"]) for call in extract.call_args_list],
+                readings,
+            )
 
     def test_invalid_fallback_metadata_fails_safely(self):
         with patch(
