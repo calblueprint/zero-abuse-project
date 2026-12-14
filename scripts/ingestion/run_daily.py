@@ -1,10 +1,12 @@
 import json
+import os
 import sys
 
 from dotenv import load_dotenv
 
 from scripts.ingestion import ingest_source
 from scripts.ingestion.repository import PostgresRepository
+from scripts.intelligence.extractor import create_client
 
 
 def main():
@@ -26,6 +28,14 @@ def main():
 
     print(f"Found {len(rows)} active sources.", flush=True)
     had_failures = False
+    # One model connection for the run: OpenRouter's free router unless the
+    # CRAWL_INTEL_* settings name another OpenAI-compatible endpoint and model.
+    model = os.getenv("CRAWL_INTEL_MODEL", "").strip() or "openrouter/free"
+    client = create_client(
+        os.getenv("CRAWL_INTEL_API_KEY") or os.getenv("OPENAI_API_KEY"),
+        os.getenv("CRAWL_INTEL_BASE_URL"),
+        float(os.getenv("CRAWL_INTEL_REQUESTS_PER_MINUTE") or 0) or None,
+    )
 
     for (source_id,) in rows:
         source_id = str(source_id)
@@ -36,6 +46,8 @@ def main():
                 source_id,
                 max_pages=20,
                 request_delay=1.0,
+                client=client,
+                model=model,
             )
 
             # Log counts without publishing article content or URLs.
@@ -60,6 +72,7 @@ def main():
             )
             had_failures = True
 
+    client.client.close()
     return 1 if had_failures else 0
 
 
