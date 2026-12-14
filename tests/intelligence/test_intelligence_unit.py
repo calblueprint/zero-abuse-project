@@ -35,6 +35,26 @@ from scripts.models import Article
 ROOT = Path(__file__).resolve().parents[2]
 
 
+FACTS = {
+    "people": [{"name": "Jordan Smith", "aliases": ["coach_j"], "role": "defendant"}],
+    "organizations": [
+        {"name": "Portland Police Bureau", "role": "investigating agency"},
+        {"name": "Lincoln High School", "role": "employer"},
+    ],
+    "key_dates": [
+        {"date": "2025-03-04", "development": "arrest"},
+        {"date": "2025-03", "development": "charge"},
+    ],
+    "identifiers": [
+        {
+            "type": "case number",
+            "value": "25CR12345",
+            "jurisdiction": "Multnomah County Circuit Court",
+        }
+    ],
+}
+
+
 def valid_intelligence(**overrides):
     geography = [
         {
@@ -54,6 +74,13 @@ def valid_intelligence(**overrides):
         "title": "Investigation reported",
         "summary": "Authorities reported an investigation.",
         "description": "Authorities reported an investigation into alleged abuse.",
+        "identifying_facts": {
+            "people": [],
+            "organizations": [],
+            "key_dates": [],
+            "identifiers": [],
+            **overrides.pop("identifying_facts", {}),
+        },
         "exploitation_type": [],
         "platform": [],
         "technology": [],

@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 from scripts.ingestion import ingest_source
 from scripts.ingestion.repository import PostgresRepository
+from scripts.intelligence.embeddings import DEFAULT_EMBEDDING_MODEL, Embedder
 from scripts.intelligence.extractor import create_client
 
 
@@ -36,6 +37,11 @@ def main():
         os.getenv("CRAWL_INTEL_BASE_URL"),
         float(os.getenv("CRAWL_INTEL_REQUESTS_PER_MINUTE") or 0) or None,
     )
+    # Embeddings for matching articles to existing items use the same endpoint.
+    embedder = Embedder(
+        client.client,
+        os.getenv("CRAWL_INTEL_EMBEDDING_MODEL", "").strip() or DEFAULT_EMBEDDING_MODEL,
+    )
 
     for (source_id,) in rows:
         source_id = str(source_id)
@@ -48,6 +54,7 @@ def main():
                 request_delay=1.0,
                 client=client,
                 model=model,
+                embedder=embedder,
             )
 
             # Log counts without publishing article content or URLs.
@@ -56,6 +63,7 @@ def main():
                 "saved": summary.saved,
                 "skipped": summary.skipped,
                 "irrelevant": summary.irrelevant,
+                "pending_review": summary.pending_review,
                 "failed": summary.failed,
                 "run_errors": summary.run_errors,
             }), flush=True)
