@@ -153,6 +153,44 @@ Changing the model changes the cache fingerprint, so every cached page is assess
 once more. Document imports are unaffected: they stay on OpenRouter with
 zero-retention routing, and a private document is refused by any other endpoint.
 
+## Matching articles to existing items
+
+Apply migration `0021_item_articles_embeddings` first. A relevant article is no
+longer always a new item. After the relevance decision, `process_article()`:
+
+1. **Checks for known text** (`dedup.py`). The same address and text is skipped;
+   the same text at a new address is attached to the existing item as another
+   source, with no model call; changed text at an attached address updates that
+   address's item.
+2. **Finds similar items** (`embeddings.py`). The title, summary and identifying
+   facts are embedded and compared with stored item embeddings. Up to five items
+   scoring at least 0.45 on any one of the three become candidates.
+3. **Decides** (`matcher.py`). The model compares the article with the candidates
+   and answers `match_found`, `no_match` or `uncertain`, with a short reason.
+4. **Writes once** (`merger.py`, `repository.py`). A match merges facts, labels
+   and locations into the item, rewrites its title, summary and description, and
+   re-embeds it. No match creates a new item. An uncertain match also creates a
+   new item, because nothing in the app reviews uncertain matches yet: its
+   article row keeps the model's reason and marks the suggested item, so a
+   review screen can later offer to merge the two.
+
+Each article is one row in `item_articles` with its hash, extraction and match
+details. The article's text is not stored. Outcomes carry an `action`
+(`created_item`, `matched_item`, `updated_item`, `linked_source`, `unchanged`)
+and the `match_decision` behind it. Archived items and uploaded documents are
+never candidates.
+
+Matching and merging use the same model as extraction and have their own
+30-second window per page. Embeddings use `CRAWL_INTEL_EMBEDDING_MODEL` on the
+crawl's endpoint (OpenRouter's `openai/text-embedding-3-small` when unset); the
+model must return 1,536 values, the size of the stored vectors. Items saved
+before this existed have no embeddings: run
+`python -m scripts.ingestion.backfill_embeddings` once so new articles can match
+them. Those older items are never rewritten when their own page is crawled again.
+
+Not handled: two workers ingesting different articles about one story at the same
+time can both create items, and nothing in the app yet lists uncertain matches.
+
 ## Per-page model deadline
 
 On a cache miss, screening and full assessment share a 30-second wall-clock

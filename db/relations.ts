@@ -1,6 +1,8 @@
 import { relations } from "drizzle-orm/relations";
 import {
   accidents,
+  itemArticles,
+  itemEmbeddings,
   itemLocations,
   patternMetrics,
   patterns,
@@ -48,6 +50,8 @@ export const patternMetricsRelations = relations(patternMetrics, ({ one }) => ({
 }));
 
 export const accidentsRelations = relations(accidents, ({ one, many }) => ({
+  articles: many(itemArticles),
+  embeddings: many(itemEmbeddings),
   locations: many(itemLocations),
   source: one(sources, {
     fields: [accidents.sourceId],
@@ -57,11 +61,30 @@ export const accidentsRelations = relations(accidents, ({ one, many }) => ({
 
 export const sourcesRelations = relations(sources, ({ many }) => ({
   accidents: many(accidents),
+  itemArticles: many(itemArticles),
 }));
 
 export const itemLocationsRelations = relations(itemLocations, ({ one }) => ({
   item: one(accidents, {
     fields: [itemLocations.itemId],
+    references: [accidents.itemId],
+  }),
+}));
+
+export const itemArticlesRelations = relations(itemArticles, ({ one }) => ({
+  item: one(accidents, {
+    fields: [itemArticles.itemId],
+    references: [accidents.itemId],
+  }),
+  source: one(sources, {
+    fields: [itemArticles.sourceId],
+    references: [sources.sourceId],
+  }),
+}));
+
+export const itemEmbeddingsRelations = relations(itemEmbeddings, ({ one }) => ({
+  item: one(accidents, {
+    fields: [itemEmbeddings.itemId],
     references: [accidents.itemId],
   }),
 }));

@@ -13,7 +13,10 @@ from psycopg.pq import TransactionStatus
 
 from scripts.ingestion import PostgresRepository, Source, ingest_source, ingest_url
 from scripts.ingestion.cache import article_hash, assessment_key
+from scripts.ingestion.dedup import DedupResult
 from scripts.ingestion.models import ProcessedPage
+from scripts.intelligence.embeddings import ItemEmbeddings, SimilarItem
+from scripts.intelligence.matcher import MatchError, MatchResult
 from scripts.intelligence.extractor import ExtractionError
 from scripts.intelligence.models import ExtractionResult, IntelligenceItem, ScreeningDecision
 from scripts.models import Article
@@ -29,10 +32,18 @@ def article(name):
 def extraction(page):
     return ExtractionResult(article=page, relevance="relevant", relevance_reason="Child protection report.", intelligence=IntelligenceItem(
         title="Reported development", summary="Summary", description="Description",
+        identifying_facts={"people": [], "organizations": [], "key_dates": [], "identifiers": []},
         exploitation_type=[], platform=["Discord", "Telegram"], technology=[],
         affected_population=[], offender_tactic=[], geography=[], intel_type=[],
         zap_program_relevance=[],
     ))
+
+
+def no_match_embedder():
+    """An embedder for flows where nothing similar exists yet."""
+    embedder = Mock()
+    embedder.embed_intelligence.return_value = ItemEmbeddings({}, {})
+    return embedder
 
 
 class PipelineTests(unittest.TestCase):
@@ -45,10 +56,16 @@ class PipelineTests(unittest.TestCase):
         self.repository.get_source.return_value = Source("source-id", "https://example.com/news")
         self.repository.article_exists.return_value = False
         self.repository.get_processed_page.return_value = None
+        self.repository.find_existing_article.return_value = DedupResult("new")
+        self.repository.find_similar_items.return_value = []
+        self.repository.get_candidate_items.return_value = []
         self.repository.save_intelligence.return_value = "item-id"
         self.repository.record_crawl_outcome.return_value = True
         self.client = Mock()
-        self.options = {"repository": self.repository, "client": self.client}
+        self.options = {
+            "repository": self.repository, "client": self.client,
+            "embedder": no_match_embedder(),
+        }
 
     @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page))
     @patch("scripts.ingestion.pipeline.scrape_url")
@@ -88,7 +105,10 @@ class PipelineTests(unittest.TestCase):
         ), extraction(relevant)]
         summary = ingest_source("source-id", **self.options)
         self.assertEqual((summary.saved, summary.irrelevant, summary.failed), (1, 1, 0))
-        self.repository.save_intelligence.assert_called_once_with("source-id", extraction(relevant))
+        self.assertEqual(
+            [call.args for call in self.repository.save_intelligence.call_args_list],
+            [("source-id", extraction(relevant))],
+        )
 
     @patch("scripts.ingestion.pipeline.PAGE_ASSESSMENT_TIMEOUT_SECONDS", 0.2)
     @patch("scripts.ingestion.pipeline.crawl_site")
@@ -116,7 +136,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((summary.saved, summary.failed), (1, 1))
         self.assertEqual(summary.pages[0].stage, "intelligence")
         self.assertIn("exceeded 0.2s", summary.pages[0].message)
-        self.repository.save_intelligence.assert_called_once_with("source-id", extraction(fast))
+        self.assertEqual(
+            [call.args for call in self.repository.save_intelligence.call_args_list],
+            [("source-id", extraction(fast))],
+        )
         self.repository.record_processing.assert_called_once()
         self.assertEqual(self.repository.record_processing.call_args.args[0], str(fast.url))
         self.assertFalse(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
@@ -299,6 +322,93 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((summary.failed, summary.pages[0].stage), (1, "fetch"))
         self.assertFalse(self.repository.record_crawl_outcome.call_args.kwargs["succeeded"])
 
+    def ingest_one(self, name="a"):
+        """Run one relevant article through the pipeline; returns its outcome."""
+        page = article(name)
+        with patch("scripts.ingestion.pipeline.scrape_url", return_value=ScrapeResult(str(page.url), "html", page)), \
+             patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page)) as extract:
+            summary = ingest_url(str(page.url), "source-id", **self.options)
+        return summary.pages[0], summary, extract
+
+    def test_known_text_is_skipped_or_linked_without_any_model_call(self):
+        self.repository.record_article.return_value = "article-2"
+        for existing, expected in [
+            (DedupResult("unchanged", "item-1", "article-1"), ("skipped", "unchanged")),
+            (DedupResult("duplicate_content", "item-1", "article-1"), ("saved", "linked_source")),
+        ]:
+            self.repository.find_existing_article.return_value = existing
+            outcome, _, extract = self.ingest_one()
+            self.assertEqual((outcome.status, outcome.action, outcome.item_id), (*expected, "item-1"))
+            extract.assert_not_called()
+            self.screen.assert_not_called()
+        # The link copies the first article's extraction instead of repeating it.
+        self.repository.record_article.assert_called_once()
+        self.assertEqual(
+            self.repository.record_article.call_args.kwargs,
+            {"item_id": "item-1", "copy_from": "article-1", "match_status": "duplicate_content"},
+        )
+        self.repository.save_intelligence.assert_not_called()
+
+    @patch("scripts.ingestion.pipeline.merge_item")
+    @patch("scripts.ingestion.pipeline.classify_match")
+    def test_match_decision_merges_into_the_item_or_creates_a_new_one(self, classify, merge):
+        similar = [SimilarItem("item-1", 0.9, {"summary": 0.9})]
+        self.repository.find_similar_items.return_value = similar
+        self.repository.update_item.return_value = "article-id"
+        merge.return_value = extraction(article("merged")).intelligence
+        for decision, expected in [
+            ("match_found", ("saved", "matched_item", "item-1")),
+            ("uncertain", ("saved", "created_item", "item-id")),
+            ("no_match", ("saved", "created_item", "item-id")),
+        ]:
+            classify.return_value = MatchResult(decision, "Same defendant.", "item-1" if decision != "no_match" else None)
+            outcome, _, _ = self.ingest_one(decision)
+            self.assertEqual((outcome.status, outcome.action, outcome.item_id), expected)
+            self.assertEqual(outcome.match_decision, decision)
+        # Each decision wrote exactly once, with the candidates and reasoning kept.
+        details = {"candidates": similar, "reasoning": "Same defendant."}
+        self.assertEqual(self.repository.update_item.call_args.kwargs["match_status"], "matched")
+        self.repository.update_item.assert_called_once()
+        # An uncertain article is not held back unseen: it is saved as its own
+        # item, and its record marks the item the model suggested.
+        self.repository.record_pending.assert_not_called()
+        uncertain, no_match = [call.kwargs for call in self.repository.save_intelligence.call_args_list]
+        self.assertEqual({**details, "suggested_item_id": "item-1"}, {k: uncertain[k] for k in (*details, "suggested_item_id")})
+        self.assertEqual({**details, "suggested_item_id": None}, {k: no_match[k] for k in (*details, "suggested_item_id")})
+        merge.assert_called_once()
+        self.assertFalse(merge.call_args.kwargs["updated_source"])
+        self.assertEqual(self.repository.record_processing.call_count, 3)
+
+    @patch("scripts.ingestion.pipeline.merge_item")
+    @patch("scripts.ingestion.pipeline.classify_match")
+    def test_changed_text_at_an_attached_address_updates_its_item_without_matching(self, classify, merge):
+        self.repository.find_existing_article.return_value = DedupResult("source_updated", "item-1", "article-1")
+        self.repository.update_item.return_value = "article-2"
+        merge.return_value = extraction(article("merged")).intelligence
+        outcome, _, _ = self.ingest_one()
+        self.assertEqual((outcome.status, outcome.action, outcome.item_id), ("saved", "updated_item", "item-1"))
+        self.assertTrue(merge.call_args.kwargs["updated_source"])
+        self.assertEqual(self.repository.update_item.call_args.kwargs["match_status"], "source_updated")
+        classify.assert_not_called()
+        self.repository.find_similar_items.assert_not_called()
+
+    def test_item_saved_before_articles_were_tracked_is_left_alone(self):
+        self.repository.article_exists.return_value = True
+        outcome, _, extract = self.ingest_one()
+        self.assertEqual((outcome.status, outcome.message), ("skipped", "Article already saved."))
+        extract.assert_called_once()
+        self.options["embedder"].embed_intelligence.assert_not_called()
+        self.repository.save_intelligence.assert_not_called()
+        self.repository.record_processing.assert_called_once()
+
+    @patch("scripts.ingestion.pipeline.classify_match", side_effect=MatchError("Provider request failed."))
+    def test_failed_match_saves_nothing_and_is_not_cached(self, classify):
+        self.repository.find_similar_items.return_value = [SimilarItem("item-1", 0.9, {"title": 0.9})]
+        outcome, _, _ = self.ingest_one()
+        self.assertEqual((outcome.status, outcome.stage, outcome.message), ("failed", "match", "Provider request failed."))
+        self.repository.save_intelligence.assert_not_called()
+        self.repository.record_processing.assert_not_called()
+
     @patch("scripts.ingestion.pipeline.create_client")
     @patch("scripts.ingestion.pipeline.PostgresRepository.from_environment")
     @patch("scripts.ingestion.pipeline.scrape_url", side_effect=RuntimeError("page failed"))
@@ -353,6 +463,7 @@ class TransactionConnection:
         self.calls = []
         self.fail_next_insert = False
         self.processed = {}
+        self.articles = []
 
     @contextmanager
     def transaction(self):
@@ -371,6 +482,13 @@ class TransactionConnection:
 
     def execute(self, sql, params):
         self.calls.append((sql, params))
+        if "item_articles" in sql or "item_embeddings" in sql:
+            if sql.startswith("INSERT INTO item_articles"):
+                self.articles.append(params)
+                return Mock(fetchone=lambda: ("article-id",))
+            return Mock(fetchone=lambda: None, fetchall=lambda: [])
+        if sql.startswith("UPDATE itel_items SET source_urls"):
+            return Mock()
         if sql.startswith("SELECT source_id"):
             return Mock(fetchone=lambda: ("source-id", "https://example.com/news", True))
         if sql.startswith("SELECT content_hash"):
@@ -401,7 +519,9 @@ class ProcessingCacheTests(unittest.TestCase):
         self.connection = TransactionConnection()
         self.repository = PostgresRepository(self.connection)
         self.page = article("cached")
-        self.options = {"repository": self.repository, "client": Mock()}
+        self.options = {
+            "repository": self.repository, "client": Mock(), "embedder": no_match_embedder(),
+        }
         self.relevance = "irrelevant"
         self.scrape = self.enterContext(patch(
             "scripts.ingestion.pipeline.scrape_url",
@@ -658,8 +778,14 @@ class RepositoryTests(unittest.TestCase):
         result = extraction(article("a"))
         self.assertEqual(repository.save_intelligence("source-id", result), "item-id")
         self.assertIsNone(repository.save_intelligence("source-id", result))
-        inserts = [(sql, values) for sql, values in connection.calls if sql.startswith("INSERT")]
+        inserts = [
+            (sql, values) for sql, values in connection.calls
+            if sql.startswith("INSERT INTO itel_items")
+        ]
         self.assertEqual(len(inserts), 1)
+        # The item's first article is recorded with it, without the article's text.
+        self.assertEqual(len(connection.articles), 1)
+        self.assertNotIn(result.article.article_text, connection.articles[0])
         self.assertEqual(json.loads(inserts[0][1][6]), ["Discord", "Telegram"])
         self.assertIn("pg_advisory_xact_lock", connection.calls[0][0])
 

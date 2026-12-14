@@ -117,6 +117,49 @@ Examples of raw_extracted objects (use the article's actual locations):
 - "Vancouver, British Columbia, Canada": {"city": "Vancouver", "state": "British Columbia", "country_code": "CA", "county": null, "region": null}.
 - "Springfield" with no further location context: {"city": "Springfield", "state": null, "country_code": null, "county": null, "region": null}.
 
+identifying_facts records specific facts that distinguish this development from
+similar ones, so later articles about the same case, report, or bill can be
+matched to it. Extract only facts stated in the article.
+- people: named adults who take part in the development itself, such as
+  defendants, suspects, the judge who ruled, researchers who led a study, or
+  legislators who sponsored a bill. Leave out officials who only announce,
+  comment on, or are credited with the development, such as U.S. Attorneys,
+  attorneys general, prosecutors, FBI or police officials, and special agents in
+  charge, unless the article describes them personally taking part (for example,
+  an agent who posed as a child online). Give each person's full name, any aliases or online usernames the
+  article attributes to them, and a role of one to four words, such as
+  "defendant", "judge", or "bill sponsor". Put charges, sentences, and other
+  details in the description, not the role. Never include minors, victims,
+  alleged victims, or survivors, even when the article names them. Do not include
+  the article's author or reporters.
+- organizations: organizations with a role in the development, each with one
+  role. "employer" is an organization employing a person in the development,
+  including a school. "publisher" is an organization that issued a report or
+  study in the development, not the news outlet carrying this article.
+  "technology company" is a company that itself acts in the development, for
+  example by reporting abuse, being sued, or changing a policy. Apps and services
+  an offender merely used belong in platform, not organizations. Name each
+  organization once, in its fullest form.
+- key_dates: dates of developments in the case, report, or policy that have
+  already happened. Leave out scheduled or expected events, such as an upcoming
+  hearing or sentencing. Use YYYY-MM-DD when the day is known, YYYY-MM when only
+  the month is known, and YYYY when only the year is known. Use the publication
+  date only to supply an omitted year or to give a relative reference ("on
+  Tuesday", "last week") its year and month. Never invent a day, and leave out a
+  development whose date the article does not give. "charge" includes indictments
+  and civil lawsuits filed; a guilty plea or guilty verdict is "conviction", never
+  "charge"; "sentencing" is the date a sentence was imposed. Only date steps of
+  this development: leave out years from statistics, trends, or background (for
+  example "reports rose in 2023"), dates of other cases, and laws or programs
+  mentioned only as context. Use "other" only for a dated step of this
+  development that fits no listed type.
+- identifiers: case numbers, named investigations or operations, report titles or
+  numbers, and bill numbers, copied exactly as written. Give the court,
+  jurisdiction, agency, or legislature the identifier belongs to when stated;
+  otherwise null. Leave out standing programs and initiatives that cover many
+  cases, such as Project Safe Childhood; they do not identify one case.
+Return [] for any list with no supported entries.
+
 Before returning, check every label against the article and remove unsupported or
 duplicate labels. Do not invent facts. Return all fields even when lists are empty.
 """
@@ -134,6 +177,7 @@ class ExtractionError(RuntimeError):
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openrouter/free"
 
 
 def _paced_http_client(requests_per_minute: float) -> httpx.Client:
@@ -168,7 +212,7 @@ def create_client(
     )
 
 
-def _failure_message(cause: object) -> str:
+def provider_failure_message(cause: object) -> str:
     if isinstance(cause, RateLimitError):
         return "Model provider rate limit reached (HTTP 429); retry later."
     if isinstance(cause, ValidationError):
@@ -190,7 +234,27 @@ def _request_structured(
     system_prompt: str, user_content: str, context=None,
     max_retries: int = 3, max_tokens: int | None = None, private_document: bool = False,
 ) -> T:
-    """Share existing provider validation and format fallback across both requests."""
+    """One system prompt and one user message; see ``structured_completion``."""
+    return structured_completion(
+        client, model=model, response_model=response_model, context=context,
+        max_retries=max_retries, max_tokens=max_tokens, private_document=private_document,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+    )
+
+
+def structured_completion(
+    client: instructor.Instructor, *, model: str, response_model: type[T],
+    messages: list[dict], context=None, error: type[RuntimeError] = ExtractionError,
+    max_retries: int = 3, max_tokens: int | None = None, private_document: bool = False,
+) -> T:
+    """Share provider validation and format fallback across every model request.
+
+    ``error`` is the exception a stage raises for an expected provider or
+    output-validation failure, so matching and merging report their own.
+    """
     if not model.strip():
         raise ConfigurationError("Set the model to a structured-output model ID.")
 
@@ -213,13 +277,7 @@ def _request_structured(
                 max_retries=max_retries,
                 temperature=0,
                 **({"extra_body": {"provider": provider}} if routed else {}),
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {
-                        "role": "user",
-                        "content": user_content,
-                    },
-                ],
+                messages=messages,
                 **({"max_tokens": max_tokens} if max_tokens is not None else {}),
             )
             break
@@ -254,10 +312,10 @@ def _request_structured(
                 )
                 continue
 
-            raise ExtractionError(_failure_message(cause)) from exc
+            raise error(provider_failure_message(cause)) from exc
 
     if assessment is None:
-        raise ExtractionError("The provider returned no extraction result.")
+        raise error("The provider returned no result.")
 
     return assessment
 
@@ -278,10 +336,21 @@ def standardize_intelligence(
     )
 
 
+def _user_message(article: Article) -> str:
+    # Headline and publication date help the model resolve dates; both are optional.
+    metadata = []
+    if article.title:
+        metadata.append(f"Headline: {article.title}")
+    if article.published_at:
+        metadata.append(f"Publication date: {article.published_at.date().isoformat()}")
+    header = "\n".join(metadata) + "\n\n" if metadata else ""
+    return f"Extract intel from this article.\n\n{header}Article text:\n{article.article_text}"
+
+
 def extract_intelligence(
     article: Article,
     client: instructor.Instructor,
-    model: str = "openrouter/free",
+    model: str = DEFAULT_MODEL,
     *,
     resolver: LocationResolver | None = None,
 ) -> ExtractionResult:
@@ -295,11 +364,12 @@ def extract_intelligence(
             raise ConfigurationError(
                 f"Cannot load US geography reference data: {exc}"
             ) from exc
+    user_message = _user_message(article)
     assessment = _request_structured(
         client=client, model=model, response_model=ExtractedIntelligenceAssessment,
-        system_prompt=SYSTEM_PROMPT,
-        user_content=f"Extract intel from this text:\n\n{article.article_text}",
-        context={"article_text": article.article_text},
+        system_prompt=SYSTEM_PROMPT, user_content=user_message,
+        # source_text lets the schema reject numbers the article never states.
+        context={"article_text": article.article_text, "source_text": user_message},
     )
     intel = assessment.intelligence
     resolved = None

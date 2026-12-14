@@ -55,7 +55,7 @@ class DocumentConnection(TransactionConnection):
             return Mock()
         if sql.startswith("INSERT INTO itel_items") and "upload_hash" in sql:
             self.calls.append((sql, params))
-            self.documents[params[13]] = params
+            self.documents[params[15]] = params
             if self.fail_next_insert:
                 self.fail_next_insert = False
                 raise RuntimeError("Simulated item failure")
