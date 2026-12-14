@@ -1,6 +1,7 @@
 """Verify scraping, traversal, access rules, and failures offline."""
 
 import json
+import os
 import socket
 import unittest
 from datetime import datetime, timezone
@@ -16,6 +17,8 @@ from scripts.scraper.crawler import (
     is_article_url,
     is_discovery_url,
     normalize_url,
+    page_address,
+    safe_message,
     scrape_pages,
 )
 from scripts.scraper.extractor import ExtractionError, extract_page
@@ -488,6 +491,73 @@ class ConnectorTests(PublicNetworkTestCase):
             [(ROOT + "/private/b", "access"), (ROOT + "/news/empty", "extract")],
         )
         self.assertNotIn(ROOT + "/news/linked", session.calls)
+
+
+class CrawlDiagnosticsTests(PublicNetworkTestCase):
+    def crawl(self, pages, robots="User-agent: *\nAllow: /\n", **options):
+        session = FixtureSession(pages, robots)
+        return crawl_site(ROOT + "/blog", session=session, request_delay=0, **options)
+
+    def test_reports_page_details_and_link_decisions(self):
+        result = self.crawl({
+            ROOT + "/blog": """<html><head><title>News &amp; Updates</title></head><body>
+                <a href='/blog/story?token=hidden'>Article</a>
+                <a href='/login'>Excluded by policy</a>
+                <a href='/resources'>Listing</a>
+                <a href='https://other.example/news/story'>External</a></body></html>""",
+            ROOT + "/blog/story?token=hidden": article("Story"),
+            ROOT + "/resources": "<html><body></body></html>",
+        }, diagnostics=True)
+        seed = result.diagnostics[0]
+        self.assertEqual((seed["page_kind"], seed["http_status"]), ("listing", 200))
+        self.assertEqual(seed["page_title"], "News & Updates")
+        self.assertEqual(
+            seed["link_counts"],
+            {"article": 1, "filtered_out": 1, "listing": 1, "outside_hostname": 1},
+        )
+        self.assertEqual(seed["link_samples"]["filtered_out"], ["site.test/login"])
+        story = next(d for d in result.diagnostics if d.get("page") == "site.test/blog/story")
+        self.assertEqual(story["page_kind"], "article_candidate")
+        self.assertEqual(story["text_extraction"], "succeeded")
+        self.assertNotIn("hidden", json.dumps(result.diagnostics))
+
+    def test_records_failure_stage_for_blocked_page(self):
+        result = self.crawl({}, robots="User-agent: *\nDisallow: /\n", diagnostics=True)
+        self.assertEqual(result.diagnostics[0]["status"], "failed")
+        self.assertEqual(result.diagnostics[0]["stage"], "access")
+
+    def test_page_budget_reports_remaining_queue_and_capped_variants(self):
+        links = "".join(f"<a href='/blog/story?v={n}'>Story</a>" for n in range(4))
+        result = self.crawl({ROOT + "/blog": f"<html><body>{links}</body></html>"}, max_pages=1, diagnostics=True)
+        self.assertEqual(result.diagnostics[0]["link_counts"], {"article": 3, "too_many_variants": 1})
+        self.assertTrue(result.diagnostics[-1]["page_budget_reached"])
+        self.assertEqual(result.diagnostics[-1]["queued_pages_remaining"], 3)
+
+    def test_diagnostics_off_by_default_and_crawl_unchanged(self):
+        result = self.crawl({
+            ROOT + "/blog": "<html><body><a href='/blog/story'>Story</a></body></html>",
+            ROOT + "/blog/story": article("Story"),
+        })
+        self.assertEqual(result.diagnostics, [])
+        self.assertEqual([str(page.url) for page in result.pages], [ROOT + "/blog/story"])
+
+    def test_log_text_omits_credentials_queries_and_embedded_urls(self):
+        self.assertEqual(
+            page_address("https://user:password@example.com/news/story?key=secret#fragment"),
+            "example.com/news/story",
+        )
+        self.assertEqual(page_address("http://[broken"), "[invalid URL]")
+        secrets = {
+            "DATABASE_URL": "postgresql://secret", "OPENAI_API_KEY": "openrouter-test-key",
+            "CRAWL_INTEL_API_KEY": "gemini-test-key", "SUPABASE_SECRET_KEY": "supabase-test-key",
+        }
+        with patch.dict(os.environ, secrets):
+            result = safe_message(
+                " ".join(secrets.values()) + " Failed https://example.com/?token=hidden HTTP 403"
+            )
+        for value in (*secrets.values(), "hidden"):
+            self.assertNotIn(value, result)
+        self.assertIn("HTTP 403", result)
 
 
 class LinkAndFetcherTests(PublicNetworkTestCase):
