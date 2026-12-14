@@ -32,13 +32,32 @@ verifying the deployed worker and reviewing document data handling.
 `openrouter/free` is not accepted for uploads. `DOCUMENT_PYTHON` can point to an
 absolute interpreter path; otherwise the app uses `.venv/bin/python`.
 
-The Next.js Node host must have Python and these dependencies available on Linux
-or macOS and allow a request lasting up to 300 seconds. A JavaScript-only serverless
-runtime cannot run this subprocess. The upload route's file tracing includes Python
-sources only; install the interpreter/dependencies separately in deployment. A plain
-Vercel Node deployment does not provision this worker. Provision and verify the
-Python runtime before configuring the document model in that environment. Browser uploads are
-limited to 4 MiB plus bounded multipart overhead, below the default Vercel cap.
+### Where the Python runs
+
+- **Vercel (production and previews).** Vercel's Node.js runtime has no Python,
+  so the upload route forwards the checked upload to the project's Python Function,
+  `api/document_worker.py` (configured in `vercel.json`: 300 s, test and frontend
+  files excluded). Vercel installs `requirements.txt` for it and uses Python 3.12
+  (`.python-version`). Set these in Vercel for Production and Preview, then redeploy:
+  - `DOCUMENT_WORKER_SECRET`: a random value of at least 32 characters
+    (`openssl rand -hex 32`). The worker refuses calls without it.
+  - `DATABASE_URL`, `OPENAI_API_KEY`, and `DOCUMENT_INTEL_MODEL`, as above. The
+    Python Function reads the same project variables.
+  - Previews behind Vercel Deployment Protection: turn on **Protection Bypass for
+    Automation** so the app can call its own worker (`VERCEL_AUTOMATION_BYPASS_SECRET`
+    is then sent automatically).
+
+  The worker URL comes from Vercel's own variables (the production domain in
+  production, the deployment URL in previews), never from request headers.
+  `DOCUMENT_WORKER_URL` overrides it. The worker endpoint is public on the
+  deployment but rejects any request without the secret; the admin, same-origin,
+  and validation checks stay in the Next.js route.
+- **Local development and other Node hosts with Python.** Leave
+  `DOCUMENT_WORKER_URL` unset and don't set `VERCEL`. The route runs
+  `.venv/bin/python` (or `DOCUMENT_PYTHON`) in a subprocess as before.
+
+Browser uploads are limited to 4 MiB plus bounded multipart overhead, below
+Vercel's 4.5 MB request cap; the worker receives the raw file bytes.
 
 ## Processing and retention
 
@@ -51,7 +70,9 @@ providers with data collection denied. Confirm provider approval before acceptin
 internal materials; local deletion does not change provider policies.
 
 The subprocess has a 240-second wall timeout and up to 120 seconds of CPU time.
-Linux workers also enforce a 768 MB data limit. macOS does not support this memory
+Linux workers also enforce a 768 MB data limit. On Vercel, the Python Function's
+300-second limit and memory size apply instead, and the route stops waiting
+after 280 seconds. macOS does not support this memory
 limit, so it uses the CPU and wall timeout along with the file/text size limits. At most two document subprocesses run per Node instance. EPUB chapters
 are read in spine order directly from ZIP; chapter links and external resources are
 never fetched. DOCX paragraphs and tables are read in order. Scanned/empty PDF pages
@@ -85,7 +106,7 @@ is needed because this implementation never creates temporary files.
 ## Verification
 
 ```sh
-.venv/bin/python -B -m unittest tests.documents.test_documents tests.documents.test_persistence -v
+.venv/bin/python -B -m unittest tests.documents.test_documents tests.documents.test_persistence tests.documents.test_worker -v
 pnpm run tsc
 pnpm run lint
 ```
