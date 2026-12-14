@@ -4,9 +4,13 @@ import logging
 import os
 import signal
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 
+from scripts.intelligence.embeddings import Embedder, EmbeddingError, SimilaritySettings
 from scripts.intelligence.extractor import ExtractionError, create_client, extract_intelligence
+from scripts.intelligence.matcher import MatchError, classify_match
+from scripts.intelligence.merger import MergeError, merge_item
 from scripts.intelligence.screening import screen_article
 from scripts.models import Article
 from scripts.scraper import FetchError, crawl_site, discover, scrape_pages, scrape_url
@@ -66,15 +70,31 @@ def _failure(url: str, stage: str, exc: Exception) -> PageOutcome:
     # Keep provider/database exception details (which may include credentials or
     # article contents) out of summaries. Logs retain the traceback for diagnosis.
     logger.debug("Page failed at %s", stage, exc_info=True)
-    message = str(exc) if isinstance(exc, ExtractionError) else type(exc).__name__
+    expected = (ExtractionError, EmbeddingError, MatchError, MergeError)
+    message = str(exc) if isinstance(exc, expected) else type(exc).__name__
     return PageOutcome(url, "failed", stage, message)
+
+
+def _already_saved(url: str, stage: str) -> PageOutcome:
+    # Another worker stored the same URL and content between our check and write.
+    return PageOutcome(url, "skipped", stage, "Article already saved.", action="unchanged")
+
+
+DEFAULT_SIMILARITY = SimilaritySettings()
 
 
 def process_article(
     article: Article, source_id: str, *, repository: Repository, client,
     model: str = "openrouter/free", screening_model: str | None = None,
+    embedder: Embedder | None = None, similarity: SimilaritySettings = DEFAULT_SIMILARITY,
 ) -> PageOutcome:
-    """Return one outcome; a bad article cannot abort the surrounding batch."""
+    """Return one outcome; a bad article cannot abort the surrounding batch.
+
+    A relevant article is matched against existing items: it is merged into the
+    item reporting the same development, or becomes a new item when there is no
+    match or the match is uncertain. ``embedder`` defaults to the extraction
+    client's OpenAI-compatible connection.
+    """
     url = str(article.url)
     stage = "cache_check"
     try:
@@ -91,6 +111,23 @@ def process_article(
             # A relevant decision is reusable only while its saved item exists.
             if repository.article_exists(url):
                 return PageOutcome(url, "skipped", stage, "Unchanged article already processed.")
+        stage = "duplicate_check"
+        existing = repository.find_existing_article(article)
+        if existing.kind == "unchanged":
+            return PageOutcome(
+                url, "skipped", stage, "Article already saved with the same content.",
+                existing.item_id, "unchanged",
+            )
+        if existing.kind == "duplicate_content":
+            # The same text at another address needs no model call: link it.
+            stage = "save"
+            article_id = repository.record_article(
+                source_id, article, item_id=existing.item_id, copy_from=existing.article_id,
+                match_status="duplicate_content" if existing.item_id else "pending_review",
+            )
+            if article_id is None:
+                return _already_saved(url, stage)
+            return PageOutcome(url, "saved", stage, item_id=existing.item_id, action="linked_source")
         stage = "screening"
         with _assessment_deadline():
             try:
@@ -118,19 +155,81 @@ def process_article(
             stage = "cache_save"
             repository.record_processing(url, processed)
             return PageOutcome(url, "irrelevant", "relevance", result.relevance_reason)
-        stage = "save"
-        item_id = repository.save_intelligence(source_id, result)
-        # The item transaction has already committed. A cache failure must not
-        # misreport that save as failed; the next run can retry the assessment.
-        message = None
+        if existing.kind == "new" and repository.article_exists(url):
+            # An item saved before articles were tracked: leave it as it is.
+            outcome = PageOutcome(url, "skipped", "save", "Article already saved.")
+        else:
+            if embedder is None:
+                embedder = Embedder(client.client)
+
+            def merge_into(item_id: str, match_status: str, **match_details) -> PageOutcome:
+                """Merge, re-embed, and attach the article."""
+                nonlocal stage
+                stage = "merge"
+                merged = merge_item(
+                    repository.get_item(item_id), result, client, model,
+                    updated_source=match_status == "source_updated",
+                )
+                stage = "embedding"
+                item_embeddings = embedder.embed_intelligence(merged)
+                stage = "save"
+                if repository.update_item(
+                    item_id, source_id, result, merged, match_status=match_status,
+                    embeddings=item_embeddings, **match_details,
+                ) is None:
+                    return _already_saved(url, stage)
+                action = "updated_item" if match_status == "source_updated" else "matched_item"
+                return PageOutcome(url, "saved", stage, item_id=item_id, action=action)
+
+            # Matching gets its own bounded window after the assessment's.
+            with _assessment_deadline():
+                if existing.kind == "source_updated":
+                    # Changed content at an attached URL belongs to that URL's item.
+                    assert existing.item_id is not None
+                    outcome = merge_into(existing.item_id, "source_updated")
+                else:
+                    stage = "embedding"
+                    embeddings = embedder.embed_intelligence(result.intelligence)
+                    stage = "similarity_search"
+                    similar = repository.find_similar_items(embeddings, similarity)
+                    stage = "match"
+                    candidates = repository.get_candidate_items([item.item_id for item in similar])
+                    match = classify_match(result, candidates, client=client, model=model)
+                    details = {"candidates": similar, "reasoning": match.reasoning}
+                    if match.decision == "match_found":
+                        assert match.item_id is not None
+                        outcome = merge_into(match.item_id, "matched", **details)
+                    else:
+                        stage = "save"
+                        # Nothing in the app reviews uncertain matches yet, so an
+                        # uncertain article becomes its own item rather than being
+                        # held back unseen. Its record keeps the suggested item.
+                        uncertain = match.decision == "uncertain"
+                        # The article's own embeddings become the new item's embeddings.
+                        item_id = repository.save_intelligence(
+                            source_id, result, embeddings=embeddings, **details,
+                            suggested_item_id=match.item_id if uncertain else None,
+                        )
+                        if item_id is None:
+                            outcome = _already_saved(url, stage)
+                        else:
+                            outcome = PageOutcome(
+                                url, "saved", stage,
+                                "Saved as a new item: the match was uncertain." if uncertain else None,
+                                item_id=item_id, action="created_item",
+                            )
+                    outcome = replace(outcome, match_decision=match.decision)
+        # The write has already committed. A cache failure must not misreport it
+        # as failed; the next run can retry the assessment.
         try:
             repository.record_processing(url, processed)
         except Exception:
             logger.debug("Could not cache saved article assessment", exc_info=True)
-            message = "Processing cache write failed; next run may reassess this article."
-        if item_id is None:
-            return PageOutcome(url, "skipped", stage, message or "Article already saved.")
-        return PageOutcome(url, "saved", stage, message, item_id=item_id)
+            outcome = replace(
+                outcome,
+                message="Processing cache write failed; next run may reassess this article.",
+            )
+        return outcome
     except _PageAssessmentTimedOut:
         return PageOutcome(
             url, "failed", stage,
@@ -143,6 +242,7 @@ def process_article(
 def ingest_url(
     article_url: str, source_id: str, *, repository: Repository | None = None,
     client=None, model: str = "openrouter/free", screening_model: str | None = None,
+    embedder: Embedder | None = None, similarity: SimilaritySettings = DEFAULT_SIMILARITY,
 ) -> IngestionSummary:
     """Scrape, extract, and save one URL. Does not update the source crawl timestamp."""
     url = normalize_url(article_url)
@@ -160,7 +260,7 @@ def ingest_url(
             else:
                 summary.pages.append(process_article(
                     scraped.page, source_id, repository=repository, client=client, model=model,
-                    screening_model=screening_model,
+                    screening_model=screening_model, embedder=embedder, similarity=similarity,
                 ))
         except Exception as exc:
             summary.pages.append(_failure(url, stage, exc))
@@ -210,7 +310,8 @@ def ingest_source(
     source_id: str, *, max_pages: int = 20, max_depth: int = 2,
     request_delay: float = 1.0, article_filter=None, follow_filter=None,
     repository: Repository | None = None, client=None, model: str = "openrouter/free",
-    screening_model: str | None = None,
+    screening_model: str | None = None, embedder: Embedder | None = None,
+    similarity: SimilaritySettings = DEFAULT_SIMILARITY,
 ) -> IngestionSummary:
     """Collect a source by its ``collection_method``, then process each article independently.
 
@@ -239,7 +340,7 @@ def ingest_source(
         for article in crawled.pages:
             summary.pages.append(process_article(
                 article, source_id, repository=repository, client=client, model=model,
-                screening_model=screening_model,
+                screening_model=screening_model, embedder=embedder, similarity=similarity,
             ))
         try:
             summary.last_crawled_at_updated = repository.record_crawl_outcome(

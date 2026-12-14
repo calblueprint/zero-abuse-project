@@ -8,11 +8,13 @@ from instructor.core.exceptions import IncompleteOutputException
 from pydantic import ValidationError
 
 from scripts.ingestion import ingest_url
+from scripts.ingestion.dedup import DedupResult
 from scripts.intelligence.extractor import ExtractionError
 from scripts.intelligence.models import ExtractedIntelligenceAssessment, ScreeningDecision
 from scripts.intelligence.screening import PREVIEW_LIMITS, screen_article
 from scripts.models import Article
 from scripts.scraper.models import ScrapeResult
+from tests.ingestion.test_ingestion import no_match_embedder
 from tests.intelligence import test_intelligence_unit as fixtures
 from tests.intelligence.test_intelligence_unit import valid_assessment
 
@@ -79,13 +81,16 @@ class ScreeningTests(unittest.TestCase):
         repository = Mock()
         repository.get_processed_page.return_value = None
         repository.article_exists.return_value = False
+        repository.find_existing_article.return_value = DedupResult("new")
+        repository.find_similar_items.return_value = []
+        repository.get_candidate_items.return_value = []
         repository.save_intelligence.return_value = "item-id"
         with patch("scripts.ingestion.pipeline.scrape_url", return_value=ScrapeResult(
             str(self.article.url), "html", self.article,
         )):
             summary = ingest_url(
                 str(self.article.url), "source-id", repository=repository,
-                client=self.make_client(responses), **options,
+                client=self.make_client(responses), embedder=no_match_embedder(), **options,
             )
         return summary, repository
 
@@ -128,12 +133,16 @@ class ScreeningTests(unittest.TestCase):
         repository = Mock()
         repository.get_processed_page.return_value = None
         repository.article_exists.return_value = False
+        repository.find_existing_article.return_value = DedupResult("new")
+        repository.find_similar_items.return_value = []
+        repository.get_candidate_items.return_value = []
         repository.save_intelligence.return_value = "item-id"
         with patch("scripts.ingestion.pipeline.scrape_url", return_value=ScrapeResult(
             str(self.article.url), "html", self.article,
         )):
             summary = ingest_url(
                 str(self.article.url), "source-id", repository=repository, client=client,
+                embedder=no_match_embedder(),
             )
         self.assertEqual((summary.saved, summary.failed), (1, 0))
         self.assertEqual(client.chat.completions.create.call_count, 2)
