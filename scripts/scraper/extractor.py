@@ -42,7 +42,9 @@ def _optional_datetime(value: Any) -> datetime | None:
         return None
 
 
-def _extract_metadata(html: str, url: str, *, fast: bool) -> dict[str, Any] | None:
+def _extract_metadata(
+    html: str, url: str, *, fast: bool, precise: bool = True,
+) -> dict[str, Any] | None:
     """Run Trafilatura and validate the shape of its JSON response."""
     extracted = trafilatura.extract(
         html,
@@ -51,7 +53,7 @@ def _extract_metadata(html: str, url: str, *, fast: bool) -> dict[str, Any] | No
         with_metadata=True,
         include_comments=False,
         include_tables=True,
-        favor_precision=True,
+        favor_precision=precise,
         fast=fast,
     )
     if not extracted:
@@ -88,10 +90,16 @@ def extract_page(html: str, url: str) -> Article:
 
     data = _extract_metadata(html, url, fast=True)
     text = _optional_text(data.get("text")) if data is not None else None
-    if text is None:
-        data = _extract_metadata(html, url, fast=False)
-        text = _optional_text(data.get("text")) if data is not None else None
-        if text is None or not _fallback_is_substantial(text):
+    if text is None or not _fallback_is_substantial(text):
+        # The fast reading can miss the body, or settle on a short teaser card
+        # for another article. Use the first slower reading that finds a full body.
+        for precise in (True, False):
+            other = _extract_metadata(html, url, fast=False, precise=precise)
+            other_text = _optional_text(other.get("text")) if other is not None else None
+            if other_text is not None and _fallback_is_substantial(other_text):
+                data, text = other, other_text
+                break
+        if text is None:
             raise ExtractionError(f"No meaningful main content found at {url!r}.")
 
     assert data is not None
