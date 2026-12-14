@@ -19,11 +19,46 @@ let activeProcesses = 0;
 
 export class DocumentProcessingError extends Error {}
 
+export type UrlImportRequest = {
+  url: string;
+  uploaded_by: string;
+  admin_only: boolean;
+};
+
 // One isolated process per upload. Bytes travel over stdin, never through files.
-export async function processDocument(
+export function processDocument(
   bytes: Buffer,
   filename: string,
   metadata: DocumentMetadata,
+  signal?: AbortSignal,
+) {
+  return runImport(
+    ["scripts.documents.cli", filename, JSON.stringify(metadata)],
+    bytes,
+    "Processing timed out. Upload a shorter excerpt and try again.",
+    "Document processing failed. Please upload again.",
+    signal,
+  );
+}
+
+// Via URL: the Python worker fetches one public page with its own pinned,
+// bounded client and never follows links. The request travels over stdin.
+export function processUrl(request: UrlImportRequest, signal?: AbortSignal) {
+  return runImport(
+    ["scripts.documents.url_cli"],
+    Buffer.from(JSON.stringify(request)),
+    "Import timed out. Try again later or import the article as a PDF.",
+    "URL import failed. Please try again.",
+    signal,
+  );
+}
+
+// Both import kinds share the per-instance process budget.
+async function runImport(
+  args: string[],
+  input: Buffer,
+  timeoutMessage: string,
+  failureMessage: string,
   signal?: AbortSignal,
 ) {
   if (activeProcesses >= 2) {
@@ -37,13 +72,7 @@ export async function processDocument(
       const child = spawn(
         process.env.DOCUMENT_PYTHON ||
           path.join(process.cwd(), ".venv/bin/python"),
-        [
-          "-B",
-          "-m",
-          "scripts.documents.cli",
-          filename,
-          JSON.stringify(metadata),
-        ],
+        ["-B", "-m", ...args],
         {
           cwd: process.cwd(),
           signal,
@@ -55,11 +84,7 @@ export async function processDocument(
       let output = "";
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
-        reject(
-          new DocumentProcessingError(
-            "Processing timed out. Upload a shorter excerpt and try again.",
-          ),
-        );
+        reject(new DocumentProcessingError(timeoutMessage));
       }, 240_000);
       child.on("error", () => {
         clearTimeout(timer);
@@ -94,14 +119,10 @@ export async function processDocument(
             throw new DocumentProcessingError();
           resolve(result);
         } catch {
-          reject(
-            new DocumentProcessingError(
-              "Document processing failed. Please upload again.",
-            ),
-          );
+          reject(new DocumentProcessingError(failureMessage));
         }
       });
-      child.stdin.end(bytes);
+      child.stdin.end(input);
     });
   } finally {
     activeProcesses--;

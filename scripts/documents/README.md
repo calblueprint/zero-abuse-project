@@ -1,8 +1,8 @@
 # Temporary document imports
 
 Approved admins can import a PDF from Library → Incidents → New incident → Via PDF.
-The upload endpoint and parser also support TXT, DOCX, and EPUB. Via URL is a
-separate Library option and does not yet have an import workflow.
+The upload endpoint and parser also support TXT, DOCX, and EPUB. Admins can also
+import one public web article from **New incident → Via URL** (see below).
 **Create incident** runs extraction and saves one intel item with its supported
 classification tags. The upload dialog closes after submission. A toast reports
 completion and offers **Open incident** in the same tab. You can navigate to other
@@ -82,10 +82,75 @@ There is no durable queue or retry payload: keep the browser tab open and avoid
 reloading it until completion. After failure or interruption, upload the file again. No temporary file cleanup job
 is needed because this implementation never creates temporary files.
 
+## Via URL
+
+**Via URL** imports exactly one public HTML article. It reuses the PDF dialog
+styles, the visibility option, the in-tab import state and completion toast, the
+document model and prompt, and the shared item writer. Links on the page are
+never followed, and there is no relevance screening (the admin chose the page).
+
+Flow: the browser posts `{url, adminOnly}` as JSON (at most 4 KiB) to the
+same-origin `/intelligence/import-url` route, which requires an approved admin and
+the same `DOCUMENT_INTEL_MODEL`/`OPENAI_API_KEY` configuration as PDFs. The route
+rejects non-HTTP(S) schemes, credentials, nonstandard ports, and control
+characters, then runs `scripts.documents.url_cli` in its own process with the
+request on stdin. URL and PDF imports share the two-process limit per Node instance.
+
+Outbound safety (`scripts/documents/safe_fetch.py`), enforced in Python for every
+request, including each redirect:
+
+- Only `http` on port 80 and `https` on port 443; no usernames or passwords,
+  whitespace, control characters, or backslashes; URLs up to 2,048 characters.
+- Hostnames must be multi-label DNS names. `localhost`, `.local`, `.internal`,
+  `.home.arpa`, and similar names, and numeric IP encodings such as `2130706433`
+  or `0x7f.1`, are rejected.
+- The host is resolved once per hop and every answer must be a public unicast
+  address. Loopback, private, link-local (including cloud metadata), CGNAT,
+  multicast, reserved, documentation, benchmark, IPv4-mapped, NAT64, 6to4, and
+  Teredo addresses are rejected. The connection then goes to the vetted IP itself,
+  so the HTTP client never re-resolves the name; the `Host` header, TLS SNI, and
+  certificate verification (certifi CA bundle) use the original hostname.
+- At most 5 redirects, each validated and resolved from scratch.
+- No cookies are stored or sent, no auth headers, no retries, and environment
+  proxy settings are ignored.
+- 5 MiB on the wire and 10 MiB after gzip/deflate decoding (other encodings are
+  rejected); only `200` HTML/XHTML responses are read.
+- 5 s connect and 10 s read timeouts, and a 30 s wall clock for DNS and all hops;
+  the parent process also kills the worker after 240 s.
+
+Persistence: the page goes through the crawler's Trafilatura extractor, then the
+title, description, and text (up to 120,000 characters) go through the same
+extraction path as documents. The item is saved as a normal web item under a
+shared **Imported links** source (stable UUID, type `document`, created lazily
+like **Uploaded documents**). Dedup uses the crawler's normalized URL, both before
+fetching (no request or model call for a known URL) and after redirects, under the
+same advisory lock as the crawler. The crawler skips imported articles, and
+imports skip crawled ones. Provenance is the final URL after redirects and the
+article's own publication date when the page declares one. No HTML or article text
+is stored. **ZAP only** works as it does for PDFs. The daily crawl skips sources
+without a `base_url`, such as these two shared import sources.
+
+Hosted runtime requirements, in addition to the PDF requirements above:
+
+- The Python worker needs outbound DNS and direct TCP 80/443 to the public
+  internet. A host that requires an HTTP proxy for egress isn't supported, since
+  proxies are deliberately bypassed.
+- Where possible, also block private ranges and metadata endpoints at the network
+  layer (VPC egress rules). The application checks are the primary control; this
+  is defense in depth.
+- `urllib3` and `certifi` are pinned in `requirements.txt`. Keep the CA bundle
+  current.
+- The route's file tracing includes the same Python sources as the upload route.
+
+Limitations: pages that need JavaScript, a login, or a paywall, and non-HTML
+URLs (use Via PDF), can't be imported. Pages whose DNS mixes public and private
+answers are rejected. A URL already saved by the crawler shows as a duplicate even
+if the page changed.
+
 ## Verification
 
 ```sh
-.venv/bin/python -B -m unittest tests.documents.test_documents tests.documents.test_persistence -v
+.venv/bin/python -B -m unittest tests.documents.test_documents tests.documents.test_persistence tests.documents.test_url_import -v
 pnpm run tsc
 pnpm run lint
 ```
