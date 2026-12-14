@@ -15,6 +15,7 @@ import {
   parseClassificationLabels,
 } from "./format-intel-type.ts";
 import { incidentSearchFields } from "./incident-search.ts";
+import { UPLOADED_SOURCE_LABEL } from "./incidents.ts";
 import { locationPath } from "./locations.ts";
 import { patternSearchValues, priorityOptions } from "./pattern-filters.ts";
 
@@ -43,7 +44,8 @@ export type LibraryRow = {
   supportingItemCount?: number;
   sourceCount?: number;
   reviewStatus?: EmergingPattern["reviewStatus"];
-  detail: { primary: string; secondary: string };
+  // opens: the detail is a link that opens the incident's source page.
+  detail: { primary: string; secondary: string; opens?: boolean };
   tag: { label: string; tone: TagTone };
   date: string;
   sortDate: string | null;
@@ -232,10 +234,17 @@ export function toIncidentRow(
     href: `/accidents/${item.itemId}`,
     searchValues: incidentSearchFields.flatMap(field => item[field] ?? []),
     detail: {
+      // An uploaded document is its own source: show the file, not the
+      // shared row that owns uploads.
       primary: item.sourceUrl
         ? sourceDomain(item.sourceUrl, item.sourceName)
-        : item.sourceName,
-      secondary: item.sourceUrl ? item.sourceName : "",
+        : (item.uploadFilename ?? item.sourceName),
+      secondary: item.sourceUrl
+        ? item.sourceName
+        : item.uploadFilename
+          ? UPLOADED_SOURCE_LABEL
+          : "",
+      opens: Boolean(item.sourceUrl),
     },
     sourceCount,
     tag: { label: plural(sourceCount, "source"), tone: "neutral" },

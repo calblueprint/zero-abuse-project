@@ -15,6 +15,7 @@ import {
   credibilityFromTier,
   formatIncidentLocation,
   formatIncidentType,
+  UPLOADED_SOURCE_LABEL,
 } from "@/lib/library/incidents";
 import { toIsoTimestamp } from "@/lib/utils";
 import { incidentVisibility, sharedIncident } from "./incident-access";
@@ -93,6 +94,7 @@ export async function getIncidentDetails(
         adminOnly: sql<boolean>`not (${sharedIncident})`,
         addedAt: accidents.addedAt,
         sourceUrl: accidents.sourceUrl,
+        uploadFilename: accidents.uploadFilename,
         publisher: sources.name,
         siteType: sources.type,
         tier: sources.tier,
@@ -120,7 +122,8 @@ export async function getIncidentDetails(
       adminOnly: row.adminOnly,
       editedAt: iso(row.editedAt),
       updatedAt: iso(row.editedAt ?? row.addedAt),
-      // One source per incident until multi-source incidents land.
+      // One source per incident until multi-source incidents land. An
+      // uploaded document is its own source, named by its file.
       sources: row.sourceUrl
         ? [
             {
@@ -136,7 +139,22 @@ export async function getIncidentDetails(
               credibility: credibilityFromTier(row.tier),
             } satisfies SourceDocument,
           ]
-        : [],
+        : row.uploadFilename
+          ? [
+              {
+                id: row.id,
+                itemId: row.id,
+                url: row.uploadFilename,
+                title: row.title?.trim() || null,
+                docType: "Document",
+                format: "pdf",
+                publishedAt: iso(row.publishedAt),
+                addedAt: iso(row.addedAt),
+                publisher: UPLOADED_SOURCE_LABEL,
+                credibility: null,
+              } satisfies SourceDocument,
+            ]
+          : [],
       patterns: row.adminOnly
         ? []
         : containing
@@ -152,16 +170,20 @@ export async function getEvidenceUses(
 ): Promise<Record<string, IncidentRef[]>> {
   if (!urls.length) return {};
 
+  // An uploaded document has no link, so it is keyed by its file name.
+  const sourceKey = sql<
+    string | null
+  >`coalesce(${accidents.sourceUrl}, ${accidents.uploadFilename})`;
   const rows = await db
     .select({
-      url: accidents.sourceUrl,
+      url: sourceKey,
       id: accidents.itemId,
       title: accidents.title,
       intelType: accidents.intelType,
       publishedAt: accidents.publishedAt,
     })
     .from(accidents)
-    .where(and(inArray(accidents.sourceUrl, urls), await incidentVisibility()));
+    .where(and(inArray(sourceKey, urls), await incidentVisibility()));
 
   const locations = await getLocations([...new Set(rows.map(row => row.id))]);
   const uses: Record<string, IncidentRef[]> = {};

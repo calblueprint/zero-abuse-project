@@ -21,6 +21,8 @@ def main():
             SELECT source_id
             FROM sources
             WHERE is_active = true
+              -- The shared row that owns uploaded documents has nothing to collect.
+              AND type IS DISTINCT FROM 'document'
             ORDER BY source_id
             """
         ).fetchall()

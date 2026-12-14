@@ -11,7 +11,7 @@ import styled from "styled-components";
 import { formatShortDate } from "@/app/(authenticated)/(approved)/admin/users/view";
 import OpenSourceForm from "@/components/library/OpenSourceForm";
 import { BookmarkIcon } from "@/components/library/styles";
-import { describeIncident } from "@/lib/library/incidents";
+import { describeIncident, hasSourcePage } from "@/lib/library/incidents";
 import { sourceDomain } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
 import {
@@ -287,12 +287,14 @@ export function SourcePanel({
         )
       }
       footer={
-        <>
-          <Grow />
-          <OpenSourceForm itemId={incident.id}>
-            <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
-          </OpenSourceForm>
-        </>
+        hasSourcePage(document) && (
+          <>
+            <Grow />
+            <OpenSourceForm itemId={incident.id}>
+              <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
+            </OpenSourceForm>
+          </>
+        )
       }
       onClose={onClose}
     >
