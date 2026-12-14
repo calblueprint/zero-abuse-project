@@ -13,6 +13,7 @@ class FetchedPage:
     url: str
     html: str
     content_type: str
+    status_code: int = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +24,8 @@ class ScrapeResult:
     html: str
     page: Article | None
     extraction_error: str | None = None
+    content_type: str | None = None
+    status_code: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,3 +45,4 @@ class CrawlResult:
     pages: list[Article] = field(default_factory=list)
     failures: list[CrawlFailure] = field(default_factory=list)
     visited_urls: list[str] = field(default_factory=list)
+    diagnostics: list[dict] = field(default_factory=list)
