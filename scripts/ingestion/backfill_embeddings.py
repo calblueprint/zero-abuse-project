@@ -31,7 +31,8 @@ def main() -> None:
     try:
         rows = repository.connection.execute(
             """SELECT item_id, title, tldr FROM itel_items i
-               WHERE archived_at IS NULL AND title IS NOT NULL AND tldr IS NOT NULL
+               WHERE archived_at IS NULL AND upload_hash IS NULL
+                 AND title IS NOT NULL AND tldr IS NOT NULL
                  AND NOT EXISTS (SELECT 1 FROM item_embeddings e WHERE e.item_id = i.item_id)
                ORDER BY added_at"""
         ).fetchall()

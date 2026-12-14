@@ -90,9 +90,9 @@ def process_article(
 ) -> PageOutcome:
     """Return one outcome; a bad article cannot abort the surrounding batch.
 
-    A relevant article is matched against existing items: it becomes a new item,
-    is merged into the item reporting the same development, or is stored for
-    review when the match is uncertain. ``embedder`` defaults to the extraction
+    A relevant article is matched against existing items: it is merged into the
+    item reporting the same development, or becomes a new item when there is no
+    match or the match is uncertain. ``embedder`` defaults to the extraction
     client's OpenAI-compatible connection.
     """
     url = str(article.url)
@@ -199,27 +199,25 @@ def process_article(
                     if match.decision == "match_found":
                         assert match.item_id is not None
                         outcome = merge_into(match.item_id, "matched", **details)
-                    elif match.decision == "uncertain":
-                        stage = "save"
-                        if repository.record_pending(
-                            source_id, result, **details, suggested_item_id=match.item_id,
-                        ) is None:
-                            outcome = _already_saved(url, stage)
-                        else:
-                            outcome = PageOutcome(
-                                url, "saved", stage, "Stored for review: the match was uncertain.",
-                                action="pending_review",
-                            )
                     else:
                         stage = "save"
+                        # Nothing in the app reviews uncertain matches yet, so an
+                        # uncertain article becomes its own item rather than being
+                        # held back unseen. Its record keeps the suggested item.
+                        uncertain = match.decision == "uncertain"
                         # The article's own embeddings become the new item's embeddings.
                         item_id = repository.save_intelligence(
                             source_id, result, embeddings=embeddings, **details,
+                            suggested_item_id=match.item_id if uncertain else None,
                         )
                         if item_id is None:
                             outcome = _already_saved(url, stage)
                         else:
-                            outcome = PageOutcome(url, "saved", stage, item_id=item_id, action="created_item")
+                            outcome = PageOutcome(
+                                url, "saved", stage,
+                                "Saved as a new item: the match was uncertain." if uncertain else None,
+                                item_id=item_id, action="created_item",
+                            )
                     outcome = replace(outcome, match_decision=match.decision)
         # The write has already committed. A cache failure must not misreport it
         # as failed; the next run can retry the assessment.

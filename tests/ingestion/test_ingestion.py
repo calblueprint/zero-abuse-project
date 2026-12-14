@@ -351,31 +351,30 @@ class PipelineTests(unittest.TestCase):
 
     @patch("scripts.ingestion.pipeline.merge_item")
     @patch("scripts.ingestion.pipeline.classify_match")
-    def test_match_decision_merges_stores_for_review_or_creates_an_item(self, classify, merge):
+    def test_match_decision_merges_into_the_item_or_creates_a_new_one(self, classify, merge):
         similar = [SimilarItem("item-1", 0.9, {"summary": 0.9})]
         self.repository.find_similar_items.return_value = similar
         self.repository.update_item.return_value = "article-id"
-        self.repository.record_pending.return_value = "article-id"
         merge.return_value = extraction(article("merged")).intelligence
         for decision, expected in [
             ("match_found", ("saved", "matched_item", "item-1")),
-            ("uncertain", ("saved", "pending_review", None)),
+            ("uncertain", ("saved", "created_item", "item-id")),
             ("no_match", ("saved", "created_item", "item-id")),
         ]:
             classify.return_value = MatchResult(decision, "Same defendant.", "item-1" if decision != "no_match" else None)
-            outcome, summary, _ = self.ingest_one(decision)
+            outcome, _, _ = self.ingest_one(decision)
             self.assertEqual((outcome.status, outcome.action, outcome.item_id), expected)
             self.assertEqual(outcome.match_decision, decision)
-            self.assertEqual(summary.pending_review, int(decision == "uncertain"))
         # Each decision wrote exactly once, with the candidates and reasoning kept.
         details = {"candidates": similar, "reasoning": "Same defendant."}
         self.assertEqual(self.repository.update_item.call_args.kwargs["match_status"], "matched")
-        self.assertEqual(self.repository.record_pending.call_args.kwargs, {**details, "suggested_item_id": "item-1"})
-        self.assertEqual(
-            {key: self.repository.save_intelligence.call_args.kwargs[key] for key in details}, details,
-        )
-        for write in (self.repository.update_item, self.repository.record_pending, self.repository.save_intelligence):
-            write.assert_called_once()
+        self.repository.update_item.assert_called_once()
+        # An uncertain article is not held back unseen: it is saved as its own
+        # item, and its record marks the item the model suggested.
+        self.repository.record_pending.assert_not_called()
+        uncertain, no_match = [call.kwargs for call in self.repository.save_intelligence.call_args_list]
+        self.assertEqual({**details, "suggested_item_id": "item-1"}, {k: uncertain[k] for k in (*details, "suggested_item_id")})
+        self.assertEqual({**details, "suggested_item_id": None}, {k: no_match[k] for k in (*details, "suggested_item_id")})
         merge.assert_called_once()
         self.assertFalse(merge.call_args.kwargs["updated_source"])
         self.assertEqual(self.repository.record_processing.call_count, 3)

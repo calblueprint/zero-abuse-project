@@ -50,6 +50,7 @@ class Repository(Protocol):
         self, source_id: str, result: ExtractionResult, *,
         embeddings: ItemEmbeddings | None = None,
         candidates: list[SimilarItem] | None = None, reasoning: str | None = None,
+        suggested_item_id: str | None = None,
     ) -> str | None: ...
     def get_item(self, item_id: str) -> StoredItem: ...
     def update_item(
@@ -142,11 +143,13 @@ class PostgresRepository:
         self, source_id: str, result: ExtractionResult, *,
         embeddings: ItemEmbeddings | None = None,
         candidates: list[SimilarItem] | None = None, reasoning: str | None = None,
+        suggested_item_id: str | None = None,
     ) -> str | None:
         """Create a new item with its embeddings and record its first article.
 
         ``candidates`` are the similar items considered before creating it, and
-        ``reasoning`` is the match classifier's explanation.
+        ``reasoning`` is the match classifier's explanation. ``suggested_item_id``
+        marks the candidate an uncertain match pointed to, for later review.
         """
         if result.relevance != "relevant" or result.intelligence is None:
             raise ValueError("Only relevant, validated intelligence can be saved.")
@@ -161,6 +164,7 @@ class PostgresRepository:
                 identity, source_id, result.article, item_id=item_id,
                 match_status="new_item", candidates=candidates, reasoning=reasoning,
                 extraction=result.intelligence.model_dump(mode="json"),
+                suggested_item_id=suggested_item_id,
             )
 
         return self._save_item(
@@ -428,7 +432,11 @@ class PostgresRepository:
                     title = %s, tldr = %s, exploitation_type = %s, platform = %s,
                     technology = %s, affected_population = %s, offender_tactic = %s,
                     geography = %s, intel_type = %s, zap_relevance = %s,
-                    description = %s, identifying_facts = %s::jsonb, edited_at = now()
+                    description = %s, identifying_facts = %s::jsonb, edited_at = now(),
+                    -- An item saved before articles were tracked lists its own link first.
+                    source_urls = CASE
+                        WHEN source_url IS NULL OR source_url = ANY(source_urls) THEN source_urls
+                        ELSE array_prepend(source_url::text, source_urls) END
                    WHERE item_id = %s RETURNING item_id""",
                 (state["title"], state["summary"], *_classifications(state), *_details(state), item_id),
             ).fetchone()
@@ -451,7 +459,9 @@ class PostgresRepository:
     ) -> str | None:
         """Store an article the classifier was uncertain about, without an item.
 
-        ``suggested_item_id`` marks the classifier's most likely candidate.
+        ``suggested_item_id`` marks the classifier's most likely candidate. The
+        pipeline does not call this until the app has a way to review such
+        articles; until then an uncertain article is saved as a new item.
         """
         identity = article_identity(result.article)
         with self.connection.transaction():
@@ -470,7 +480,8 @@ class PostgresRepository:
         """Search each embedding kind against the same kind, then rank items.
 
         Uses cosine distance (<=>), which the HNSW vector_cosine_ops index serves.
-        Archived items are left out: a new article never merges into one.
+        Archived items and uploaded documents are left out: a crawled article
+        never merges into either.
         """
         matches: list[tuple[str, str, float]] = []
         for kind, vector in query.vectors.items():
@@ -478,7 +489,7 @@ class PostgresRepository:
                 """SELECT item_id, 1 - distance FROM (
                     SELECT e.item_id, e.embedding <=> %s AS distance
                     FROM item_embeddings e JOIN itel_items i USING (item_id)
-                    WHERE e.kind = %s AND i.archived_at IS NULL
+                    WHERE e.kind = %s AND i.archived_at IS NULL AND i.upload_hash IS NULL
                     ORDER BY distance
                     LIMIT %s
                 ) AS nearest""",

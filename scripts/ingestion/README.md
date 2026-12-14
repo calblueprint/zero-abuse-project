@@ -169,13 +169,16 @@ longer always a new item. After the relevance decision, `process_article()`:
    and answers `match_found`, `no_match` or `uncertain`, with a short reason.
 4. **Writes once** (`merger.py`, `repository.py`). A match merges facts, labels
    and locations into the item, rewrites its title, summary and description, and
-   re-embeds it. No match creates a new item. An uncertain match stores the
-   article in `item_articles` as `pending_review`, attached to no item.
+   re-embeds it. No match creates a new item. An uncertain match also creates a
+   new item, because nothing in the app reviews uncertain matches yet: its
+   article row keeps the model's reason and marks the suggested item, so a
+   review screen can later offer to merge the two.
 
 Each article is one row in `item_articles` with its hash, extraction and match
 details. The article's text is not stored. Outcomes carry an `action`
-(`created_item`, `matched_item`, `updated_item`, `linked_source`,
-`pending_review`, `unchanged`), and summaries count `pending_review`.
+(`created_item`, `matched_item`, `updated_item`, `linked_source`, `unchanged`)
+and the `match_decision` behind it. Archived items and uploaded documents are
+never candidates.
 
 Matching and merging use the same model as extraction and have their own
 30-second window per page. Embeddings use `CRAWL_INTEL_EMBEDDING_MODEL` on the
@@ -186,7 +189,7 @@ before this existed have no embeddings: run
 them. Those older items are never rewritten when their own page is crawled again.
 
 Not handled: two workers ingesting different articles about one story at the same
-time can both create items, and nothing in the app yet shows articles pending review.
+time can both create items, and nothing in the app yet lists uncertain matches.
 
 ## Per-page model deadline
 
