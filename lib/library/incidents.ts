@@ -125,6 +125,13 @@ export function formatIncidentType(
 
 export const SOURCE_FORMAT_LABELS = { web: "Web page", pdf: "PDF" } as const;
 
+// Shown where a publisher would be, for an incident made from an uploaded file.
+export const UPLOADED_SOURCE_LABEL = "Uploaded PDF";
+
+// An uploaded file has a name but no page to open.
+export const hasSourcePage = (document: SourceDocument) =>
+  /^https?:\/\//i.test(document.url);
+
 export function formatReportingPeriod(
   dates: (string | null)[],
   nowIso: string,

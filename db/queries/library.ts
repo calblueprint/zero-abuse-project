@@ -24,12 +24,14 @@ import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import { incidentVisibility } from "./incident-access";
+import { isMonitoredSource } from "./sources";
 
 export type Accident = {
   itemId: string;
   sourceId: string;
   sourceName: string;
   sourceUrl: string | null;
+  uploadFilename: string | null;
   publishedAt: string | null;
   updatedAt: string | null;
   archivedAt: string | null;
@@ -50,6 +52,7 @@ export const accidentSelection = {
   sourceId: accidents.sourceId,
   sourceName: sources.name,
   sourceUrl: accidents.sourceUrl,
+  uploadFilename: accidents.uploadFilename,
   publishedAt: accidents.publishedAt,
   updatedAt: sql<
     string | null
@@ -277,7 +280,7 @@ const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
     .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
     .from(sources)
     .innerJoin(accidents, eq(sources.sourceId, accidents.sourceId))
-    .where(visible)
+    .where(and(visible, isMonitoredSource))
     .orderBy(asc(sources.name));
 
   return {

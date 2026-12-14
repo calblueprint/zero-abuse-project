@@ -100,7 +100,7 @@ export default function AccidentsView({
                       </SourceBadge>
                     </OpenSourceForm>
                   ) : (
-                    item.sourceName
+                    (item.uploadFilename ?? item.sourceName)
                   )}
                 </td>
                 <td>{formatIntelType(item.intelType) ?? "—"}</td>
