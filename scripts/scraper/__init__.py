@@ -3,13 +3,15 @@
 from scripts.models import Article
 
 from .extractor import ExtractionError
-from .crawler import crawl_site
+from .connectors import Candidate, discover
+from .crawler import crawl_site, scrape_pages
 from .fetcher import FetchError, UnsafeUrlError
 from .models import CrawlFailure, CrawlResult, ScrapeResult
 from .scraper import scrape_url
 
 __all__ = [
     "Article",
+    "Candidate",
     "CrawlFailure",
     "CrawlResult",
     "ExtractionError",
@@ -17,5 +19,7 @@ __all__ = [
     "ScrapeResult",
     "UnsafeUrlError",
     "crawl_site",
+    "discover",
+    "scrape_pages",
     "scrape_url",
 ]

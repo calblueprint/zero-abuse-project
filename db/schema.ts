@@ -208,6 +208,25 @@ export const sources = pgTable(
     lastCrawlSucceeded: boolean("last_crawl_succeeded"),
     addedAt: timestamp("added_at", { withTimezone: true, mode: "string" }),
     addedBy: uuid("added_by"),
+    // How the daily job finds this source's articles. base_url stays the
+    // site's public address; collection_url is its feed, sitemap or API.
+    collectionMethod: varchar("collection_method", {
+      enum: ["crawl", "feed", "sitemap", "api"],
+    })
+      .default("crawl")
+      .notNull(),
+    collectionUrl: text("collection_url"),
+    collectionConfig: jsonb("collection_config")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    // summary_only: the source's pages are never fetched, only what its
+    // feed or API announces.
+    contentPolicy: varchar("content_policy", {
+      enum: ["full_text", "summary_only"],
+    })
+      .default("full_text")
+      .notNull(),
   },
   table => [
     foreignKey({
@@ -216,6 +235,14 @@ export const sources = pgTable(
       name: "sources_added_by_fkey",
     }).onDelete("set null"),
     uniqueIndex("sources_url_key_unique").on(sourceUrlKey(table.baseUrl)),
+    check(
+      "sources_collection_method_check",
+      sql`${table.collectionMethod} IN ('crawl', 'feed', 'sitemap', 'api')`,
+    ),
+    check(
+      "sources_content_policy_check",
+      sql`${table.contentPolicy} IN ('full_text', 'summary_only')`,
+    ),
   ],
 ).enableRLS();
 

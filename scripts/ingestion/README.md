@@ -96,6 +96,47 @@ page counts intact. `ingest_url()` leaves the source-wide fields alone. Invalid 
 missing sources/base URLs, inactive sources, invalid limits, and configuration
 errors raise before a completed crawl and do not advance the timestamp.
 
+## Collection methods
+
+Each source row says how `ingest_source()` finds its articles. Apply migration
+`0020_source_collection` first; existing sources default to `crawl` and behave as before.
+
+| `collection_method` | Reads | Then |
+|---|---|---|
+| `crawl` (default) | `base_url`, following links | Scrapes every article page it reaches |
+| `feed` | RSS or Atom at `collection_url` | Scrapes each new entry's page |
+| `sitemap` | Sitemap or sitemap index at `collection_url` | Scrapes pages edited recently |
+| `api` | The adapter named in `collection_config` | Uses the text the API returns |
+
+`feed`, `sitemap` and `api` sources skip every link already in `processed_pages`
+before requesting it, and take at most `max_pages` new links per run. Page requests
+keep the crawler's robots.txt, delay, redirect and public-address rules. A feed,
+sitemap or API that cannot be read is recorded as a failed run.
+
+`collection_config` (JSON) settings, all optional except `adapter`:
+
+- `keywords`: keep an entry whose link, title, summary or text contains any of them.
+  For a sitemap, which has links only, use a path such as `"/blog/"`.
+- `topics`: keep an entry the API tagged with any of them. An entry matching
+  either `topics` or `keywords` is kept; with neither set, everything is kept.
+- `max_age_days`: ignore entries dated earlier (default 14). Sitemap pages
+  without a `lastmod` date are ignored.
+- `adapter`: which API reader to use. `doj` reads justice.gov press releases
+  (no key) and needs no `collection_url`. `pages` sets how many pages of 50 it reads (default 2).
+
+`content_policy` is `full_text` (default) or `summary_only`. A `summary_only`
+source's pages are never requested: the model reads only the summary or title its
+feed or API announced. Use it where a site publishes a feed but blocks page requests.
+
+```sql
+UPDATE sources SET collection_method = 'api',
+  collection_config = '{"adapter": "doj", "topics": ["Project Safe Childhood"],
+                        "keywords": ["child exploitation", "sextortion"]}'
+WHERE name = 'DOJ — Project Safe Childhood';
+```
+
+To add a keyed API, add a reader and its default address to `API_ADAPTERS` in
+`scripts/scraper/connectors.py`. Gzipped sitemaps are not read.
 ## Choosing the daily crawl's model
 
 `python -m scripts.ingestion.run_daily` uses OpenRouter's `openrouter/free` with

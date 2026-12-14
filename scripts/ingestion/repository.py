@@ -55,12 +55,14 @@ class PostgresRepository:
 
     def get_source(self, source_id: str) -> Source:
         row = self.connection.execute(
-            "SELECT source_id, base_url, is_active FROM sources WHERE source_id = %s",
+            """SELECT source_id, base_url, is_active, collection_method,
+                      collection_url, collection_config, content_policy
+               FROM sources WHERE source_id = %s""",
             (source_id,),
         ).fetchone()
         if row is None:
             raise ValueError("Source does not exist.")
-        return Source(str(row[0]), row[1], row[2])
+        return Source(str(row[0]), *row[1:])
 
     def article_exists(self, url: str) -> bool:
         return self.connection.execute(
