@@ -465,7 +465,7 @@ class DailyCrawlTests(unittest.TestCase):
         ]
         output = io.StringIO()
         with patch.object(run_daily, "load_dotenv"), \
-             patch.object(run_daily, "create_client"), \
+             patch.object(run_daily, "client_from_environment"), \
              patch.object(run_daily.PostgresRepository, "from_environment", return_value=repository), \
              patch.object(run_daily, "ingest_source", side_effect=outcomes) as ingest, \
              redirect_stdout(output):

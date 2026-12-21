@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from typing import TypeVar
 
@@ -212,6 +213,15 @@ def create_client(
     )
 
 
+def client_from_environment() -> instructor.Instructor:
+    """The daily crawl's model connection (CRAWL_INTEL_*), shared by document and URL imports."""
+    return create_client(
+        os.getenv("CRAWL_INTEL_API_KEY") or os.getenv("OPENAI_API_KEY"),
+        os.getenv("CRAWL_INTEL_BASE_URL"),
+        float(os.getenv("CRAWL_INTEL_REQUESTS_PER_MINUTE") or 0) or None,
+    )
+
+
 def provider_failure_message(cause: object) -> str:
     if isinstance(cause, RateLimitError):
         return "Model provider rate limit reached (HTTP 429); retry later."
@@ -259,9 +269,8 @@ def structured_completion(
         raise ConfigurationError("Set the model to a structured-output model ID.")
 
     # Routing options are OpenRouter's own and other endpoints reject the field.
-    # A private document always sends them, so it fails on an endpoint that
-    # cannot promise zero-retention routing instead of being read there.
-    routed = private_document or "openrouter.ai" in str(client.client.base_url)
+    # On OpenRouter, a private document also asks for zero-retention providers.
+    routed = "openrouter.ai" in str(client.client.base_url)
     provider = {"require_parameters": True}
     if private_document:
         provider.update(data_collection="deny", zdr=True)

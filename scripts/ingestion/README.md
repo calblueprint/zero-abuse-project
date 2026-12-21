@@ -150,8 +150,8 @@ as the `CRAWL_INTEL_API_KEY` secret and repository variables for the rest):
   provider's per-minute limit. Each new page costs up to two requests.
 
 Changing the model changes the cache fingerprint, so every cached page is assessed
-once more. Document imports are unaffected: they stay on OpenRouter with
-zero-retention routing, and a private document is refused by any other endpoint.
+once more. PDF and URL imports use the same settings (see
+`scripts/documents/README.md`).
 
 ## Matching articles to existing items
 

@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field, HttpUrl, StrictBool
 from scripts.ingestion.repository import PostgresRepository
 from scripts.documents.extract import DocumentError, MAX_BYTES, chunks, extract_sections
 from scripts.intelligence.extractor import (
-    INTELLIGENCE_PROMPT, _request_structured, create_client, standardize_intelligence,
+    DEFAULT_MODEL, INTELLIGENCE_PROMPT, _request_structured, client_from_environment,
+    standardize_intelligence,
 )
 from scripts.intelligence.location_resolver import get_default_resolver
 from scripts.intelligence.models import ExtractedIntelligenceItem
@@ -80,8 +81,10 @@ class DocumentMetadata(BaseModel):
 
 
 def document_model(model=None):
-    selected = (model or os.getenv("DOCUMENT_INTEL_MODEL") or "").strip()
-    if not selected or selected == "openrouter/free":
+    # Imports use the daily crawl's model, but never OpenRouter's free router,
+    # which may send a private document to any provider.
+    selected = (model or os.getenv("CRAWL_INTEL_MODEL") or "").strip()
+    if not selected or selected == DEFAULT_MODEL:
         raise DocumentError("Configure an approved model for document imports.")
     return selected
 
@@ -100,7 +103,7 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
         selected_model = document_model(model)
         sections = extract_sections(data, filename)
         if client is None:
-            client = create_client(os.getenv("OPENAI_API_KEY"))
+            client = client_from_environment()
             stack.callback(client.client.close)
         intelligence = extract_document(sections, client=client, model=selected_model, title=filename)
         item_id = repository.save_document(

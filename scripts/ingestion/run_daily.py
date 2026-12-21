@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from scripts.ingestion import ingest_source
 from scripts.ingestion.repository import PostgresRepository
 from scripts.intelligence.embeddings import DEFAULT_EMBEDDING_MODEL, Embedder
-from scripts.intelligence.extractor import create_client
+from scripts.intelligence.extractor import client_from_environment
 from scripts.scraper.crawler import page_address, safe_message
 
 
@@ -33,11 +33,7 @@ def main():
     # One model connection for the run: OpenRouter's free router unless the
     # CRAWL_INTEL_* settings name another OpenAI-compatible endpoint and model.
     model = os.getenv("CRAWL_INTEL_MODEL", "").strip() or "openrouter/free"
-    client = create_client(
-        os.getenv("CRAWL_INTEL_API_KEY") or os.getenv("OPENAI_API_KEY"),
-        os.getenv("CRAWL_INTEL_BASE_URL"),
-        float(os.getenv("CRAWL_INTEL_REQUESTS_PER_MINUTE") or 0) or None,
-    )
+    client = client_from_environment()
     # Embeddings for matching articles to existing items use the same endpoint.
     embedder = Embedder(
         client.client,

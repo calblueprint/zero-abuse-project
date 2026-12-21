@@ -25,11 +25,14 @@ and persistence to Python.
 
 Install `requirements.txt` into the project's `.venv` and apply migration
 `0018_ephemeral_document_intel` with `pnpm db:migrate` before deploying this code,
-including the daily crawler. Set `DATABASE_URL` and `OPENAI_API_KEY` on the host.
-PDF imports are available to admins without a feature flag. Set
-`DOCUMENT_INTEL_MODEL` explicitly to an approved structured-output model after
-verifying the deployed worker and reviewing document data handling.
-`openrouter/free` is not accepted for uploads. `DOCUMENT_PYTHON` can point to an
+including the daily crawler. Set `DATABASE_URL` on the host. PDF imports are
+available to admins without a feature flag and use the daily crawl's model
+settings (`CRAWL_INTEL_BASE_URL`, `CRAWL_INTEL_API_KEY`, `CRAWL_INTEL_MODEL`,
+`CRAWL_INTEL_REQUESTS_PER_MINUTE`; see `scripts/ingestion/README.md`), currently
+Gemini. `openrouter/free` is not accepted for uploads. On Gemini's free tier,
+Google may use what it is sent to improve its products, uploaded documents
+included; a key on a paid Gemini plan doesn't. On OpenRouter, uploads are routed
+only to zero-retention providers. `DOCUMENT_PYTHON` can point to an
 absolute interpreter path; otherwise the app uses `.venv/bin/python`.
 
 ### Where the Python runs
@@ -41,8 +44,8 @@ absolute interpreter path; otherwise the app uses `.venv/bin/python`.
   (`.python-version`). Set these in Vercel for Production and Preview, then redeploy:
   - `DOCUMENT_WORKER_SECRET`: a random value of at least 32 characters
     (`openssl rand -hex 32`). The worker refuses calls without it.
-  - `DATABASE_URL`, `OPENAI_API_KEY`, and `DOCUMENT_INTEL_MODEL`, as above. The
-    Python Function reads the same project variables.
+  - `DATABASE_URL` and the `CRAWL_INTEL_*` model settings, as above. The Python
+    Function reads the same project variables.
   - Previews behind Vercel Deployment Protection: turn on **Protection Bypass for
     Automation** so the app can call its own worker (`VERCEL_AUTOMATION_BYPASS_SECRET`
     is then sent automatically).
@@ -64,10 +67,12 @@ Vercel's 4.5 MB request cap; the worker receives the raw file bytes.
 The browser sends a bounded multipart request to an authenticated, same-origin
 route. File bytes are passed to an isolated Python process over stdin. No source
 file, extracted full text, section findings, or request body is written to disk or
-the database by this feature. Text is sent to the existing OpenRouter model provider
-for extraction. Upload requests restrict OpenRouter routing to zero-data-retention
-providers with data collection denied. Confirm provider approval before accepting
-internal materials; local deletion does not change provider policies.
+the database by this feature. Text is sent to the daily crawl's model provider
+(Gemini) for extraction. On OpenRouter, upload requests restrict routing to
+zero-data-retention providers with data collection denied; other providers keep
+their own terms (Gemini's free tier may use requests to improve Google's products).
+Confirm provider approval before accepting internal materials; local deletion does
+not change provider policies.
 
 The subprocess has a 240-second wall timeout and up to 120 seconds of CPU time.
 Linux workers also enforce a 768 MB data limit. On Vercel, the Python Function's

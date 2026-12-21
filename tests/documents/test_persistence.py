@@ -156,7 +156,7 @@ class DocumentIngestionTests(unittest.TestCase):
 
     def test_existing_hash_skips_parsing_and_model_calls(self):
         self.repository.document_exists.return_value = True
-        with patch("scripts.documents.cli.extract_sections") as reader, patch("scripts.documents.cli.create_client") as create:
+        with patch("scripts.documents.cli.extract_sections") as reader, patch("scripts.documents.cli.client_from_environment") as create:
             result = ingest_document(b"text", "x.txt", self.metadata, repository=self.repository)
         self.assertEqual(result["status"], "duplicate")
         reader.assert_not_called()
@@ -164,7 +164,7 @@ class DocumentIngestionTests(unittest.TestCase):
         self.repository.save_document.assert_not_called()
 
     def test_default_router_is_rejected_before_contacting_provider(self):
-        with patch("scripts.documents.cli.create_client") as create:
+        with patch("scripts.documents.cli.client_from_environment") as create:
             with self.assertRaisesRegex(DocumentError, "approved model"):
                 ingest_document(b"text", "x.txt", self.metadata,
                                 repository=self.repository, model="openrouter/free")
@@ -173,6 +173,7 @@ class DocumentIngestionTests(unittest.TestCase):
 
     def test_unrelated_upload_is_saved_through_repository(self):
         client = Mock()
+        client.client.base_url = "https://openrouter.ai/api/v1"
         client.chat.completions.create.return_value = IntelligenceItem(**valid_intelligence())
         result = ingest_document(b"Plant tomatoes in spring.", "garden.txt", self.metadata,
                                  repository=self.repository, client=client, model="approved/test")
@@ -188,6 +189,15 @@ class DocumentIngestionTests(unittest.TestCase):
         self.assertEqual(args.kwargs["upload_hash"], hashlib.sha256(b"Plant tomatoes in spring.").hexdigest())
         self.repository.close.assert_not_called()
         client.client.close.assert_not_called()
+
+    def test_other_endpoints_get_no_openrouter_routing(self):
+        client = Mock()
+        client.client.base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+        client.chat.completions.create.return_value = IntelligenceItem(**valid_intelligence())
+        result = ingest_document(b"Plant tomatoes in spring.", "garden.txt", self.metadata,
+                                 repository=self.repository, client=client, model="gemini-test")
+        self.assertEqual(result["status"], "saved")
+        self.assertNotIn("extra_body", client.chat.completions.create.call_args.kwargs)
 
     def test_duplicate_detected_during_save_is_reported(self):
         self.repository.save_document.return_value = None
@@ -205,7 +215,7 @@ class DocumentIngestionTests(unittest.TestCase):
         client = Mock()
         self.repository.save_document.side_effect = RuntimeError("database failure")
         with patch("scripts.documents.cli.PostgresRepository.from_environment", return_value=self.repository), \
-             patch("scripts.documents.cli.create_client", return_value=client), \
+             patch("scripts.documents.cli.client_from_environment", return_value=client), \
              patch("scripts.documents.cli.extract_document", return_value=IntelligenceItem(**valid_intelligence())):
             with self.assertRaises(RuntimeError):
                 ingest_document(b"text", "x.txt", self.metadata, model="approved/test")
