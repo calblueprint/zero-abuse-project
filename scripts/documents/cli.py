@@ -81,8 +81,6 @@ class DocumentMetadata(BaseModel):
 
 
 def document_model(model=None):
-    # Imports use the daily crawl's model, but never OpenRouter's free router,
-    # which may send a private document to any provider.
     selected = (model or os.getenv("CRAWL_INTEL_MODEL") or "").strip()
     if not selected or selected == DEFAULT_MODEL:
         raise DocumentError("Configure an approved model for document imports.")
