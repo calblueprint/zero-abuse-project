@@ -163,22 +163,12 @@ class DocumentIngestionTests(unittest.TestCase):
         create.assert_not_called()
         self.repository.save_document.assert_not_called()
 
-    def test_default_router_is_rejected_before_contacting_provider(self):
-        with patch("scripts.documents.cli.client_from_environment") as create:
-            with self.assertRaisesRegex(DocumentError, "approved model"):
-                ingest_document(b"text", "x.txt", self.metadata,
-                                repository=self.repository, model="openrouter/free")
-        create.assert_not_called()
-        self.repository.save_document.assert_not_called()
-
     def test_unrelated_upload_is_saved_through_repository(self):
         client = Mock()
-        client.client.base_url = "https://openrouter.ai/api/v1"
         client.chat.completions.create.return_value = IntelligenceItem(**valid_intelligence())
         result = ingest_document(b"Plant tomatoes in spring.", "garden.txt", self.metadata,
                                  repository=self.repository, client=client, model="approved/test")
-        self.assertEqual(client.chat.completions.create.call_args.kwargs["extra_body"]["provider"],
-                         {"require_parameters": True, "data_collection": "deny", "zdr": True})
+        self.assertNotIn("extra_body", client.chat.completions.create.call_args.kwargs)
         self.assertEqual(result["status"], "saved")
         self.assertEqual(result["itemId"], "item-id")
         self.assertFalse(self.repository.save_document.call_args.kwargs["admin_only"])
@@ -189,15 +179,6 @@ class DocumentIngestionTests(unittest.TestCase):
         self.assertEqual(args.kwargs["upload_hash"], hashlib.sha256(b"Plant tomatoes in spring.").hexdigest())
         self.repository.close.assert_not_called()
         client.client.close.assert_not_called()
-
-    def test_other_endpoints_get_no_openrouter_routing(self):
-        client = Mock()
-        client.client.base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
-        client.chat.completions.create.return_value = IntelligenceItem(**valid_intelligence())
-        result = ingest_document(b"Plant tomatoes in spring.", "garden.txt", self.metadata,
-                                 repository=self.repository, client=client, model="gemini-test")
-        self.assertEqual(result["status"], "saved")
-        self.assertNotIn("extra_body", client.chat.completions.create.call_args.kwargs)
 
     def test_duplicate_detected_during_save_is_reported(self):
         self.repository.save_document.return_value = None

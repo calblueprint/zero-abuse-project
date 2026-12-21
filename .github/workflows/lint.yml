@@ -83,7 +83,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run offline ingestion suites
         env:
-          OPENAI_API_KEY: ''
+          CRAWL_INTEL_API_KEY: ''
         run: |
           python -m unittest tests.documents.test_documents tests.documents.test_persistence tests.documents.test_worker
           for suite in ingestion scraper intelligence; do

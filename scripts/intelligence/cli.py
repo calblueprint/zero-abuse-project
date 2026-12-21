@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,7 +9,7 @@ from dotenv import load_dotenv
 from scripts.intelligence.extractor import (
     ConfigurationError,
     ExtractionError,
-    create_client,
+    client_from_environment,
     extract_intelligence,
 )
 from scripts.models import Article
@@ -34,7 +33,7 @@ def main(article_path: Path) -> int:
 
     client = None
     try:
-        client = create_client(os.getenv("OPENAI_API_KEY"))
+        client = client_from_environment()
         result = extract_intelligence(article, client=client)
     except (ConfigurationError, ExtractionError) as exc:
         logger.error("%s", exc)

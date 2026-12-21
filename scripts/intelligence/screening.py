@@ -6,7 +6,7 @@ import instructor
 
 from scripts.models import Article
 
-from .extractor import _request_structured
+from .extractor import DEFAULT_MODEL, _request_structured
 from .models import ScreeningDecision
 
 PREVIEW_LIMITS = {"title": 256, "meta_description": 512, "excerpt": 1200}
@@ -28,7 +28,7 @@ Give a short reason in one sentence. Do not produce a summary or classifications
 
 
 def screen_article(
-    article: Article, client: instructor.Instructor, model: str = "openrouter/free",
+    article: Article, client: instructor.Instructor, model: str = DEFAULT_MODEL,
 ) -> ScreeningDecision:
     preview = {
         "title": (article.title or "")[:PREVIEW_LIMITS["title"]],

@@ -7,7 +7,7 @@ from openai import APIError, OpenAI
 from scripts.intelligence.extractor import provider_failure_message
 from scripts.intelligence.models import IntelligenceItem
 
-DEFAULT_EMBEDDING_MODEL = "openai/text-embedding-3-small"
+DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSIONS = 1536
 
 EmbeddingKind = Literal["title", "summary", "facts"]

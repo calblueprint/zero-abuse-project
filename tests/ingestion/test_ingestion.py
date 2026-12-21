@@ -18,7 +18,7 @@ from scripts.ingestion.dedup import DedupResult
 from scripts.ingestion.models import IngestionSummary, PageOutcome, ProcessedPage
 from scripts.intelligence.embeddings import ItemEmbeddings, SimilarItem
 from scripts.intelligence.matcher import MatchError, MatchResult
-from scripts.intelligence.extractor import ExtractionError
+from scripts.intelligence.extractor import DEFAULT_MODEL, ExtractionError
 from scripts.intelligence.models import ExtractionResult, IntelligenceItem, ScreeningDecision
 from scripts.models import Article
 from scripts.scraper import Candidate, FetchError
@@ -75,7 +75,7 @@ class PipelineTests(unittest.TestCase):
         scrape.return_value = ScrapeResult(str(page.url), "html", page)
         summary = ingest_url(str(page.url), "source-id", **self.options)
         self.assertEqual((summary.saved, summary.skipped, summary.failed), (1, 0, 0))
-        extract.assert_called_once_with(page, client=self.client, model="openrouter/free")
+        extract.assert_called_once_with(page, client=self.client, model=DEFAULT_MODEL)
         self.repository.save_intelligence.assert_called_once()
         self.repository.record_crawl_outcome.assert_not_called()
         self.client.client.close.assert_not_called()
@@ -161,7 +161,7 @@ class PipelineTests(unittest.TestCase):
         page = article("a")
         self.repository.article_exists.return_value = True
         self.repository.get_processed_page.return_value = ProcessedPage(
-            article_hash(page), assessment_key("openrouter/free"),
+            article_hash(page), assessment_key(DEFAULT_MODEL),
             "relevant", "Child protection report.",
         )
         scrape.return_value = ScrapeResult(str(page.url), "html", page)
@@ -178,7 +178,7 @@ class PipelineTests(unittest.TestCase):
         page = article("final")
         self.repository.article_exists.return_value = True
         self.repository.get_processed_page.return_value = ProcessedPage(
-            article_hash(page), assessment_key("openrouter/free"),
+            article_hash(page), assessment_key(DEFAULT_MODEL),
             "relevant", "Child protection report.",
         )
         scrape.return_value = ScrapeResult(str(page.url), "html", page)
@@ -206,7 +206,7 @@ class PipelineTests(unittest.TestCase):
         )
         self.repository.article_exists.side_effect = lambda url: url.endswith("/existing")
         self.repository.get_processed_page.side_effect = lambda url: (
-            ProcessedPage(article_hash(pages[0]), assessment_key("openrouter/free"),
+            ProcessedPage(article_hash(pages[0]), assessment_key(DEFAULT_MODEL),
                           "relevant", "Child protection report.")
             if url.endswith("/existing") else None
         )
@@ -414,7 +414,7 @@ class PipelineTests(unittest.TestCase):
         self.repository.save_intelligence.assert_not_called()
         self.repository.record_processing.assert_not_called()
 
-    @patch("scripts.ingestion.pipeline.create_client")
+    @patch("scripts.ingestion.pipeline.client_from_environment")
     @patch("scripts.ingestion.pipeline.PostgresRepository.from_environment")
     @patch("scripts.ingestion.pipeline.scrape_url", side_effect=RuntimeError("page failed"))
     def test_default_resources_are_closed_even_after_failure(self, scrape, repository, client):
@@ -424,7 +424,7 @@ class PipelineTests(unittest.TestCase):
         self.repository.close.assert_called_once()
         self.client.client.close.assert_called_once()
 
-    @patch("scripts.ingestion.pipeline.create_client", side_effect=ValueError("Missing key"))
+    @patch("scripts.ingestion.pipeline.client_from_environment", side_effect=ValueError("Missing key"))
     @patch("scripts.ingestion.pipeline.PostgresRepository.from_environment")
     def test_owned_database_closes_if_client_setup_fails(self, repository, client):
         repository.return_value = self.repository

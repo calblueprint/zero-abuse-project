@@ -29,10 +29,9 @@ including the daily crawler. Set `DATABASE_URL` on the host. PDF imports are
 available to admins without a feature flag and use the daily crawl's model
 settings (`CRAWL_INTEL_BASE_URL`, `CRAWL_INTEL_API_KEY`, `CRAWL_INTEL_MODEL`,
 `CRAWL_INTEL_REQUESTS_PER_MINUTE`; see `scripts/ingestion/README.md`), currently
-Gemini. `openrouter/free` is not accepted for uploads. On Gemini's free tier,
-Google may use what it is sent to improve its products, uploaded documents
-included; a key on a paid Gemini plan doesn't. On OpenRouter, uploads are routed
-only to zero-retention providers. `DOCUMENT_PYTHON` can point to an
+Gemini. On Gemini's free tier, Google may use what it is sent to improve its
+products, uploaded documents included; a key on a paid Gemini plan doesn't.
+`DOCUMENT_PYTHON` can point to an
 absolute interpreter path; otherwise the app uses `.venv/bin/python`.
 
 ### Where the Python runs
@@ -68,9 +67,8 @@ The browser sends a bounded multipart request to an authenticated, same-origin
 route. File bytes are passed to an isolated Python process over stdin. No source
 file, extracted full text, section findings, or request body is written to disk or
 the database by this feature. Text is sent to the daily crawl's model provider
-(Gemini) for extraction. On OpenRouter, upload requests restrict routing to
-zero-data-retention providers with data collection denied; other providers keep
-their own terms (Gemini's free tier may use requests to improve Google's products).
+(Gemini) for extraction, under its terms (the free tier may use requests to
+improve Google's products).
 Confirm provider approval before accepting internal materials; local deletion does
 not change provider policies.
 

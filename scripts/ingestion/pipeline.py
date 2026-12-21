@@ -1,14 +1,15 @@
 """Callable URL/source ingestion. Infrastructure errors before a run raise normally."""
 
 import logging
-import os
 import signal
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
 
 from scripts.intelligence.embeddings import Embedder, EmbeddingError, SimilaritySettings
-from scripts.intelligence.extractor import ExtractionError, create_client, extract_intelligence
+from scripts.intelligence.extractor import (
+    DEFAULT_MODEL, ExtractionError, client_from_environment, extract_intelligence,
+)
 from scripts.intelligence.matcher import MatchError, classify_match
 from scripts.intelligence.merger import MergeError, merge_item
 from scripts.intelligence.screening import screen_article
@@ -61,7 +62,7 @@ def _resources(source_id, repository, client, model, screening_model=None):
         if source.is_active is False:
             raise ValueError("Source is inactive.")
         if client is None:
-            client = create_client(os.getenv("OPENAI_API_KEY"))
+            client = client_from_environment()
             stack.callback(client.client.close)
         yield source, repository, client
 
@@ -85,7 +86,7 @@ DEFAULT_SIMILARITY = SimilaritySettings()
 
 def process_article(
     article: Article, source_id: str, *, repository: Repository, client,
-    model: str = "openrouter/free", screening_model: str | None = None,
+    model: str = DEFAULT_MODEL, screening_model: str | None = None,
     embedder: Embedder | None = None, similarity: SimilaritySettings = DEFAULT_SIMILARITY,
 ) -> PageOutcome:
     """Return one outcome; a bad article cannot abort the surrounding batch.
@@ -241,7 +242,7 @@ def process_article(
 
 def ingest_url(
     article_url: str, source_id: str, *, repository: Repository | None = None,
-    client=None, model: str = "openrouter/free", screening_model: str | None = None,
+    client=None, model: str = DEFAULT_MODEL, screening_model: str | None = None,
     embedder: Embedder | None = None, similarity: SimilaritySettings = DEFAULT_SIMILARITY,
 ) -> IngestionSummary:
     """Scrape, extract, and save one URL. Does not update the source crawl timestamp."""
@@ -314,7 +315,7 @@ def _collect(source, repository: Repository, max_pages: int, request_delay: floa
 def ingest_source(
     source_id: str, *, max_pages: int = 20, max_depth: int = 2,
     request_delay: float = 1.0, article_filter=None, follow_filter=None,
-    repository: Repository | None = None, client=None, model: str = "openrouter/free",
+    repository: Repository | None = None, client=None, model: str = DEFAULT_MODEL,
     screening_model: str | None = None, embedder: Embedder | None = None,
     similarity: SimilaritySettings = DEFAULT_SIMILARITY,
     diagnostics: bool = False,

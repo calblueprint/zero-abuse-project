@@ -17,18 +17,13 @@ export async function POST(request: Request) {
     return json({ message: "Forbidden" }, 403);
   }
   const user = await requireAdmin();
-  // Imports use the daily crawl's model settings (CRAWL_INTEL_*).
-  const model = process.env.CRAWL_INTEL_MODEL?.trim();
-  if (
-    !model ||
-    model === "openrouter/free" ||
-    !(process.env.CRAWL_INTEL_API_KEY || process.env.OPENAI_API_KEY)?.trim()
-  ) {
+  // Imports use the daily crawl's Gemini settings (CRAWL_INTEL_*).
+  if (!process.env.CRAWL_INTEL_API_KEY?.trim()) {
     return json(
       {
         status: "failed",
         message:
-          "PDF processing needs CRAWL_INTEL_MODEL and its API key configured on the server.",
+          "PDF processing needs CRAWL_INTEL_API_KEY configured on the server.",
       },
       503,
     );

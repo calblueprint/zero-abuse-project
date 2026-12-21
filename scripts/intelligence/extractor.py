@@ -177,8 +177,8 @@ class ExtractionError(RuntimeError):
     """An expected provider or output-validation failure."""
 
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openrouter/free"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 def _paced_http_client(requests_per_minute: float) -> httpx.Client:
@@ -198,12 +198,12 @@ def create_client(
     api_key: str | None, base_url: str | None = None,
     requests_per_minute: float | None = None,
 ) -> instructor.Instructor:
-    """``base_url`` is any OpenAI-compatible endpoint; OpenRouter when omitted."""
+    """``base_url`` is any OpenAI-compatible endpoint; Gemini's when omitted."""
     if not api_key or not api_key.strip():
-        raise ConfigurationError("Set OPENAI_API_KEY.")
+        raise ConfigurationError("Set CRAWL_INTEL_API_KEY.")
     return instructor.from_openai(
         OpenAI(
-            base_url=(base_url or "").strip() or OPENROUTER_URL,
+            base_url=(base_url or "").strip() or GEMINI_URL,
             api_key=api_key.strip(),
             timeout=60.0,
             max_retries=2,
@@ -214,12 +214,16 @@ def create_client(
 
 
 def client_from_environment() -> instructor.Instructor:
-    """The daily crawl's model connection (CRAWL_INTEL_*), shared by document and URL imports."""
+    """The model connection (CRAWL_INTEL_*) shared by the crawl and document and URL imports."""
     return create_client(
-        os.getenv("CRAWL_INTEL_API_KEY") or os.getenv("OPENAI_API_KEY"),
+        os.getenv("CRAWL_INTEL_API_KEY"),
         os.getenv("CRAWL_INTEL_BASE_URL"),
         float(os.getenv("CRAWL_INTEL_REQUESTS_PER_MINUTE") or 0) or None,
     )
+
+
+def model_from_environment() -> str:
+    return os.getenv("CRAWL_INTEL_MODEL", "").strip() or DEFAULT_MODEL
 
 
 def provider_failure_message(cause: object) -> str:
@@ -242,12 +246,12 @@ T = TypeVar("T", bound=BaseModel)
 def _request_structured(
     *, client: instructor.Instructor, model: str, response_model: type[T],
     system_prompt: str, user_content: str, context=None,
-    max_retries: int = 3, max_tokens: int | None = None, private_document: bool = False,
+    max_retries: int = 3, max_tokens: int | None = None,
 ) -> T:
     """One system prompt and one user message; see ``structured_completion``."""
     return structured_completion(
         client, model=model, response_model=response_model, context=context,
-        max_retries=max_retries, max_tokens=max_tokens, private_document=private_document,
+        max_retries=max_retries, max_tokens=max_tokens,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
@@ -258,7 +262,7 @@ def _request_structured(
 def structured_completion(
     client: instructor.Instructor, *, model: str, response_model: type[T],
     messages: list[dict], context=None, error: type[RuntimeError] = ExtractionError,
-    max_retries: int = 3, max_tokens: int | None = None, private_document: bool = False,
+    max_retries: int = 3, max_tokens: int | None = None,
 ) -> T:
     """Share provider validation and format fallback across every model request.
 
@@ -267,13 +271,6 @@ def structured_completion(
     """
     if not model.strip():
         raise ConfigurationError("Set the model to a structured-output model ID.")
-
-    # Routing options are OpenRouter's own and other endpoints reject the field.
-    # On OpenRouter, a private document also asks for zero-retention providers.
-    routed = "openrouter.ai" in str(client.client.base_url)
-    provider = {"require_parameters": True}
-    if private_document:
-        provider.update(data_collection="deny", zdr=True)
 
     # Try schema mode first, with one format fallback for JSON-only providers.
     assessment: T | None = None
@@ -285,7 +282,6 @@ def structured_completion(
                 context=context,
                 max_retries=max_retries,
                 temperature=0,
-                **({"extra_body": {"provider": provider}} if routed else {}),
                 messages=messages,
                 **({"max_tokens": max_tokens} if max_tokens is not None else {}),
             )

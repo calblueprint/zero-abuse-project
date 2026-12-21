@@ -5,7 +5,7 @@
 There is no ingestion CLI. Call these functions from Python application code or a job.
 
 Install the repository's Python requirements. Set `DATABASE_URL` and
-`OPENAI_API_KEY` (the OpenRouter credential used by the existing extractor).
+`CRAWL_INTEL_API_KEY` (the Gemini API key used by the extractor).
 Environment files are loaded by the caller, not as a side effect of importing
 this package. For example, from code running at the repository root:
 
@@ -139,13 +139,13 @@ To add a keyed API, add a reader and its default address to `API_ADAPTERS` in
 `scripts/scraper/connectors.py`. Gzipped sitemaps are not read.
 ## Choosing the daily crawl's model
 
-`python -m scripts.ingestion.run_daily` uses OpenRouter's `openrouter/free` with
-`OPENAI_API_KEY` unless these are set (locally in `.env.local`, in GitHub Actions
-as the `CRAWL_INTEL_API_KEY` secret and repository variables for the rest):
+`python -m scripts.ingestion.run_daily` uses Gemini (`gemini-3.5-flash-lite`) with
+these settings (locally in `.env.local`, in GitHub Actions as the
+`CRAWL_INTEL_API_KEY` secret and repository variables for the rest):
 
-- `CRAWL_INTEL_BASE_URL`: any OpenAI-compatible endpoint.
-- `CRAWL_INTEL_API_KEY`: that endpoint's key.
-- `CRAWL_INTEL_MODEL`: the model ID to request.
+- `CRAWL_INTEL_API_KEY`: the Gemini API key (required).
+- `CRAWL_INTEL_BASE_URL`: optional; another OpenAI-compatible endpoint.
+- `CRAWL_INTEL_MODEL`: optional; the model ID to request.
 - `CRAWL_INTEL_REQUESTS_PER_MINUTE`: spaces requests apart to stay under a
   provider's per-minute limit. Each new page costs up to two requests.
 
@@ -182,7 +182,7 @@ never candidates.
 
 Matching and merging use the same model as extraction and have their own
 30-second window per page. Embeddings use `CRAWL_INTEL_EMBEDDING_MODEL` on the
-crawl's endpoint (OpenRouter's `openai/text-embedding-3-small` when unset); the
+crawl's endpoint (`gemini-embedding-001` when unset); the
 model must return 1,536 values, the size of the stored vectors. Items saved
 before this existed have no embeddings: run
 `python -m scripts.ingestion.backfill_embeddings` once so new articles can match
@@ -293,7 +293,7 @@ the assessment configuration fingerprint, relevance decision/reason, and assessm
 timestamp. Article text and raw HTML are not stored in this table. The configuration
 fingerprint includes both requested model IDs, prompts, output schemas, and screening limits;
 changing any of these causes reassessment. It cannot detect a provider silently
-changing the model behind the same ID (including the `openrouter/free` alias).
+changing the model behind the same ID.
 
 After fetching and extracting text:
 
@@ -318,7 +318,7 @@ assess the same uncached page; this cache does not add a distributed work queue.
 
 You may pass `repository=` (implementing the `Repository` protocol) and `client=`
 (the Instructor client accepted by `extract_intelligence()`) to either function.
-Pass `model=` to override the extractor's existing `openrouter/free` default, and
+Pass `model=` to override the extractor's Gemini default, and
 optionally `screening_model=` to choose a separate model for the short preview call.
 The pipeline closes resources it creates; caller-supplied resources stay open.
 Use a dedicated database connection for each concurrently running ingestion call.
