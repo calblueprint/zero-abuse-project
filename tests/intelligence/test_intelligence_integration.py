@@ -5,7 +5,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import HttpUrl
 
-from scripts.intelligence.extractor import create_client, extract_intelligence
+from scripts.intelligence.extractor import (
+    client_from_environment, extract_intelligence, model_from_environment,
+)
 from scripts.models import Article
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -13,14 +15,14 @@ load_dotenv(PROJECT_ROOT / ".env.local")
 
 
 @unittest.skipUnless(
-    os.getenv("OPENAI_API_KEY", "").strip(),
-    "Set OPENAI_API_KEY to run provider-backed intelligence tests.",
+    os.getenv("CRAWL_INTEL_API_KEY", "").strip(),
+    "Set CRAWL_INTEL_API_KEY to run provider-backed intelligence tests.",
 )
 class ProviderExtractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.client = create_client(os.getenv("OPENAI_API_KEY"))
-        cls.model = "openrouter/free"
+        cls.client = client_from_environment()
+        cls.model = model_from_environment()
 
     @classmethod
     def tearDownClass(cls):

@@ -20,7 +20,7 @@ from scripts.intelligence.enums import USRegion
 from scripts.intelligence.extractor import (
     ConfigurationError,
     ExtractionError,
-    OPENROUTER_URL,
+    GEMINI_URL,
     create_client,
     extract_intelligence,
 )
@@ -239,7 +239,7 @@ class ExtractionTests(unittest.TestCase):
         self.requests = []
 
     def make_client(
-        self, outputs, status=200, raw_body=None, initial_error=None, base_url=OPENROUTER_URL,
+        self, outputs, status=200, raw_body=None, initial_error=None, base_url=GEMINI_URL,
     ):
         def respond(request):
             self.requests.append(json.loads(request.content))
@@ -297,12 +297,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(set(result.model_dump()), {"article", "intelligence", "relevance", "relevance_reason"})
         request = self.requests[0]
         self.assertEqual(request["response_format"]["type"], "json_schema")
-        self.assertTrue(request["provider"]["require_parameters"])
-
-    def test_other_endpoints_get_no_openrouter_routing_field(self):
-        output = [json.dumps(valid_assessment(intelligence=valid_intelligence()))]
-        self.extract(self.make_client(output, base_url="https://models.example/v1"))
-        self.assertNotIn("provider", self.requests[0])
+        self.assertNotIn("provider", request)
 
     def test_paced_client_spaces_requests_under_the_per_minute_limit(self):
         from scripts.intelligence import extractor
@@ -664,7 +659,7 @@ import sys
 from unittest.mock import patch
 from scripts.intelligence.extractor import ExtractionError
 sys.argv = ['scripts.intelligence.cli', {str(article_path)!r}]
-with patch('scripts.intelligence.extractor.create_client'), patch('dotenv.load_dotenv'), patch('scripts.intelligence.extractor.extract_intelligence', side_effect=ExtractionError('Test failure')):
+with patch("scripts.intelligence.extractor.client_from_environment"), patch('dotenv.load_dotenv'), patch('scripts.intelligence.extractor.extract_intelligence', side_effect=ExtractionError('Test failure')):
     runpy.run_module('scripts.intelligence.cli', run_name='__main__')
 """
         result = subprocess.run(
@@ -685,7 +680,7 @@ with patch('scripts.intelligence.extractor.create_client'), patch('dotenv.load_d
         with (
             patch("scripts.intelligence.cli.load_dotenv"),
             patch.dict(os.environ, {}, clear=True),
-            patch("scripts.intelligence.cli.create_client", return_value=client),
+            patch("scripts.intelligence.cli.client_from_environment", return_value=client),
             patch(
                 "scripts.intelligence.cli.extract_intelligence", return_value=result
             ) as extract,

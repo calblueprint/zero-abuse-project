@@ -548,7 +548,7 @@ class CrawlDiagnosticsTests(PublicNetworkTestCase):
         )
         self.assertEqual(page_address("http://[broken"), "[invalid URL]")
         secrets = {
-            "DATABASE_URL": "postgresql://secret", "OPENAI_API_KEY": "openrouter-test-key",
+            "DATABASE_URL": "postgresql://secret",
             "CRAWL_INTEL_API_KEY": "gemini-test-key", "SUPABASE_SECRET_KEY": "supabase-test-key",
         }
         with patch.dict(os.environ, secrets):

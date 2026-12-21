@@ -4,14 +4,14 @@ import hashlib
 from contextlib import ExitStack
 from datetime import datetime
 from uuid import UUID
-import os
 import sys
 
 from pydantic import BaseModel, Field, HttpUrl, StrictBool
 from scripts.ingestion.repository import PostgresRepository
 from scripts.documents.extract import DocumentError, MAX_BYTES, chunks, extract_sections
 from scripts.intelligence.extractor import (
-    INTELLIGENCE_PROMPT, _request_structured, create_client, standardize_intelligence,
+    INTELLIGENCE_PROMPT, _request_structured, client_from_environment,
+    model_from_environment, standardize_intelligence,
 )
 from scripts.intelligence.location_resolver import get_default_resolver
 from scripts.intelligence.models import ExtractedIntelligenceItem
@@ -56,7 +56,6 @@ def extract_document(sections, *, client, model, title, resolver=None):
             result = _request_structured(
                 client=client, model=model, response_model=SectionSummary,
                 max_retries=1, max_tokens=1500, system_prompt=SECTION_PROMPT,
-                private_document=True,
                 user_content=f"Section {index}\n{text}",
             )
             if not result.findings.strip():
@@ -67,7 +66,7 @@ def extract_document(sections, *, client, model, title, resolver=None):
         client=client, model=model, response_model=ExtractedIntelligenceItem,
         system_prompt=DOCUMENT_PROMPT,
         user_content=f"Extract intel from this document:\n\n{text}",
-        context={"article_text": text}, private_document=True,
+        context={"article_text": text},
     )
     return standardize_intelligence(intelligence, resolver)
 
@@ -77,13 +76,6 @@ class DocumentMetadata(BaseModel):
     source_url: HttpUrl | None = None
     published_at: datetime | None = None
     admin_only: StrictBool = False
-
-
-def document_model(model=None):
-    selected = (model or os.getenv("DOCUMENT_INTEL_MODEL") or "").strip()
-    if not selected or selected == "openrouter/free":
-        raise DocumentError("Configure an approved model for document imports.")
-    return selected
 
 
 def ingest_document(data, filename, metadata, *, repository=None, client=None, model=None):
@@ -97,10 +89,10 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
             stack.callback(repository.close)
         if repository.document_exists(fingerprint):
             return {"status": "duplicate", "message": "This document is already in the library."}
-        selected_model = document_model(model)
+        selected_model = model or model_from_environment()
         sections = extract_sections(data, filename)
         if client is None:
-            client = create_client(os.getenv("OPENAI_API_KEY"))
+            client = client_from_environment()
             stack.callback(client.client.close)
         intelligence = extract_document(sections, client=client, model=selected_model, title=filename)
         item_id = repository.save_document(
@@ -128,18 +120,26 @@ def apply_resource_limits():
         resource.setrlimit(resource_id, (limit, limit))
 
 
+def process(data, filename, metadata_json):
+    """One JSON-safe result for the CLI and the hosted worker alike."""
+    try:
+        metadata = DocumentMetadata.model_validate_json(metadata_json)
+        return ingest_document(data, filename, metadata)
+    except DocumentError as exc:
+        return {"status": "failed", "message": str(exc)}
+    except Exception:
+        # Never log source contents, provider exceptions, or file bytes.
+        return {"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}
+
+
 def main():
     try:
         apply_resource_limits()
         data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        metadata = DocumentMetadata.model_validate_json(sys.argv[2])
-        result = ingest_document(data, sys.argv[1], metadata)
-        print(json.dumps(result))
-    except DocumentError as exc:
-        print(json.dumps({"status": "failed", "message": str(exc)}))
+        result = process(data, sys.argv[1], sys.argv[2])
     except Exception:
-        # Never log source contents, provider exceptions, or file bytes.
-        print(json.dumps({"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}))
+        result = {"status": "failed", "message": "Document processing failed. Check server configuration or try uploading again."}
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
