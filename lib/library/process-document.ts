@@ -7,6 +7,8 @@ export type DocumentMetadata = {
   source_url: string | null;
   published_at: string | null;
   admin_only: boolean;
+  // Adds the file as a source of this incident instead of importing it.
+  item_id?: string;
 };
 
 export type DocumentResult = {
@@ -23,6 +25,8 @@ export type UrlImportRequest = {
   url: string;
   uploaded_by: string;
   admin_only: boolean;
+  // Adds the page as a source of this incident instead of importing it.
+  item_id?: string;
 };
 
 // What one import sends to Python: the CLI's arguments locally, the same

@@ -35,7 +35,9 @@ export default function SourceDetails({
   incidentId: string;
   nowIso: string;
 }) {
-  const domain = sourceDomain(document.url, document.url);
+  const domain = document.uploaded
+    ? "Uploaded file"
+    : sourceDomain(document.url, document.url);
   const facts: [string, string][] = [
     ["Type", document.docType ?? "—"],
     ["Publisher", document.publisher ?? domain],

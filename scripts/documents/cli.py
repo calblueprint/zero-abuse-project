@@ -76,6 +76,22 @@ class DocumentMetadata(BaseModel):
     source_url: HttpUrl | None = None
     published_at: datetime | None = None
     admin_only: StrictBool = False
+    # Set to add the file as a source of this incident instead of importing it.
+    item_id: UUID | None = None
+
+
+ATTACH_RESULTS = {
+    "duplicate": {"status": "duplicate", "message": "This source is already on this incident."},
+    "taken": {"status": "failed", "message": "This source already belongs to another incident."},
+    "missing": {"status": "failed", "message": "This incident no longer exists."},
+}
+
+
+def attached(outcome: str, item_id) -> dict:
+    """The subprocess result for PostgresRepository.attach_source()."""
+    return ATTACH_RESULTS.get(outcome) or {
+        "status": "saved", "message": "Source added.", "itemId": str(item_id),
+    }
 
 
 def ingest_document(data, filename, metadata, *, repository=None, client=None, model=None):
@@ -87,6 +103,16 @@ def ingest_document(data, filename, metadata, *, repository=None, client=None, m
         if repository is None:
             repository = PostgresRepository.from_environment()
             stack.callback(repository.close)
+        if metadata.item_id:
+            # A source for an existing incident: check the file reads, then
+            # attach it by its hash. No model runs and nothing is kept.
+            extract_sections(data, filename)
+            key = f"upload:{fingerprint}"
+            return attached(repository.attach_source(
+                str(metadata.item_id), url=key, url_key=key, content_hash=fingerprint,
+                added_by=str(metadata.uploaded_by), title=filename,
+                published_at=metadata.published_at, upload=True,
+            ), metadata.item_id)
         if repository.document_exists(fingerprint):
             return {"status": "duplicate", "message": "This document is already in the library."}
         selected_model = model or model_from_environment()

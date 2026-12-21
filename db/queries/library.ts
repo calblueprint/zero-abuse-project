@@ -19,7 +19,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { accidents, itemLocations, sources } from "@/db/schema";
+import { accidents, itemArticles, itemLocations, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import { incidentSearchFields } from "@/lib/library/incident-search";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
@@ -30,6 +30,7 @@ export type Accident = {
   sourceId: string;
   sourceName: string;
   sourceUrl: string | null;
+  sourceCount: number;
   publishedAt: string | null;
   updatedAt: string | null;
   archivedAt: string | null;
@@ -50,6 +51,11 @@ export const accidentSelection = {
   sourceId: accidents.sourceId,
   sourceName: sources.name,
   sourceUrl: accidents.sourceUrl,
+  // Its own link plus every different link attached to it.
+  sourceCount: sql<number>`(
+    select count(distinct url)
+    from unnest(array_append(${accidents.sourceUrls}, ${accidents.sourceUrl}::text)) as url
+  )`.mapWith(Number),
   publishedAt: accidents.publishedAt,
   updatedAt: sql<
     string | null
@@ -219,12 +225,23 @@ export async function getItemLocations(
     );
 }
 
+// The incident's own source link, or with sourceId one attached to it.
 export async function getAccidentSourceUrl(
   itemId: string,
+  sourceId?: string,
 ): Promise<string | null> {
   const [item] = await db
-    .select({ sourceUrl: accidents.sourceUrl })
+    .select({
+      sourceUrl: sourceId ? itemArticles.url : accidents.sourceUrl,
+    })
     .from(accidents)
+    .leftJoin(
+      itemArticles,
+      and(
+        eq(itemArticles.itemId, accidents.itemId),
+        eq(itemArticles.articleId, sourceId ?? itemId),
+      ),
+    )
     .where(and(eq(accidents.itemId, itemId), await incidentVisibility()))
     .limit(1);
 

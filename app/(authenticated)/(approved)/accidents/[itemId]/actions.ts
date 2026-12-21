@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { sharedIncident } from "@/db/queries/incident-access";
 import { notArchived } from "@/db/queries/patterns";
 import { recordRecentlyAccessed } from "@/db/queries/recently-accessed";
-import { accidents, patterns } from "@/db/schema";
+import { accidents, itemArticles, patterns } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/access";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
@@ -115,6 +115,51 @@ export async function updateIncident(
 
   revalidateIncident(itemId);
   revalidatePath("/");
+  return { ok: true };
+}
+
+// Takes a source that was added by hand off the incident. Its own source and
+// articles the pipeline matched stay.
+export async function removeIncidentSource(
+  itemId: string,
+  sourceId: string,
+): Promise<IncidentUpdateResult> {
+  await requireAdmin();
+  if (!isUuid(itemId) || !isUuid(sourceId)) {
+    return { ok: false, message: "This source no longer exists." };
+  }
+
+  try {
+    const removed = await db.transaction(async tx => {
+      const [source] = await tx
+        .delete(itemArticles)
+        .where(
+          and(
+            eq(itemArticles.articleId, sourceId),
+            eq(itemArticles.itemId, itemId),
+            eq(itemArticles.articleText, ""),
+          ),
+        )
+        .returning({ url: itemArticles.url });
+      if (!source) return false;
+      await tx
+        .update(accidents)
+        .set({
+          sourceUrls: sql`array_remove(${accidents.sourceUrls}, ${source.url})`,
+          editedAt: sql`now()`,
+        })
+        .where(eq(accidents.itemId, itemId));
+      return true;
+    });
+    if (!removed) {
+      return { ok: false, message: "This source no longer exists." };
+    }
+  } catch (error) {
+    console.error("Unable to remove incident source:", error);
+    return { ok: false, message: "Couldn't remove this source. Try again." };
+  }
+
+  revalidatePath(`/accidents/${itemId}`);
   return { ok: true };
 }
 
