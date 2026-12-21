@@ -5,11 +5,12 @@ Vercel's Node.js runtime has no Python, so on Vercel the Next.js upload route
 here instead of starting a local subprocess. This endpoint only accepts calls
 carrying DOCUMENT_WORKER_SECRET, which only the server holds.
 
-Request: POST, raw file bytes as the body, with
-  Authorization: Bearer <DOCUMENT_WORKER_SECRET>
-  X-Document-Filename: <percent-encoded filename>
-  X-Document-Metadata: <base64url JSON matching scripts.documents.cli.DocumentMetadata>
-Response: the same JSON result the CLI prints.
+Request: POST with Authorization: Bearer <DOCUMENT_WORKER_SECRET>, and either
+  - a document: raw file bytes as the body, with
+      X-Document-Filename: <percent-encoded filename>
+      X-Document-Metadata: <base64url JSON matching scripts.documents.cli.DocumentMetadata>
+  - Via URL: X-Import-Kind: url, with the JSON request scripts.documents.url_cli reads.
+Response: the same JSON result the CLIs print.
 """
 import base64
 import hmac
@@ -72,6 +73,15 @@ class handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BODY_BYTES:
             self._send(413 if length > MAX_BODY_BYTES else 400,
                        {"status": "failed", "message": "Choose a nonempty file up to 4 MiB."})
+            return
+        if self.headers.get("X-Import-Kind") == "url":
+            from scripts.documents import url_cli
+
+            if length > url_cli.MAX_REQUEST_BYTES:
+                self._send(413, {"status": "failed", "message": "Import request is too large."})
+                return
+            # process() turns every failure into a generic JSON result.
+            self._send(200, url_cli.process(self.rfile.read(length)))
             return
         try:
             data, filename, metadata = decode_request(self.headers, self.rfile.read(length))
