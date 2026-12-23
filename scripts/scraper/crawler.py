@@ -56,11 +56,12 @@ _EXCLUDED_SEGMENTS = {
     "signup", "cart", "checkout", "search", "contact", "privacy", "terms",
 }
 # Site pages that are never articles. Matched only as the last path segment, so
-# a section below one of them (/about/news) can still be followed.
+# a section below one of them (/about/news) can still be followed. Hyphens and
+# underscores are ignored: "contactus" also covers /contact-us.
 _NON_ARTICLE_PAGES = {
-    "about", "about-us", "contact-us", "donate", "careers", "jobs", "privacy-policy",
-    "terms-of-use", "terms-of-service", "terms-and-conditions", "accessibility",
-    "sitemap", "subscribe",
+    "about", "aboutus", "contactus", "donate", "careers", "jobs", "privacypolicy",
+    "donorprivacypolicy", "termsofuse", "termsofservice", "termsandconditions",
+    "accessibility", "sitemap", "subscribe",
 }
 _LISTING_SEGMENTS = {
     "tag", "tags", "category", "categories", "author", "authors",
@@ -175,7 +176,7 @@ def _eligible_path(url: str) -> bool:
         parsed.scheme in {"http", "https"}
         and not parsed.path.lower().endswith(_NON_HTML_SUFFIXES)
         and not _EXCLUDED_SEGMENTS.intersection(segments)
-        and not (segments and segments[-1] in _NON_ARTICLE_PAGES)
+        and not (segments and re.sub("[-_]", "", segments[-1]) in _NON_ARTICLE_PAGES)
         and not {"s", "search", "q"}.intersection(parse_qs(parsed.query))
     )
 

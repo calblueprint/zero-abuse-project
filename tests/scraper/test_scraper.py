@@ -573,7 +573,6 @@ class CrawlDiagnosticsTests(PublicNetworkTestCase):
 class ArticleDetectionTests(PublicNetworkTestCase):
     def test_declared_articles_are_accepted_even_when_short(self):
         for head in [
-            '<meta property="og:type" content="article">',
             '<meta property="article:published_time" content="2026-12-01">',
             '<script type="application/ld+json">{"@type": "NewsArticle"}</script>',
             '<script type="application/ld+json">{"@graph": [{"@type": ["Article", "WebPage"]}]}</script>',
@@ -590,6 +589,7 @@ class ArticleDetectionTests(PublicNetworkTestCase):
         for head in [
             "",
             '<meta property="og:type" content="website">',
+            '<meta property="og:type" content="article">',
             '<meta property="article:published_time" content="">',
             '<meta property="og:type" content="article">'
             '<script type="application/ld+json">{"@type": ["WebPage", "CollectionPage"]}</script>',
@@ -625,7 +625,8 @@ class ArticleDetectionTests(PublicNetworkTestCase):
     def test_declared_article_without_text_is_still_a_failure(self):
         session = FixtureSession({
             ROOT + "/news": category(links=["/news/story"]),
-            ROOT + "/news/story": '<html><head><meta property="og:type" content="article"></head></html>',
+            ROOT + "/news/story":
+                '<html><head><meta property="article:published_time" content="2026-12-01"></head></html>',
         })
         result = crawl_site(ROOT + "/news", session=session, request_delay=0)
         self.assertEqual([(f.url, f.stage) for f in result.failures], [(ROOT + "/news/story", "extract")])
@@ -651,7 +652,10 @@ class LinkAndFetcherTests(PublicNetworkTestCase):
         self.assertFalse(is_article_url(ROOT + "/news/tags/topic"))
         self.assertFalse(is_article_url(ROOT + "/news/file.pdf"))
         self.assertTrue(is_article_url(ROOT + "/story-linked-from-home"))
-        for path in ["/about", "/contact", "/contact-us", "/en/donate/"]:
+        for path in [
+            "/about", "/contact", "/contact-us", "/en/donate/", "/footer/contactus",
+            "/footer/privacypolicy", "/terms_and_conditions",
+        ]:
             self.assertFalse(is_article_url(ROOT + path), path)
         self.assertTrue(is_discovery_url(ROOT + "/newsroom/releases"))
         self.assertTrue(is_discovery_url(ROOT + "/about/news"))

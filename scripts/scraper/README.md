@@ -98,8 +98,8 @@ non-HTML files are excluded.
 Every other page is judged by its HTML (`article_detection.py`), in this order:
 
 1. A page whose JSON-LD says it is a `CollectionPage` or search results is a listing.
-2. A page declaring an article (`og:type`, one JSON-LD article) or a publication
-   date in its metadata is an article.
+2. A page declaring one JSON-LD article or a publication date in its metadata is
+   an article. `og:type` is ignored because some sites set `article` on every page.
 3. A page with at least 100 words of sibling paragraphs, not counting link text,
    is an article. This covers sites that declare nothing. A category page's teasers
    sit in separate cards, so they do not add up to a body.

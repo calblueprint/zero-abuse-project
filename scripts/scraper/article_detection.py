@@ -39,6 +39,8 @@ def _declared_types(document) -> list[set[str]]:
 
 
 def _declares_article(document, types: list[set[str]]) -> bool:
+    # og:type is not used: some sites set "article" on every page, and others
+    # set "website" on their articles.
     # Several top-level articles describe a listing's entries, not the page.
     if sum(bool(_ARTICLE_TYPES & names) for names in types) == 1:
         return True
@@ -46,8 +48,6 @@ def _declares_article(document, types: list[set[str]]) -> bool:
         name = (meta.get("property") or meta.get("name") or meta.get("itemprop") or "").lower()
         content = meta.get("content").strip()
         if name in _PUBLISHED_META and content:
-            return True
-        if name == "og:type" and content.lower() == "article":
             return True
     return False
 
@@ -70,7 +70,7 @@ def article_signal(html: str) -> str | None:
 
     ``metadata``: the page declares itself an article or a publication date.
     ``body``: it has one substantial block of prose. Many sites declare nothing,
-    or call their articles ``website``, so missing metadata alone rejects nothing.
+    so missing metadata alone rejects nothing.
     A page declaring itself a collection is never an article.
     """
     try:
