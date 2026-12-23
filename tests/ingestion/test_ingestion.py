@@ -267,7 +267,7 @@ class PipelineTests(unittest.TestCase):
     @patch("scripts.ingestion.pipeline.extract_intelligence", side_effect=lambda page, **kw: extraction(page))
     @patch("scripts.ingestion.pipeline.scrape_pages")
     @patch("scripts.ingestion.pipeline.discover")
-    def test_feed_source_scrapes_only_new_links_up_to_the_page_budget(self, discover, scrape, extract, crawl):
+    def test_feed_source_scrapes_only_new_links_up_to_the_article_limit(self, discover, scrape, extract, crawl):
         published = datetime(2026, 12, 10, tzinfo=timezone.utc)
         seen, new, extra = article("seen"), article("new"), article("extra")
         self.repository.get_source.return_value = Source(
@@ -282,7 +282,7 @@ class PipelineTests(unittest.TestCase):
             ProcessedPage("hash", "key", "irrelevant", "Seen.") if url == str(seen.url) else None
         )
         scrape.return_value = CrawlResult(str(new.url), pages=[new])
-        summary = ingest_source("source-id", max_pages=1, request_delay=0, **self.options)
+        summary = ingest_source("source-id", max_articles=1, request_delay=0, **self.options)
         discover.assert_called_once_with(
             "feed", "https://example.com/feed", {"keywords": ["x"]}, request_delay=0,
         )
@@ -748,6 +748,19 @@ class ProcessingCacheTests(unittest.TestCase):
         self.assertEqual(self.connection.processed, {})
         self.assertEqual(self.ingest().irrelevant, 1)
         self.assertEqual(self.extract.call_count, 2)
+
+    def test_only_articles_needing_a_model_call_count_toward_the_limit(self):
+        changed = self.page.model_copy(update={"article_text": "Rewritten text"})
+        with patch("scripts.ingestion.pipeline.crawl_site") as crawl:
+            crawl.return_value = CrawlResult("https://example.com/news")
+            ingest_source("source-id", **self.options)
+            is_new = crawl.call_args.kwargs["is_new_article"]
+        self.assertTrue(is_new(self.page))
+        self.ingest()
+        self.assertFalse(is_new(self.page))
+        self.assertTrue(is_new(changed))
+        with patch.object(self.repository, "get_processed_page", side_effect=RuntimeError("Unavailable")):
+            self.assertTrue(is_new(self.page))
 
     def test_source_ingestion_uses_the_same_cache(self):
         crawl = CrawlResult("https://example.com/news", pages=[self.page])

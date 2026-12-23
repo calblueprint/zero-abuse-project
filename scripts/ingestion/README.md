@@ -24,7 +24,7 @@ summary = ingest_url("https://example.com/news/story", source_id)
 print(json.dumps(summary.to_dict(), indent=2))
 
 # Or crawl from that source's base_url, then process the discovered articles.
-summary = ingest_source(source_id, max_pages=10, max_depth=2)
+summary = ingest_source(source_id, max_articles=10, max_depth=2)
 print(json.dumps(summary.to_dict(), indent=2))
 ```
 
@@ -77,9 +77,11 @@ it is not a duplicate or processing failure. Expected intelligence failures carr
 exceptions expose only their type. Debug logging retains their tracebacks.
 
 Source crawling retains existing hostname, robots, redirect, public-address,
-request-delay, page-budget, and depth restrictions. `max_pages` counts attempted
-pages, including listings and failed requests; it is not a target number of saved
-articles. The seed is depth zero. Listing pages are traversed without becoming
+request-delay, and depth restrictions. A crawl stops at whichever limit comes first:
+`max_articles` (default 20) counts new or changed articles, the ones that need a
+model call, and `max_pages` (default 100) counts every attempted page, including
+listings, failed requests, and articles already processed. Neither is a target
+number of saved articles. The seed is depth zero. Listing pages are traversed without becoming
 intelligence records. Custom `article_filter` and `follow_filter` functions can
 be passed to `ingest_source()` for publishers with different URL structures.
 Discovery-only pages and links excluded by crawl policy are not counted as skipped.
@@ -109,7 +111,7 @@ Each source row says how `ingest_source()` finds its articles. Apply migration
 | `api` | The adapter named in `collection_config` | Uses the text the API returns |
 
 `feed`, `sitemap` and `api` sources skip every link already in `processed_pages`
-before requesting it, and take at most `max_pages` new links per run. Page requests
+before requesting it, and take at most `max_articles` new links per run. Page requests
 keep the crawler's robots.txt, delay, redirect and public-address rules. A feed,
 sitemap or API that cannot be read is recorded as a failed run.
 

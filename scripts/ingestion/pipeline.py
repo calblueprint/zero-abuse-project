@@ -84,6 +84,25 @@ def _already_saved(url: str, stage: str) -> PageOutcome:
 DEFAULT_SIMILARITY = SimilaritySettings()
 
 
+def _cached_outcome(
+    url: str, fingerprint: str, configuration: str, repository: Repository,
+) -> PageOutcome | None:
+    """The earlier decision for the same content and configuration, if it still holds."""
+    cached = repository.get_processed_page(url)
+    if (
+        cached is None
+        or cached.content_hash != fingerprint
+        or cached.assessment_key != configuration
+    ):
+        return None
+    if cached.relevance == "irrelevant":
+        return PageOutcome(url, "irrelevant", "cache_check", cached.relevance_reason)
+    # A relevant decision is reusable only while its saved item exists.
+    if repository.article_exists(url):
+        return PageOutcome(url, "skipped", "cache_check", "Unchanged article already processed.")
+    return None
+
+
 def process_article(
     article: Article, source_id: str, *, repository: Repository, client,
     model: str = DEFAULT_MODEL, screening_model: str | None = None,
@@ -101,17 +120,9 @@ def process_article(
     try:
         fingerprint = article_hash(article)
         configuration = assessment_key(model, screening_model)
-        cached = repository.get_processed_page(url)
-        if (
-            cached is not None
-            and cached.content_hash == fingerprint
-            and cached.assessment_key == configuration
-        ):
-            if cached.relevance == "irrelevant":
-                return PageOutcome(url, "irrelevant", stage, cached.relevance_reason)
-            # A relevant decision is reusable only while its saved item exists.
-            if repository.article_exists(url):
-                return PageOutcome(url, "skipped", stage, "Unchanged article already processed.")
+        cached = _cached_outcome(url, fingerprint, configuration, repository)
+        if cached is not None:
+            return cached
         stage = "duplicate_check"
         existing = repository.find_existing_article(article)
         if existing.kind == "unchanged":
@@ -268,7 +279,7 @@ def ingest_url(
         return summary
 
 
-def _collect(source, repository: Repository, max_pages: int, request_delay: float) -> CrawlResult:
+def _collect(source, repository: Repository, max_articles: int, request_delay: float) -> CrawlResult:
     """Read the source's feed, sitemap, or API; return only articles not processed before."""
     result = CrawlResult(seed_url=source.collection_url or "")
     try:
@@ -282,7 +293,7 @@ def _collect(source, repository: Repository, max_pages: int, request_delay: floa
     new = [
         candidate for candidate in candidates
         if repository.get_processed_page(candidate.url) is None
-    ][:max_pages]
+    ][:max_articles]
     # Tells an empty run apart: nothing announced, or nothing new among what was.
     result.diagnostics.append({
         "event": "collection", "method": source.collection_method,
@@ -313,7 +324,7 @@ def _collect(source, repository: Repository, max_pages: int, request_delay: floa
 
 
 def ingest_source(
-    source_id: str, *, max_pages: int = 20, max_depth: int = 2,
+    source_id: str, *, max_articles: int = 20, max_pages: int = 100, max_depth: int = 2,
     request_delay: float = 1.0, article_filter=None, follow_filter=None,
     repository: Repository | None = None, client=None, model: str = DEFAULT_MODEL,
     screening_model: str | None = None, embedder: Embedder | None = None,
@@ -323,19 +334,34 @@ def ingest_source(
     """Collect a source by its ``collection_method``, then process each article independently.
 
     ``crawl`` (the default) walks the site from ``base_url``; ``feed``, ``sitemap``
-    and ``api`` read ``collection_url`` and take at most ``max_pages`` new articles.
+    and ``api`` read ``collection_url``. Every method takes at most ``max_articles``
+    new or changed articles, the ones that need a model call; a crawl also stops
+    after requesting ``max_pages`` pages of any kind.
     Invalid crawl options raise before requests start. After a crawl returns,
     the timestamp and outcome are recorded together, including partial failures.
     Caller-supplied database and extraction clients remain open.
     """
     with _resources(source_id, repository, client, model, screening_model) as (source, repository, client):
         if source.collection_method != "crawl":
-            crawled = _collect(source, repository, max_pages, request_delay)
+            crawled = _collect(source, repository, max_articles, request_delay)
         elif not source.base_url:
             raise ValueError("Source has no base_url.")
         else:
+            configuration = assessment_key(model, screening_model)
+
+            def is_new(article: Article) -> bool:
+                try:
+                    return _cached_outcome(
+                        str(article.url), article_hash(article), configuration, repository,
+                    ) is None
+                except Exception:
+                    # process_article() reports the failure for this page.
+                    logger.debug("Could not check for an earlier assessment", exc_info=True)
+                    return True
+
             crawled = crawl_site(
-                source.base_url, max_pages=max_pages, max_depth=max_depth,
+                source.base_url, max_articles=max_articles, max_pages=max_pages,
+                max_depth=max_depth, is_new_article=is_new,
                 request_delay=request_delay, article_filter=article_filter,
                 follow_filter=follow_filter, include_seed=False,
                 diagnostics=diagnostics,
