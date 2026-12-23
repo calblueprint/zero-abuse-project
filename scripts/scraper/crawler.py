@@ -13,6 +13,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
+from .article_detection import article_signal
 from .fetcher import (
     DEFAULT_MAX_RESPONSE_BYTES,
     DEFAULT_TIMEOUT_SECONDS,
@@ -53,6 +54,14 @@ _NON_HTML_SUFFIXES = (
 _EXCLUDED_SEGMENTS = {
     "login", "signin", "logout", "signout", "account", "register",
     "signup", "cart", "checkout", "search", "contact", "privacy", "terms",
+}
+# Site pages that are never articles. Matched only as the last path segment, so
+# a section below one of them (/about/news) can still be followed. Hyphens and
+# underscores are ignored: "contactus" also covers /contact-us.
+_NON_ARTICLE_PAGES = {
+    "about", "aboutus", "contactus", "donate", "careers", "jobs", "privacypolicy",
+    "donorprivacypolicy", "termsofuse", "termsofservice", "termsandconditions",
+    "accessibility", "sitemap", "subscribe",
 }
 _LISTING_SEGMENTS = {
     "tag", "tags", "category", "categories", "author", "authors",
@@ -167,6 +176,7 @@ def _eligible_path(url: str) -> bool:
         parsed.scheme in {"http", "https"}
         and not parsed.path.lower().endswith(_NON_HTML_SUFFIXES)
         and not _EXCLUDED_SEGMENTS.intersection(segments)
+        and not (segments and re.sub("[-_]", "", segments[-1]) in _NON_ARTICLE_PAGES)
         and not {"s", "search", "q"}.intersection(parse_qs(parsed.query))
     )
 
@@ -186,7 +196,7 @@ def is_discovery_url(url: str) -> bool:
 
 
 def is_article_url(url: str) -> bool:
-    """Accept ordinary HTML paths; relevance is decided from content downstream."""
+    """Rule out paths that cannot be articles; the page's HTML decides the rest."""
     return _eligible_path(url) and not is_discovery_url(url)
 
 
@@ -285,8 +295,10 @@ def crawl_site(
 
     The seed is always attempted at depth zero. ``max_pages`` counts attempted
     queued pages (including failures), excluding robots and redirect requests.
-    Article pages are included in ``pages``. Listing pages allowed by
-    ``follow_filter`` are traversed without becoming results. Access and fetch
+    Article pages are included in ``pages``: the URL must not be ruled out and the
+    HTML must look like an article (see ``article_signal``). Other pages are
+    traversed without becoming results. A custom ``article_filter`` replaces both
+    checks; ``follow_filter`` chooses listing links to traverse. Access and fetch
     errors are always recorded; extraction errors are recorded for article
     candidates. ``include_seed=True`` explicitly returns an extractable seed even
     when it is an index. ``max_query_variants`` bounds queued URLs per path.
@@ -358,9 +370,18 @@ def crawl_site(
                 diagnostic.update(status="failed", stage="extract", message=type(exc).__name__)
                 continue
             final_url = normalize_url(scraped.url)
-            include_page = force_include or select_article(final_url)
+            candidate = select_article(final_url)
+            # A caller's own filter is trusted without checking the HTML.
+            signal = article_signal(scraped.html) if candidate and article_filter is None else None
+            include_page = force_include or (
+                candidate and (article_filter is not None or signal is not None)
+            )
             if diagnostics:
                 diagnostic.update(_page_details(scraped, final_url, include_page))
+                if candidate and not include_page:
+                    diagnostic["page_kind"] = "not_an_article"
+                if signal is not None:
+                    diagnostic["article_signal"] = signal
             if scraped.page is not None and include_page:
                 result.pages.append(scraped.page)
             elif scraped.page is None and include_page:
