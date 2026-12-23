@@ -84,7 +84,7 @@ is recorded as an access failure. Successful page results use the final URL.
 The JSON result has `seed_url`, `pages`, `failures`, and `visited_urls` fields.
 Each page has the same fields as the single-page result. Each failure has
 `url`, `stage` (`access`, `fetch`, or `extract`), and `message`. An extraction
-failure on an article candidate still permits link discovery.
+failure on an article still permits link discovery.
 Discovery-only index pages are not added to `pages`, and their extraction
 failures are not reported because their purpose is link traversal. The CLI
 exits with status 0 if at least one article was extracted, otherwise 1.
@@ -92,9 +92,22 @@ exits with status 0 if at least one article was extracted, otherwise 1.
 The crawler accepts ordinary HTML paths without requiring a news/blog section or
 publication date in the URL. Known index paths, category/tag/author/archive pages,
 and pagination are traversed for links without becoming article results. Login,
-account, checkout, search, contact, privacy/terms, and common non-HTML files remain
-excluded. Unknown page structures are candidates; the intelligence assessment
-rejects unrelated content and listings based on their extracted text.
+account, checkout, search, contact, about, donation, privacy/terms, and common
+non-HTML files are excluded.
+
+Every other page is judged by its HTML (`article_detection.py`), in this order:
+
+1. A page whose JSON-LD says it is a `CollectionPage` or search results is a listing.
+2. A page declaring an article (`og:type`, one JSON-LD article) or a publication
+   date in its metadata is an article.
+3. A page with at least 100 words of sibling paragraphs, not counting link text,
+   is an article. This covers sites that declare nothing. A category page's teasers
+   sit in separate cards, so they do not add up to a body.
+
+Anything else is followed for links but not returned, and an empty one is not
+reported as an extraction failure. Crawl logs show these pages as `not_an_article`;
+if real stories appear there, their site needs a feed, sitemap, or custom filter.
+The intelligence assessment still rejects unrelated content.
 
 Defaults are 20 attempted pages and depth 2, enough to reach a document through an
 intermediate listing. At most three URL variants per hostname and path are queued
@@ -110,6 +123,7 @@ and save only relevant content. Both use the same admission rule.
 Supply separate filters for a source with a different URL structure:
 
 ```python
+# article_filter replaces both the URL and HTML article checks.
 result = crawl_site(
     "https://example.com/start",
     article_filter=lambda url: "/features/story/" in url,
@@ -138,6 +152,7 @@ set is known. Page and robots responses have independent size limits.
 | File | Purpose |
 | --- | --- |
 | `crawler.py` | Queue, URL normalization, link discovery/filtering, and crawl rules. |
+| `article_detection.py` | Tells articles from listings using a page's HTML. |
 | `fetcher.py` | HTTP requests, redirects, and decoding. |
 | `scraper.py` | Shared fetch-and-extract entry point used by the crawler and single-page scripts. |
 | `extractor.py` | Main text and metadata extraction. |

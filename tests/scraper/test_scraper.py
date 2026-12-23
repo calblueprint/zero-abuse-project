@@ -10,6 +10,7 @@ from unittest.mock import patch
 import requests
 
 from scripts.models import Article
+from scripts.scraper.article_detection import article_signal
 from scripts.scraper.connectors import discover
 from scripts.scraper.crawler import (
     crawl_site,
@@ -41,6 +42,15 @@ def article(title="Fixture article", links=()):
         f"<article><h1>{title}</h1><p>{body}</p>{anchors}</article>"
         "<footer>Copyright</footer></body></html>"
     )
+
+
+def category(links=(), head=""):
+    """A listing whose teasers total far more words than one article body needs."""
+    cards = "".join(
+        f'<article><h3><a href="{url}">Story</a></h3><p>{"A short teaser about it. " * 6}</p></article>'
+        for url in [*links, *["https://other.test/story"] * 12]
+    )
+    return f"<html><head><title>National</title>{head}</head><body><h1>National</h1>{cards}</body></html>"
 
 
 class FixtureSession:
@@ -560,6 +570,74 @@ class CrawlDiagnosticsTests(PublicNetworkTestCase):
         self.assertIn("HTTP 403", result)
 
 
+class ArticleDetectionTests(PublicNetworkTestCase):
+    def test_declared_articles_are_accepted_even_when_short(self):
+        for head in [
+            '<meta property="og:type" content="article">',
+            '<meta property="article:published_time" content="2026-12-01">',
+            '<script type="application/ld+json">{"@type": "NewsArticle"}</script>',
+            '<script type="application/ld+json">{"@graph": [{"@type": ["Article", "WebPage"]}]}</script>',
+        ]:
+            with self.subTest(head=head):
+                self.assertEqual(article_signal(f"<html><head>{head}</head><body>Hi</body></html>"), "metadata")
+
+    def test_undeclared_article_is_recognized_by_its_body(self):
+        website = '<meta property="og:type" content="website"></head>'
+        self.assertEqual(article_signal(article().replace("</head>", website)), "body")
+
+    def test_listings_are_rejected(self):
+        entries = '[{"@type": "NewsArticle"}, {"@type": "NewsArticle"}]'
+        for head in [
+            "",
+            '<meta property="og:type" content="website">',
+            '<meta property="article:published_time" content="">',
+            '<meta property="og:type" content="article">'
+            '<script type="application/ld+json">{"@type": ["WebPage", "CollectionPage"]}</script>',
+            f'<script type="application/ld+json">{entries}</script>',
+            f'<script type="application/ld+json">{{"@type": "ItemList", "itemListElement": {entries}}}</script>',
+            '<script type="application/ld+json">{broken</script>',
+        ]:
+            with self.subTest(head=head):
+                self.assertIsNone(article_signal(category(head=head)))
+
+    def test_link_lists_and_empty_pages_are_rejected(self):
+        links = "<p>" + '<a href="/a">Several words of link text</a> ' * 50 + "</p>"
+        for html in ["", "<html></html>", f"<html><body>{links}</body></html>"]:
+            self.assertIsNone(article_signal(html))
+
+    def test_category_pages_are_followed_but_neither_returned_nor_reported(self):
+        session = FixtureSession({
+            ROOT + "/news": category(links=["/news/national/", "/news/press-releases"]),
+            ROOT + "/news/national/": category(links=["/news/national/story"]),
+            # Nothing extractable here: previously a false extraction failure.
+            ROOT + "/news/press-releases": '<html><nav><a href="/direct-story">Release</a></nav></html>',
+            ROOT + "/news/national/story": article("National story"),
+            ROOT + "/direct-story": article("Direct story"),
+        })
+        result = crawl_site(ROOT + "/news", session=session, request_delay=0, diagnostics=True)
+        self.assertEqual([page.title for page in result.pages], ["National story", "Direct story"])
+        self.assertFalse(result.failures)
+        kinds = {d["page"]: (d["page_kind"], d.get("article_signal")) for d in result.diagnostics if "page" in d}
+        self.assertEqual(kinds["site.test/news"], ("listing", None))
+        self.assertEqual(kinds["site.test/news/national/"], ("not_an_article", None))
+        self.assertEqual(kinds["site.test/direct-story"], ("article_candidate", "body"))
+
+    def test_declared_article_without_text_is_still_a_failure(self):
+        session = FixtureSession({
+            ROOT + "/news": category(links=["/news/story"]),
+            ROOT + "/news/story": '<html><head><meta property="og:type" content="article"></head></html>',
+        })
+        result = crawl_site(ROOT + "/news", session=session, request_delay=0)
+        self.assertEqual([(f.url, f.stage) for f in result.failures], [(ROOT + "/news/story", "extract")])
+
+    def test_custom_article_filter_is_trusted_without_checking_the_page(self):
+        session = FixtureSession({ROOT + "/start": category()})
+        result = crawl_site(
+            ROOT + "/start", session=session, request_delay=0, article_filter=lambda url: True,
+        )
+        self.assertEqual(len(result.pages), 1)
+
+
 class LinkAndFetcherTests(PublicNetworkTestCase):
     def test_normalization_and_link_discovery(self):
         self.assertEqual(
@@ -572,8 +650,9 @@ class LinkAndFetcherTests(PublicNetworkTestCase):
         self.assertTrue(is_article_url(ROOT + "/2025/10/story"))
         self.assertFalse(is_article_url(ROOT + "/news/tags/topic"))
         self.assertFalse(is_article_url(ROOT + "/news/file.pdf"))
-        self.assertTrue(is_article_url(ROOT + "/about"))
-        self.assertFalse(is_article_url(ROOT + "/contact"))
+        self.assertTrue(is_article_url(ROOT + "/story-linked-from-home"))
+        for path in ["/about", "/contact", "/contact-us", "/en/donate/"]:
+            self.assertFalse(is_article_url(ROOT + path), path)
         self.assertTrue(is_discovery_url(ROOT + "/newsroom/releases"))
         self.assertTrue(is_discovery_url(ROOT + "/about/news"))
         self.assertFalse(is_discovery_url(ROOT + "/about"))
