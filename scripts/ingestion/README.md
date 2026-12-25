@@ -80,7 +80,7 @@ Source crawling retains existing hostname, robots, redirect, public-address,
 request-delay, and depth restrictions. A crawl stops at whichever limit comes first:
 `max_articles` (default 20) counts new or changed articles, the ones that need a
 model call, and `max_pages` (default 100) counts every attempted page, including
-listings, failed requests, and articles already processed. Neither is a target
+listings, failed requests, and articles already processed or saved. Neither is a target
 number of saved articles. The seed is depth zero. Listing pages are traversed without becoming
 intelligence records. Custom `article_filter` and `follow_filter` functions can
 be passed to `ingest_source()` for publishers with different URL structures.

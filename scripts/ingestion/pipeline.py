@@ -350,10 +350,13 @@ def ingest_source(
             configuration = assessment_key(model, screening_model)
 
             def is_new(article: Article) -> bool:
+                """Whether process_article() would need a model call for this article."""
                 try:
-                    return _cached_outcome(
+                    if _cached_outcome(
                         str(article.url), article_hash(article), configuration, repository,
-                    ) is None
+                    ) is not None:
+                        return False
+                    return repository.find_existing_article(article).kind in {"new", "source_updated"}
                 except Exception:
                     # process_article() reports the failure for this page.
                     logger.debug("Could not check for an earlier assessment", exc_info=True)

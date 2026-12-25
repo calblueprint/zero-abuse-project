@@ -248,6 +248,17 @@ class PipelineTests(unittest.TestCase):
                 not failures,
             )
 
+    @patch("scripts.ingestion.pipeline.crawl_site", return_value=CrawlResult("https://example.com/news"))
+    def test_saved_articles_without_a_cached_decision_do_not_count_toward_the_limit(self, crawl):
+        ingest_source("source-id", **self.options)
+        is_new = crawl.call_args.kwargs["is_new_article"]
+        for kind, counts in {
+            "unchanged": False, "duplicate_content": False, "source_updated": True, "new": True,
+        }.items():
+            with self.subTest(kind=kind):
+                self.repository.find_existing_article.return_value = DedupResult(kind)
+                self.assertEqual(is_new(article("a")), counts)
+
     @patch("scripts.ingestion.pipeline.crawl_site", side_effect=ValueError("Invalid limits"))
     def test_invalid_crawl_does_not_update_timestamp(self, crawl):
         with self.assertRaises(ValueError):
