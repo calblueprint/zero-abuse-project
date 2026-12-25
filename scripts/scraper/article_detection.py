@@ -44,12 +44,10 @@ def _declares_article(document, types: list[set[str]]) -> bool:
     # Several top-level articles describe a listing's entries, not the page.
     if sum(bool(_ARTICLE_TYPES & names) for names in types) == 1:
         return True
-    for meta in document.xpath("//meta[@content]"):
-        name = (meta.get("property") or meta.get("name") or meta.get("itemprop") or "").lower()
-        content = meta.get("content").strip()
-        if name in _PUBLISHED_META and content:
-            return True
-    return False
+    return any(
+        (meta.get("property") or meta.get("name") or meta.get("itemprop") or "").lower() in _PUBLISHED_META
+        for meta in document.xpath("//meta[normalize-space(@content)]")
+    )
 
 
 def _body_words(document) -> int:

@@ -312,29 +312,19 @@ def crawl_site(
     when it is an index. ``max_query_variants`` bounds queued URLs per path.
     Set ``diagnostics=True`` to record sanitized page and link decisions.
     """
-    if (
-        isinstance(max_query_variants, bool)
-        or not isinstance(max_query_variants, int)
-        or max_query_variants < 1
-    ):
-        raise ValueError("max_query_variants must be a positive integer")
     seed = normalize_url(start_url)
-    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
-        raise ValueError("max_pages must be a positive integer")
-    if isinstance(max_articles, bool) or not isinstance(max_articles, int) or max_articles < 1:
-        raise ValueError("max_articles must be a positive integer")
+    for name, limit in {
+        "max_articles": max_articles, "max_pages": max_pages,
+        "max_query_variants": max_query_variants, "max_response_bytes": max_response_bytes,
+    }.items():
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError(f"{name} must be a positive integer")
     if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 0:
         raise ValueError("max_depth must be a non-negative integer")
     if not math.isfinite(request_delay) or request_delay < 0:
         raise ValueError("request_delay must be finite and non-negative")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and greater than zero")
-    if (
-        isinstance(max_response_bytes, bool)
-        or not isinstance(max_response_bytes, int)
-        or max_response_bytes < 1
-    ):
-        raise ValueError("max_response_bytes must be a positive integer")
 
     host = urlsplit(seed).hostname
     assert host is not None
