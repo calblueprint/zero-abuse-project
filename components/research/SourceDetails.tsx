@@ -8,7 +8,7 @@ import {
 } from "@/app/(authenticated)/(approved)/admin/users/view";
 import SourceIcon from "@/components/SourceIcon";
 import { SOURCE_FORMAT_LABELS } from "@/lib/library/incidents";
-import { sourceDomain } from "@/lib/library/rows";
+import { sourceDocumentLabel } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
 import { QuietLink } from "./styles";
 
@@ -35,7 +35,7 @@ export default function SourceDetails({
   incidentId: string;
   nowIso: string;
 }) {
-  const domain = sourceDomain(document.url, document.url);
+  const domain = sourceDocumentLabel(document);
   const facts: [string, string][] = [
     ["Type", document.docType ?? "—"],
     ["Publisher", document.publisher ?? domain],

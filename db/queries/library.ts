@@ -30,6 +30,7 @@ export type Accident = {
   sourceId: string;
   sourceName: string;
   sourceUrl: string | null;
+  uploadFilename: string | null;
   publishedAt: string | null;
   updatedAt: string | null;
   archivedAt: string | null;
@@ -50,6 +51,7 @@ export const accidentSelection = {
   sourceId: accidents.sourceId,
   sourceName: sources.name,
   sourceUrl: accidents.sourceUrl,
+  uploadFilename: accidents.uploadFilename,
   publishedAt: accidents.publishedAt,
   updatedAt: sql<
     string | null
@@ -277,7 +279,7 @@ const getLibraryFilterOptions = async (): Promise<LibraryFilterOptions> => {
     .selectDistinct({ sourceId: sources.sourceId, name: sources.name })
     .from(sources)
     .innerJoin(accidents, eq(sources.sourceId, accidents.sourceId))
-    .where(visible)
+    .where(and(visible, isNull(accidents.uploadHash)))
     .orderBy(asc(sources.name));
 
   return {

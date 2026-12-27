@@ -25,7 +25,9 @@ export default async function AccidentPage({ params }: ItemPageProps) {
   if (!incident) notFound();
 
   const evidenceUses = await getEvidenceUses(
-    incident.sources.map(source => source.url),
+    incident.sources.flatMap(source =>
+      source.url && !source.filename ? [source.url] : [],
+    ),
   );
 
   return (

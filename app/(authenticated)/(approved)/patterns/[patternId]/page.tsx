@@ -30,7 +30,11 @@ export default async function PatternPage({ params }: PatternPageProps) {
   ]);
   const evidenceUses = await getEvidenceUses([
     ...new Set(
-      incidents.flatMap(incident => incident.sources.map(source => source.url)),
+      incidents.flatMap(incident =>
+        incident.sources.flatMap(source =>
+          source.url && !source.filename ? [source.url] : [],
+        ),
+      ),
     ),
   ]);
   // Newest first; undated incidents last.

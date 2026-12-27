@@ -66,7 +66,7 @@ export default function LibraryTable({
               <Meta>{row.meta}</Meta>
             </NameCell>
             <DetailCell>
-              {row.kind === "incident" ? (
+              {row.detail.opens ? (
                 <OpenSourceForm itemId={row.id}>
                   <SourceButton
                     type="submit"

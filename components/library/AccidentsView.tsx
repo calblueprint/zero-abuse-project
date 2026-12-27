@@ -94,13 +94,13 @@ export default function AccidentsView({
                     <OpenSourceForm itemId={item.itemId}>
                       <SourceBadge
                         type="submit"
-                        aria-label={`View source: ${item.sourceName}`}
+                        aria-label={`View source: ${item.uploadFilename ?? item.sourceName}`}
                       >
-                        {item.sourceName}
+                        {item.uploadFilename ?? item.sourceName}
                       </SourceBadge>
                     </OpenSourceForm>
                   ) : (
-                    item.sourceName
+                    (item.uploadFilename ?? item.sourceName)
                   )}
                 </td>
                 <td>{formatIntelType(item.intelType) ?? "—"}</td>
