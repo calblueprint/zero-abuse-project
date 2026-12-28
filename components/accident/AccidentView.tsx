@@ -55,7 +55,7 @@ import {
   evidenceLabel,
   formatIncidentType,
 } from "@/lib/library/incidents";
-import { sourceDomain } from "@/lib/library/rows";
+import { sourceDocumentLabel } from "@/lib/library/rows";
 import INTELLIGENCE_TAXONOMY from "@/lib/library/taxonomy";
 import COLORS from "@/styles/colors";
 
@@ -298,16 +298,16 @@ export default function AccidentView({
             >
               <Site>
                 <SourceIcon
-                  domain={sourceDomain(source.url, source.url)}
+                  domain={sourceDocumentLabel(source)}
                   name={source.publisher}
                   size={16}
                 />
-                {source.format === "pdf"
+                {!source.filename && source.format === "pdf"
                   ? "PDF"
-                  : sourceDomain(source.url, source.url)}
+                  : sourceDocumentLabel(source)}
               </Site>
               <CardTitle>
-                {source.title?.trim() || sourceDomain(source.url, source.url)}
+                {source.title?.trim() || sourceDocumentLabel(source)}
               </CardTitle>
               <CardMeta>{cardLine(source, now) || "Source"}</CardMeta>
             </SourceCard>

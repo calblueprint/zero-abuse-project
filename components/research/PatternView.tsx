@@ -31,11 +31,13 @@ import Toast, { useToast } from "@/components/Toast";
 import useEditMode from "@/lib/hooks/useEditMode";
 import {
   countPlatforms,
+  evidenceKey,
   evidenceLabel,
   formatReportingPeriod,
   summarizeLocations,
+  UPLOADED_SOURCE_LABEL,
 } from "@/lib/library/incidents";
-import { sourceDomain } from "@/lib/library/rows";
+import { sourceDocumentLabel } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
 import ChecklistPopover from "./ChecklistPopover";
 import IncidentPanel from "./IncidentPanel";
@@ -70,7 +72,9 @@ function updatedLabel(iso: string | null, nowIso: string) {
 function topDomains(incidents: IncidentDetail[]) {
   const counts = new Map<string, { count: number; publisher: string | null }>();
   for (const source of incidents.flatMap(incident => incident.sources)) {
-    const domain = sourceDomain(source.url, source.url);
+    const domain = source.filename
+      ? (source.publisher ?? UPLOADED_SOURCE_LABEL)
+      : sourceDocumentLabel(source);
     const entry = counts.get(domain) ?? { count: 0, publisher: null };
     counts.set(domain, {
       count: entry.count + 1,
@@ -310,13 +314,13 @@ export default function PatternView({
   }
 
   const priority = pendingPriority ?? pattern.priority;
-  const sourceUrls = new Set(
-    incidents.flatMap(incident => incident.sources.map(source => source.url)),
+  const sourceKeys = new Set(
+    incidents.flatMap(incident => incident.sources.map(evidenceKey)),
   );
   const domains = topDomains(incidents);
   const facts: [string, string][] = [
     ["Incidents", String(incidents.length)],
-    ["Sources", String(sourceUrls.size)],
+    ["Sources", String(sourceKeys.size)],
     [
       "Reporting period",
       formatReportingPeriod(

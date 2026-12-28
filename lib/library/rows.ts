@@ -4,6 +4,7 @@ import type {
   SearchParams,
   SortDirection,
 } from "../validation/search-params.ts";
+import type { SourceDocument } from "./incidents.ts";
 import type { ItemLocation, LocationNode } from "./locations.ts";
 import {
   getAllowedValues,
@@ -15,6 +16,7 @@ import {
   parseClassificationLabels,
 } from "./format-intel-type.ts";
 import { incidentSearchFields } from "./incident-search.ts";
+import { UPLOADED_SOURCE_LABEL } from "./incidents.ts";
 import { locationPath } from "./locations.ts";
 import { patternSearchValues, priorityOptions } from "./pattern-filters.ts";
 
@@ -43,7 +45,7 @@ export type LibraryRow = {
   supportingItemCount?: number;
   sourceCount?: number;
   reviewStatus?: EmergingPattern["reviewStatus"];
-  detail: { primary: string; secondary: string };
+  detail: { primary: string; secondary: string; opens?: boolean };
   tag: { label: string; tone: TagTone };
   date: string;
   sortDate: string | null;
@@ -169,6 +171,13 @@ export function sourceDomain(url: string, fallback: string): string {
   }
 }
 
+export function sourceDocumentLabel(document: SourceDocument): string {
+  return (
+    document.filename ??
+    (document.url ? sourceDomain(document.url, document.url) : "Unknown source")
+  );
+}
+
 const priorityTone: Record<EmergingPattern["priority"], TagTone> = {
   High: "high",
   Moderate: "moderate",
@@ -232,10 +241,17 @@ export function toIncidentRow(
     href: `/accidents/${item.itemId}`,
     searchValues: incidentSearchFields.flatMap(field => item[field] ?? []),
     detail: {
-      primary: item.sourceUrl
-        ? sourceDomain(item.sourceUrl, item.sourceName)
-        : item.sourceName,
-      secondary: item.sourceUrl ? item.sourceName : "",
+      primary:
+        item.uploadFilename ??
+        (item.sourceUrl
+          ? sourceDomain(item.sourceUrl, item.sourceName)
+          : item.sourceName),
+      secondary: item.uploadFilename
+        ? UPLOADED_SOURCE_LABEL
+        : item.sourceUrl
+          ? item.sourceName
+          : "",
+      opens: Boolean(item.sourceUrl),
     },
     sourceCount,
     tag: { label: plural(sourceCount, "source"), tone: "neutral" },

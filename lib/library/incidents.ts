@@ -12,10 +12,11 @@ export type Credibility = "High" | "Medium" | "Low";
 export type SourceDocument = {
   id: string;
   itemId: string;
-  url: string;
+  url: string | null;
+  filename: string | null;
   title: string | null;
   docType: string | null;
-  format: "web" | "pdf";
+  format: keyof typeof SOURCE_FORMAT_LABELS;
   publishedAt: string | null;
   addedAt: string | null;
   publisher: string | null;
@@ -123,7 +124,29 @@ export function formatIncidentType(
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : null;
 }
 
-export const SOURCE_FORMAT_LABELS = { web: "Web page", pdf: "PDF" } as const;
+export const SOURCE_FORMAT_LABELS = {
+  web: "Web page",
+  pdf: "PDF",
+  txt: "TXT",
+  docx: "DOCX",
+  epub: "EPUB",
+  document: "Document",
+} as const;
+
+export const UPLOADED_SOURCE_LABEL = "Uploaded document";
+
+export function uploadFormat(filename: string): SourceDocument["format"] {
+  const extension = filename.split(".").pop()?.toLowerCase();
+  return extension === "pdf" ||
+    extension === "txt" ||
+    extension === "docx" ||
+    extension === "epub"
+    ? extension
+    : "document";
+}
+
+export const evidenceKey = (document: SourceDocument) =>
+  document.filename ? document.id : (document.url ?? document.id);
 
 export function formatReportingPeriod(
   dates: (string | null)[],

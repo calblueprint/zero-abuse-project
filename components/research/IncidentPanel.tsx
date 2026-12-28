@@ -11,8 +11,11 @@ import styled from "styled-components";
 import { formatShortDate } from "@/app/(authenticated)/(approved)/admin/users/view";
 import OpenSourceForm from "@/components/library/OpenSourceForm";
 import { BookmarkIcon } from "@/components/library/styles";
-import { describeIncident } from "@/lib/library/incidents";
-import { sourceDomain } from "@/lib/library/rows";
+import {
+  describeIncident,
+  SOURCE_FORMAT_LABELS,
+} from "@/lib/library/incidents";
+import { sourceDocumentLabel } from "@/lib/library/rows";
 import COLORS from "@/styles/colors";
 import {
   AtlasDangerButton,
@@ -33,9 +36,9 @@ type Confirm = "remove-incident" | null;
 function documentLine(document: SourceDocument, nowIso: string) {
   return [
     document.docType,
-    document.format === "pdf"
-      ? "PDF"
-      : sourceDomain(document.url, document.url),
+    document.filename || document.format === "pdf"
+      ? SOURCE_FORMAT_LABELS[document.format]
+      : sourceDocumentLabel(document),
     document.publishedAt &&
       `published ${formatShortDate(document.publishedAt, nowIso)}`,
   ]
@@ -216,8 +219,7 @@ export default function IncidentPanel({
                 >
                   <RowText>
                     <strong>
-                      {source.title?.trim() ||
-                        sourceDomain(source.url, source.url)}
+                      {source.title?.trim() || sourceDocumentLabel(source)}
                     </strong>
                     <small>{documentLine(source, nowIso)}</small>
                   </RowText>
@@ -275,7 +277,7 @@ export function SourcePanel({
 }) {
   return (
     <Panel
-      title={`Source: ${document.title ?? sourceDomain(document.url, document.url)}`}
+      title={`Source: ${document.title ?? sourceDocumentLabel(document)}`}
       top={
         onBack ? (
           <BackButton onClick={onBack} type="button">
@@ -287,12 +289,14 @@ export function SourcePanel({
         )
       }
       footer={
-        <>
-          <Grow />
-          <OpenSourceForm itemId={incident.id}>
-            <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
-          </OpenSourceForm>
-        </>
+        document.url && (
+          <>
+            <Grow />
+            <OpenSourceForm itemId={incident.id}>
+              <AtlasPrimaryButton type="submit">Open source</AtlasPrimaryButton>
+            </OpenSourceForm>
+          </>
+        )
       }
       onClose={onClose}
     >
@@ -300,7 +304,11 @@ export function SourcePanel({
         document={document}
         incidentId={incident.id}
         nowIso={nowIso}
-        uses={evidenceUses[document.url] ?? []}
+        uses={
+          document.filename || !document.url
+            ? [incident]
+            : (evidenceUses[document.url] ?? [])
+        }
       />
     </Panel>
   );

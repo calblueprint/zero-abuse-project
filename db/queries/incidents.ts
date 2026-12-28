@@ -7,7 +7,7 @@ import type {
 } from "@/lib/library/incidents";
 import type { ItemLocation } from "@/lib/library/locations";
 import type { PatternPriority } from "@/lib/library/pattern-filters";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accidents, patterns, sources } from "@/db/schema";
 import { parseClassificationLabels } from "@/lib/library/format-intel-type";
@@ -15,6 +15,8 @@ import {
   credibilityFromTier,
   formatIncidentLocation,
   formatIncidentType,
+  UPLOADED_SOURCE_LABEL,
+  uploadFormat,
 } from "@/lib/library/incidents";
 import { toIsoTimestamp } from "@/lib/utils";
 import { incidentVisibility, sharedIncident } from "./incident-access";
@@ -93,6 +95,7 @@ export async function getIncidentDetails(
         adminOnly: sql<boolean>`not (${sharedIncident})`,
         addedAt: accidents.addedAt,
         sourceUrl: accidents.sourceUrl,
+        uploadFilename: accidents.uploadFilename,
         publisher: sources.name,
         siteType: sources.type,
         tier: sources.tier,
@@ -121,22 +124,32 @@ export async function getIncidentDetails(
       editedAt: iso(row.editedAt),
       updatedAt: iso(row.editedAt ?? row.addedAt),
       // One source per incident until multi-source incidents land.
-      sources: row.sourceUrl
-        ? [
-            {
-              id: row.id,
-              itemId: row.id,
-              url: row.sourceUrl,
-              title: row.title?.trim() || null,
-              docType: row.siteType,
-              format: /\.pdf$/i.test(row.sourceUrl) ? "pdf" : "web",
-              publishedAt: iso(row.publishedAt),
-              addedAt: iso(row.addedAt),
-              publisher: row.publisher,
-              credibility: credibilityFromTier(row.tier),
-            } satisfies SourceDocument,
-          ]
-        : [],
+      sources:
+        row.sourceUrl || row.uploadFilename
+          ? [
+              {
+                id: row.id,
+                itemId: row.id,
+                url: row.sourceUrl,
+                filename: row.uploadFilename,
+                title: row.title?.trim() || null,
+                docType: row.uploadFilename ? "Document" : row.siteType,
+                format: row.uploadFilename
+                  ? uploadFormat(row.uploadFilename)
+                  : /\.pdf$/i.test(row.sourceUrl ?? "")
+                    ? "pdf"
+                    : "web",
+                publishedAt: iso(row.publishedAt),
+                addedAt: iso(row.addedAt),
+                publisher: row.uploadFilename
+                  ? UPLOADED_SOURCE_LABEL
+                  : row.publisher,
+                credibility: row.uploadFilename
+                  ? null
+                  : credibilityFromTier(row.tier),
+              } satisfies SourceDocument,
+            ]
+          : [],
       patterns: row.adminOnly
         ? []
         : containing
@@ -161,7 +174,13 @@ export async function getEvidenceUses(
       publishedAt: accidents.publishedAt,
     })
     .from(accidents)
-    .where(and(inArray(accidents.sourceUrl, urls), await incidentVisibility()));
+    .where(
+      and(
+        inArray(accidents.sourceUrl, urls),
+        isNull(accidents.uploadHash),
+        await incidentVisibility(),
+      ),
+    );
 
   const locations = await getLocations([...new Set(rows.map(row => row.id))]);
   const uses: Record<string, IncidentRef[]> = {};
