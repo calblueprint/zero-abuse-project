@@ -58,7 +58,7 @@ the bounded response body instead of relying on Requests' HTML default.
 Run a crawl from a public listing page:
 
 ```bash
-python3 -B -m scripts.scraper.crawl https://example.com/blog --max-pages 5 --max-depth 1 --delay 1
+python3 -B -m scripts.scraper.crawl https://example.com/blog --max-articles 5 --max-depth 1 --delay 1
 ```
 
 Or call it from Python:
@@ -66,7 +66,7 @@ Or call it from Python:
 ```python
 from scripts.scraper import crawl_site
 
-result = crawl_site("https://example.com/blog", max_pages=5, max_depth=1)
+result = crawl_site("https://example.com/blog", max_articles=5, max_depth=1)
 for page in result.pages:
     print(page.url, page.title)
 for failure in result.failures:
@@ -74,9 +74,12 @@ for failure in result.failures:
 ```
 
 The crawler visits pages in breadth-first order on the starting hostname. The
-seed is depth 0; its links are depth 1. The page budget includes the seed and
-article or discovery-page attempts, but excludes robots.txt and redirect
-requests. Each page is scraped through `scrape_url()` and its HTML is used for
+seed is depth 0; its links are depth 1. The crawl stops at whichever
+limit comes first. `max_articles` counts the articles it returns, or only those
+accepted by an optional `is_new_article` function. `max_pages` counts every page
+attempted, including the seed, listings, and failures, but not robots.txt or
+redirect requests. Listings found at the maximum depth are not requested, because
+their links would not be followed. Each page is scraped through `scrape_url()` and its HTML is used for
 link discovery.
 Redirect destinations are checked before requesting them; an external redirect
 is recorded as an access failure. Successful page results use the final URL.
@@ -109,7 +112,7 @@ reported as an extraction failure. Crawl logs show these pages as `not_an_articl
 if real stories appear there, their site needs a feed, sitemap, or custom filter.
 The intelligence assessment still rejects unrelated content.
 
-Defaults are 20 attempted pages and depth 2, enough to reach a document through an
+Defaults are 20 articles, 100 attempted pages, and depth 2, enough to reach a document through an
 intermediate listing. At most three URL variants per hostname and path are queued
 (`max_query_variants`); the page and depth limits also bound pagination. The seed
 is always attempted but is returned only if it passes the article filter. Python

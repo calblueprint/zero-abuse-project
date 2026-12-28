@@ -150,6 +150,44 @@ class CrawlerTests(PublicNetworkTestCase):
         self.assertFalse(result.failures)
         self.assertNotIn("Copyright", result.pages[0].article_text)
 
+    def test_article_limit_ignores_listings_failures_and_known_articles(self):
+        pages = {
+            ROOT + "/blog": article(links=["/tags/a", "/missing", "/known", "/new-1", "/new-2", "/new-3"]),
+            ROOT + "/tags/a": category(),
+            ROOT + "/missing": (404, {"Content-Type": "text/html"}, ""),
+            **{ROOT + path: article() for path in ["/known", "/new-1", "/new-2", "/new-3"]},
+        }
+        result, session = self.crawl(
+            pages, max_articles=2, is_new_article=lambda page: not str(page.url).endswith("/known"),
+        )
+        # The known article is returned, so a changed one is still noticed.
+        self.assertEqual(
+            [str(page.url) for page in result.pages],
+            [ROOT + path for path in ["/known", "/new-1", "/new-2"]],
+        )
+        self.assertNotIn(ROOT + "/new-3", session.calls)
+
+        result, _ = self.crawl(pages, max_articles=2)
+        self.assertEqual([str(page.url) for page in result.pages], [ROOT + "/known", ROOT + "/new-1"])
+
+    def test_page_limit_stops_a_crawl_that_finds_no_articles(self):
+        pages = {ROOT + "/blog": article(links=[f"/tags/{n}" for n in range(9)])}
+        pages.update({ROOT + f"/tags/{n}": category() for n in range(9)})
+        result, _ = self.crawl(pages, max_pages=4)
+        self.assertEqual((len(result.visited_urls), result.pages), (4, []))
+
+    def test_listings_at_the_maximum_depth_are_not_requested(self):
+        pages = {
+            ROOT + "/blog": article(links=["/tags/a", "/story"]),
+            ROOT + "/tags/a": category(links=["/tags/b", "/deep-story"]),
+            ROOT + "/story": article("Story"),
+            ROOT + "/deep-story": article("Deep story"),
+        }
+        result, session = self.crawl(pages, max_depth=2, diagnostics=True)
+        self.assertEqual([page.title for page in result.pages], ["Story", "Deep story"])
+        self.assertNotIn(ROOT + "/tags/b", session.calls)
+        self.assertEqual(result.diagnostics[1]["link_counts"]["listing_too_deep"], 1)
+
     def test_depth_limit_and_custom_article_filter(self):
         pages = {
             ROOT + "/blog": article(links=["/features/story"]),
@@ -377,6 +415,7 @@ class CrawlerTests(PublicNetworkTestCase):
     def test_invalid_limits_and_urls(self):
         for kwargs in [
             {"max_pages": 0},
+            {"max_articles": 0},
             {"max_depth": -1},
             {"request_delay": float("nan")},
             {"timeout": 0},
@@ -542,6 +581,7 @@ class CrawlDiagnosticsTests(PublicNetworkTestCase):
         self.assertEqual(result.diagnostics[0]["link_counts"], {"article": 3, "too_many_variants": 1})
         self.assertTrue(result.diagnostics[-1]["page_budget_reached"])
         self.assertEqual(result.diagnostics[-1]["queued_pages_remaining"], 3)
+        self.assertFalse(result.diagnostics[-1]["article_limit_reached"])
 
     def test_diagnostics_off_by_default_and_crawl_unchanged(self):
         result = self.crawl({

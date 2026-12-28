@@ -50,7 +50,6 @@ def main():
         try:
             summary = ingest_source(
                 source_id,
-                max_pages=20,
                 request_delay=1.0,
                 client=client,
                 model=model,

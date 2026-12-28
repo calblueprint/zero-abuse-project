@@ -13,6 +13,8 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
+from scripts.models import Article
+
 from .article_detection import article_signal
 from .fetcher import (
     DEFAULT_MAX_RESPONSE_BYTES,
@@ -279,13 +281,15 @@ class _CrawlRules:
 def crawl_site(
     start_url: str,
     *,
-    max_pages: int = 20,
+    max_articles: int = 20,
+    max_pages: int = 100,
     max_depth: int = 2,
     request_delay: float = 1.0,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
     article_filter: Callable[[str], bool] | None = None,
     follow_filter: Callable[[str], bool] | None = None,
+    is_new_article: Callable[[Article], bool] | None = None,
     include_seed: bool = False,
     max_query_variants: int = 3,
     diagnostics: bool = False,
@@ -293,38 +297,34 @@ def crawl_site(
 ) -> CrawlResult:
     """Crawl public HTML links on the seed hostname in breadth-first order.
 
-    The seed is always attempted at depth zero. ``max_pages`` counts attempted
-    queued pages (including failures), excluding robots and redirect requests.
+    The seed is always attempted at depth zero. The crawl stops at whichever limit
+    comes first: ``max_articles`` counts article pages returned, and ``max_pages``
+    counts every attempted page (including listings and failures), excluding robots
+    and redirect requests. Pass ``is_new_article`` to count only the articles it
+    accepts; the others are still returned.
     Article pages are included in ``pages``: the URL must not be ruled out and the
     HTML must look like an article (see ``article_signal``). Other pages are
     traversed without becoming results. A custom ``article_filter`` replaces both
-    checks; ``follow_filter`` chooses listing links to traverse. Access and fetch
+    checks; ``follow_filter`` chooses listing links to traverse. Listings at
+    ``max_depth`` are not requested, since their links would not be followed. Access and fetch
     errors are always recorded; extraction errors are recorded for article
     candidates. ``include_seed=True`` explicitly returns an extractable seed even
     when it is an index. ``max_query_variants`` bounds queued URLs per path.
     Set ``diagnostics=True`` to record sanitized page and link decisions.
     """
-    if (
-        isinstance(max_query_variants, bool)
-        or not isinstance(max_query_variants, int)
-        or max_query_variants < 1
-    ):
-        raise ValueError("max_query_variants must be a positive integer")
     seed = normalize_url(start_url)
-    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
-        raise ValueError("max_pages must be a positive integer")
+    for name, limit in {
+        "max_articles": max_articles, "max_pages": max_pages,
+        "max_query_variants": max_query_variants, "max_response_bytes": max_response_bytes,
+    }.items():
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError(f"{name} must be a positive integer")
     if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 0:
         raise ValueError("max_depth must be a non-negative integer")
     if not math.isfinite(request_delay) or request_delay < 0:
         raise ValueError("request_delay must be finite and non-negative")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and greater than zero")
-    if (
-        isinstance(max_response_bytes, bool)
-        or not isinstance(max_response_bytes, int)
-        or max_response_bytes < 1
-    ):
-        raise ValueError("max_response_bytes must be a positive integer")
 
     host = urlsplit(seed).hostname
     assert host is not None
@@ -338,9 +338,10 @@ def crawl_site(
     seed_parts = urlsplit(seed)
     variants = {(seed_parts.netloc, seed_parts.path): 1}
     result = CrawlResult(seed_url=seed)
+    new_articles = 0
 
     try:
-        while queue and len(result.visited_urls) < max_pages:
+        while queue and len(result.visited_urls) < max_pages and new_articles < max_articles:
             url, depth, force_include = queue.popleft()
             if url in rules.requested:
                 continue
@@ -384,6 +385,8 @@ def crawl_site(
                     diagnostic["article_signal"] = signal
             if scraped.page is not None and include_page:
                 result.pages.append(scraped.page)
+                if is_new_article is None or is_new_article(scraped.page):
+                    new_articles += 1
             elif scraped.page is None and include_page:
                 result.failures.append(CrawlFailure(
                     final_url, "extract", scraped.extraction_error or "No extractable content",
@@ -407,7 +410,7 @@ def crawl_site(
                     if article_candidate:
                         decision = "article"
                     elif follow_link(link):
-                        decision = "listing"
+                        decision = "listing" if depth + 1 < max_depth else "listing_too_deep"
                     else:
                         decision = "filtered_out"
                 if decision in {"article", "listing"}:
@@ -424,6 +427,9 @@ def crawl_site(
         if diagnostics:
             result.diagnostics.append({
                 "event": "crawl_limits",
+                "max_articles": max_articles,
+                "new_articles": new_articles,
+                "article_limit_reached": new_articles >= max_articles,
                 "max_pages": max_pages,
                 "max_depth": max_depth,
                 "page_budget_reached": len(result.visited_urls) >= max_pages,
